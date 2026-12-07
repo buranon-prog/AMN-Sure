@@ -19,6 +19,12 @@
     <?= f_checkbox('can_edit', 'เพิ่ม/แก้ไข (canEdit) — เพิ่ม/แก้ไขตารางข้างต้น (ต้องมีสิทธิ์ดูด้วย) · ลบแถวไม่ได้', $u ? (bool) $u['can_edit'] : true) ?>
     <p class="hint">พนักงานไม่เห็นต้นทุน กำไร GP หน้าสรุป และหน้ากำไรรายการขายในทุกกรณี</p>
   </fieldset>
+  <fieldset data-show-when="f_role=EMPLOYEE">
+    <legend>งาน Inspect เครื่องมือสอง (สำหรับพนักงาน)</legend>
+    <?= f_checkbox('insp_view', 'ดูงาน Inspect', $u ? (bool) $u['insp_view'] : false) ?>
+    <?= f_checkbox('insp_edit', 'รับแจ้ง / ลงข้อมูลเครื่อง / ลงผลตรวจ (Sales Co, Service Engineer) — ต้องมีสิทธิ์ดูด้วย', $u ? (bool) $u['insp_edit'] : false) ?>
+    <p class="hint">Cost sheet และราคาเห็นเฉพาะ Manager / GM · ทุกคนมีเมนู HR ของตัวเองเสมอ</p>
+  </fieldset>
   <div class="form-actions"><button class="btn primary" type="submit">บันทึก</button><a class="btn" href="<?= e(url('users')) ?>">กลับ</a></div>
 </form>
 

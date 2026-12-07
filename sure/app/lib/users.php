@@ -18,7 +18,7 @@ function change_own_password(string $current, string $new, string $confirm): voi
 
 /**
  * สร้าง/แก้ไขผู้ใช้ — อีเมลบังคับ (ใช้เข้าสู่ระบบและรับรหัสยืนยัน) · ผู้ใช้สมัครเองไม่ได้
- * $d: email, name, role, active, can_view, can_edit
+ * $d: email, name, role, active, can_view, can_edit, insp_view, insp_edit (งาน Inspect)
  * คืน ['id' => …, 'invite' => true เมื่อต้องส่งลิงก์เปิดใช้งาน (บัญชีใหม่ หรือเปลี่ยนอีเมล)]
  */
 function user_save(?string $id, array $d): array
@@ -30,12 +30,14 @@ function user_save(?string $id, array $d): array
     $active = !empty($d['active']) ? 1 : 0;
     $canView = !empty($d['can_view']);
     $canEdit = !empty($d['can_edit']);
+    $inspView = !empty($d['insp_view']);
+    $inspEdit = !empty($d['insp_edit']);
 
     if (!$name) throw new AppError('กรุณากรอกชื่อ-นามสกุล');
     v_maxlen($name, 190, 'ชื่อ-นามสกุล');
     v_maxlen($email, 190, 'อีเมล');
 
-    return tx(function () use ($id, $email, $name, $role, $active, $canView, $canEdit) {
+    return tx(function () use ($id, $email, $name, $role, $active, $canView, $canEdit, $inspView, $inspEdit) {
         if (val('SELECT id FROM users WHERE email = ? AND id <> ?', [$email, $id ?? ''])) throw new AppError('อีเมลนี้มีบัญชีอยู่แล้ว');
         $invite = false;
         if ($id) {
@@ -64,6 +66,7 @@ function user_save(?string $id, array $d): array
             $invite = true;
         }
         set_user_permission($id, $canView, $canEdit);
+        set_user_permission($id, $inspView, $inspEdit, INSPECT_MODULE);
         ensure_manager_remains();
         return ['id' => $id, 'invite' => $invite && $active];
     });

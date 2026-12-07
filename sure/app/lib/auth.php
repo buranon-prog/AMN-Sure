@@ -25,6 +25,16 @@ function session_boot(): void
     }
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
+    // เก็บไฟล์ session ในโฟลเดอร์ของระบบเอง: โฮสต์ cPanel ลบไฟล์ในโฟลเดอร์ session กลางตามค่าของเซิร์ฟเวอร์ (ปกติ 24 นาที)
+    // ซึ่งทำให้หลุดก่อนครบเวลาที่ตั้งไว้ — ในโฟลเดอร์นี้ PHP ลบเองเมื่อเกินเวลาไม่ได้ใช้งานของระบบเท่านั้น
+    $dir = STORAGE_DIR . '/sessions';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    if (is_dir($dir) && is_writable($dir)) {
+        session_save_path($dir);
+        ini_set('session.gc_probability', '1');
+        ini_set('session.gc_divisor', '100');
+    }
+    ini_set('session.gc_maxlifetime', (string) (SESSION_IDLE_DEFAULT * 60 + 600));
     session_start();
 }
 
@@ -71,14 +81,18 @@ function current_user_id(): ?string
 function load_user(string $id): ?array
 {
     $user = one('SELECT u.id, u.username, u.email, u.name, u.role, u.is_gm, u.active, u.must_change_password, u.session_version,
-                        COALESCE(p.can_view, 0) AS sure_view, COALESCE(p.can_edit, 0) AS sure_edit
+                        COALESCE(p.can_view, 0) AS sure_view, COALESCE(p.can_edit, 0) AS sure_edit,
+                        COALESCE(pi.can_view, 0) AS insp_view, COALESCE(pi.can_edit, 0) AS insp_edit
                  FROM users u LEFT JOIN user_permissions p ON p.user_id = u.id AND p.module = ?
-                 WHERE u.id = ?', [SURE_MODULE, $id]);
+                 LEFT JOIN user_permissions pi ON pi.user_id = u.id AND pi.module = ?
+                 WHERE u.id = ?', [SURE_MODULE, INSPECT_MODULE, $id]);
     if (!$user) return null;
     $user['active'] = (int) $user['active'];
     $user['is_gm'] = (int) $user['is_gm'];
     $user['sure_view'] = (int) $user['sure_view'];
     $user['sure_edit'] = (int) $user['sure_edit'];
+    $user['insp_view'] = (int) $user['insp_view'];
+    $user['insp_edit'] = (int) $user['insp_edit'];
     return $user;
 }
 

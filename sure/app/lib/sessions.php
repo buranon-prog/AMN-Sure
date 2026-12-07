@@ -6,9 +6,12 @@ const ONLINE_MINUTES = 5;           // ใช้งานภายใน 5 น�
 const SESSION_TOUCH_SECONDS = 60;   // อัปเดตเวลาใช้งานล่าสุดไม่เกินนาทีละครั้ง
 const SESSION_KEEP_DAYS = 90;       // เก็บประวัติการเข้าสู่ระบบ 90 วัน
 
+/** ไม่ได้ใช้งานเกินนี้ (นาที) ระบบให้ออกเอง */
+const SESSION_IDLE_DEFAULT = 120;
+
 function session_idle_minutes(): int
 {
-    return (int) setting('session_idle_minutes', 480);
+    return (int) setting('session_idle_minutes', SESSION_IDLE_DEFAULT);
 }
 
 /** เข้าสู่ระบบสำเร็จ → บันทึกเครื่องนี้ คืนรหัส session (เก็บใน $_SESSION['sid']) */

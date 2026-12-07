@@ -1,0 +1,37 @@
+<div class="page-head">
+  <div><h1>Cost sheet</h1><div class="sub">Manager / GM เท่านั้น · ผู้อนุมัติราคา: <b><?= e(cost_approver_id() ? user_name(cost_approver_id()) : 'ยังไม่ได้กำหนด') ?></b></div></div>
+  <div class="actions">
+    <a class="btn" href="<?= e(url('cost.pdf_all', ['year' => $f['year'] ?: null])) ?>">PDF รวมทุกเครื่องที่อนุมัติ<?= $f['year'] ? ' ปี ' . e($f['year']) : '' ?></a>
+    <?php if (class_exists('ZipArchive')): ?><a class="btn" href="<?= e(url('cost.pdf_all', ['year' => $f['year'] ?: null, 'format' => 'zip'])) ?>">ZIP แยกไฟล์</a><?php endif; ?>
+  </div>
+</div>
+<form class="filters card" method="get" action="">
+  <input type="hidden" name="r" value="cost">
+  <div class="field"><label for="q">ค้นหา</label><input type="search" id="q" name="q" value="<?= e($f['q']) ?>" placeholder="รหัส คลินิก Serial รุ่น"></div>
+  <div class="field"><label for="flt_status">สถานะ</label><select id="flt_status" name="status" data-autosubmit><option value="">ทั้งหมด</option>
+    <?php foreach (['ready', 'costing', 'submitted', 'approved'] as $k): ?><option value="<?= e($k) ?>"<?= $f['status'] === $k ? ' selected' : '' ?>><?= e(insp_status_labels()[$k][0]) ?></option><?php endforeach; ?></select></div>
+  <div class="field"><label for="flt_year">ปี</label><select id="flt_year" name="year" data-autosubmit><option value="">ทุกปี</option>
+    <?php foreach ($years as $y): ?><option value="<?= (int) $y ?>"<?= (string) $f['year'] === (string) $y ? ' selected' : '' ?>><?= (int) $y ?></option><?php endforeach; ?></select></div>
+  <button class="btn" type="submit">ค้นหา</button>
+</form>
+<div class="card flush">
+  <?php if (!$rows): ?><div class="empty-state">ยังไม่มีงานที่พร้อมทำ Cost sheet — งานจะมาที่นี่เมื่อช่างตรวจหน้างานและแนบลิงก์ Google Drive แล้ว</div><?php else: ?>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>รหัส</th><th>คลินิก / ลูกค้า</th><th>เครื่อง</th><th>Serial</th><th class="num">ราคาขายเป้าหมาย</th><th class="num">ราคาที่อนุมัติ</th><th>สถานะ</th><th></th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $r): ?>
+      <tr>
+        <td class="nowrap"><a href="<?= e(url('cost.edit', ['id' => $r['id']])) ?>"><b><?= e($r['code']) ?></b></a></td>
+        <td><?= e($r['clinic']) ?></td>
+        <td><?= e(trim(($r['brand'] ?? '') . ' ' . ($r['model'] ?? '')) ?: '—') ?></td>
+        <td class="nowrap"><?= e($r['serial'] ?? '—') ?></td>
+        <td class="num"><?= $r['target_price'] !== null ? e(money($r['target_price'])) : '—' ?></td>
+        <td class="num"><?= $r['approved_price'] !== null ? e(money($r['approved_price'])) : '—' ?></td>
+        <td><?= insp_status_badge($r['status']) ?><?= $r['device_id'] ? ' <span class="badge gray">' . e($r['device_id']) . '</span>' : '' ?></td>
+        <td class="nowrap"><?php if ($r['status'] === 'approved'): ?><a class="btn sm" href="<?= e(url('cost.pdf', ['id' => $r['id']])) ?>">PDF</a><?php endif; ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+  <?php endif; ?>
+</div>

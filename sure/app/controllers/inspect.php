@@ -1,0 +1,65 @@
+<?php
+// เครื่องมือสอง: งาน Inspect (ผู้มีสิทธิ์ Inspect ดู/แก้ · Manager ทำได้ทุกอย่าง)
+
+function c_inspect_index(): void
+{
+    require_inspect_view();
+    $f = ['status' => (string) get('status', 'open'), 'q' => (string) get('q', ''), 'year' => (string) get('year', ''), 'mine' => (string) get('mine', '')];
+    $years = array_column(all('SELECT DISTINCT year FROM sure_inspections ORDER BY year DESC'), 'year');
+    render('inspect/list', ['title' => 'งาน Inspect', 'rows' => insp_list($f), 'f' => $f, 'years' => $years]);
+}
+
+function c_inspect_new(): void
+{
+    require_inspect_edit();
+    $year = (int) substr(sure_today(), 0, 4);
+    render('inspect/new', ['title' => 'รับแจ้ง Inspect', 'nextCode' => insp_code(insp_next_seq($year), $year), 'customers' => insp_customer_options()]);
+}
+
+function c_inspect_post_create(): void
+{
+    $id = insp_create($_POST);
+    flash('success', 'รับแจ้งแล้ว รหัส ' . val('SELECT code FROM sure_inspections WHERE id = ?', [$id]));
+    redirect('inspect.view', ['id' => $id]);
+}
+
+function c_inspect_view(): void
+{
+    require_inspect_view();
+    $i = insp_require((int) get('id', 0));
+    render('inspect/view', ['title' => $i['code'], 'i' => $i, 'engineers' => insp_engineer_options(), 'customers' => insp_customer_options(),
+        'cost' => is_manager() ? cost_find((int) $i['id']) : null]);
+}
+
+function c_inspect_post_step(): void
+{
+    $id = (int) post('id', 0);
+    $step = (int) post('step', 0);
+    insp_save_step($id, $step, $_POST);
+    flash('success', 'บันทึกขั้นที่ ' . $step . ' แล้ว');
+    redirect('inspect.view', ['id' => $id], 'step' . $step);
+}
+
+function c_inspect_post_cancel(): void
+{
+    $id = (int) post('id', 0);
+    insp_cancel($id, post('reason'));
+    flash('success', 'ยกเลิกงานแล้ว');
+    redirect('inspect.view', ['id' => $id]);
+}
+
+function c_inspect_post_restore(): void
+{
+    $id = (int) post('id', 0);
+    insp_restore($id);
+    flash('success', 'นำงานกลับมาแล้ว');
+    redirect('inspect.view', ['id' => $id]);
+}
+
+/** ลูกค้าในระบบ SURE (เลือกผูกได้ ไม่บังคับ) [รหัส => รหัส ชื่อ] */
+function insp_customer_options(): array
+{
+    $out = [];
+    foreach (all('SELECT id, name FROM sure_customers ORDER BY id') as $r) $out[$r['id']] = $r['id'] . ' ' . $r['name'];
+    return $out;
+}

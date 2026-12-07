@@ -18,6 +18,18 @@ if (!app_installed()) {
     exit;
 }
 
+// base_url ใน config เป็น https → บังคับ https ที่ตัวแอปเอง (ไม่พึ่ง .htaccess ซึ่งถูกทับทุกครั้งที่อัปโหลดเวอร์ชันใหม่)
+// ใช้ host จาก config ไม่ใช่ Host header ของ request
+$httpsBase = (string) config('base_url', '');
+if (str_starts_with($httpsBase, 'https://') && !is_https() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    $host = (string) parse_url($httpsBase, PHP_URL_HOST);
+    $port = parse_url($httpsBase, PHP_URL_PORT);
+    if ($host !== '') {
+        header('Location: https://' . $host . ($port ? ':' . (int) $port : '') . ($_SERVER['REQUEST_URI'] ?? '/'), true, 301);
+        exit;
+    }
+}
+
 $debug = (bool) config('debug', false);
 ini_set('display_errors', $debug ? '1' : '0');
 error_reporting(E_ALL);

@@ -1,0 +1,40 @@
+<div class="page-head">
+  <div><h1>งาน Inspect</h1><div class="sub">เครื่องมือสองที่รับแจ้งเข้ามาให้ช่างไปตรวจ · รหัส SURE-INS + ลำดับ / ปี</div></div>
+  <div class="actions"><?php if (can_edit_inspect()): ?><a class="btn primary" href="<?= e(url('inspect.new')) ?>">+ รับแจ้ง Inspect</a><?php endif; ?></div>
+</div>
+
+<form class="filters card" method="get" action="">
+  <input type="hidden" name="r" value="inspect">
+  <div class="field"><label for="q">ค้นหา</label><input type="search" id="q" name="q" value="<?= e($f['q']) ?>" placeholder="รหัส คลินิก Serial AMN รุ่น"></div>
+  <div class="field"><label for="flt_status">สถานะ</label><select id="flt_status" name="status" data-autosubmit>
+    <option value="open"<?= $f['status'] === 'open' ? ' selected' : '' ?>>ยังไม่เสร็จ</option>
+    <option value=""<?= $f['status'] === '' ? ' selected' : '' ?>>ทั้งหมด</option>
+    <?php foreach (insp_status_labels() as $k => [$label]): ?><option value="<?= e($k) ?>"<?= $f['status'] === $k ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
+  </select></div>
+  <div class="field"><label for="flt_year">ปี</label><select id="flt_year" name="year" data-autosubmit><option value="">ทุกปี</option>
+    <?php foreach ($years as $y): ?><option value="<?= (int) $y ?>"<?= (string) $f['year'] === (string) $y ? ' selected' : '' ?>><?= (int) $y ?></option><?php endforeach; ?></select></div>
+  <div class="field check"><label for="flt_mine"><input type="checkbox" id="flt_mine" name="mine" value="1" data-autosubmit<?= $f['mine'] ? ' checked' : '' ?>> เฉพาะงานที่มอบหมายให้ฉัน</label></div>
+  <button class="btn" type="submit">ค้นหา</button>
+</form>
+
+<div class="card flush">
+  <?php if (!$rows): ?><div class="empty-state">ไม่พบงาน Inspect<?php if (can_edit_inspect()): ?> — กด "+ รับแจ้ง Inspect" เพื่อเริ่มงานแรก<?php endif; ?></div><?php else: ?>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>รหัส</th><th>วันที่รับแจ้ง</th><th>คลินิก / ลูกค้า</th><th>เครื่อง</th><th>Serial / AMN</th><th>ช่างผู้ตรวจ</th><th>นัดตรวจ</th><th>สถานะ</th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $r): ?>
+      <tr>
+        <td class="nowrap"><a href="<?= e(url('inspect.view', ['id' => $r['id']])) ?>"><b><?= e($r['code']) ?></b></a></td>
+        <td class="nowrap"><?= e(d($r['received_date'])) ?></td>
+        <td><?= e($r['clinic']) ?><div class="muted small"><?= e($r['phone']) ?></div></td>
+        <td><?= e(trim(($r['brand'] ?? '') . ' ' . ($r['model'] ?? '')) ?: ($r['device_name'] ?? '—')) ?></td>
+        <td class="nowrap"><?= e($r['serial'] ?? '—') ?><?= $r['amn_no'] ? '<div class="muted small">AMN ' . e($r['amn_no']) . '</div>' : '' ?></td>
+        <td><?= e($r['engineer_name'] ?? '—') ?></td>
+        <td class="nowrap"><?= e(d($r['visit_date'])) ?></td>
+        <td><?= insp_status_badge($r['status']) ?><?= $r['device_id'] ? ' <span class="badge gray">' . e($r['device_id']) . '</span>' : '' ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+  <?php endif; ?>
+</div>

@@ -428,6 +428,8 @@ function option_lists(): array
         'svpay' => 'การชำระค่าบริการ',
         'staff' => 'พนักงาน (แก้เป็นชื่อจริง)',
         'staffrole' => 'ตำแหน่ง',
+        'leavetype' => 'ประเภทการลา (HR)',
+        'doccat' => 'หมวดเอกสารพนักงาน (HR)',
     ];
 }
 
@@ -457,6 +459,8 @@ function option_seed(): array
         'svpay' => ['ไม่มีค่าใช้จ่าย', 'รอชำระ', 'ชำระแล้ว'],
         'staff' => ['General Manager', 'Sales Executive 1', 'Sales Coordinator 1', 'Sourcing Engineer 1', 'Service Engineer 1', 'Finance & Accounting 1', 'Digital Marketing Executive 1'],
         'staffrole' => ['General Manager', 'Sales Executive', 'Sales Coordinator', 'Sourcing Engineer', 'Service Engineer', 'Finance & Accounting', 'Digital Marketing Executive'],
+        'leavetype' => ['ลากิจ', 'ลาป่วย', 'ลาพักร้อน (Holiday)', 'ลาพิเศษ'],
+        'doccat' => ['สัญญาจ้าง', 'ใบสมัคร / ประวัติ', 'เอกสารการศึกษา', 'ใบรับรองแพทย์', 'หนังสือรับรอง / เอกสารอื่น'],
     ];
 }
 

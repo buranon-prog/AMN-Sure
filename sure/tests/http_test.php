@@ -50,6 +50,23 @@ class Client
         return $this->last;
     }
     function get($route, $params = []) { return $this->req('GET', 'index.php?' . http_build_query(['r' => $route] + $params)); }
+    /** POST แบบ multipart พร้อมไฟล์ ($files = [ชื่อช่อง => path]) */
+    function upload($route, $data, $files)
+    {
+        if (!$this->csrf) $this->get('home');
+        $data['_csrf'] = $this->csrf;
+        foreach ($files as $k => $path) $data[$k] = new CURLFile($path, 'application/pdf', basename($path));
+        $ch = curl_init($this->base . '/index.php?r=' . $route);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEJAR => $this->jar, CURLOPT_COOKIEFILE => $this->jar, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $data, CURLOPT_TIMEOUT => 60]);
+        $raw = curl_exec($ch);
+        $hs = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        $headers = substr($raw, 0, $hs);
+        $loc = preg_match('/^Location:\s*(.+)$/mi', $headers, $m) ? trim($m[1]) : null;
+        $this->last = ['status' => $status, 'body' => substr($raw, $hs), 'location' => $loc, 'headers' => $headers];
+        return $this->last;
+    }
     function post($route, $data)
     {
         if (!$this->csrf) $this->get('home');
@@ -67,6 +84,8 @@ class Client
     }
     function flashError() { return preg_match('/class="flash error">([^<]*)/', $this->last['body'], $m) ? html_entity_decode($m[1]) : null; }
     function flashSuccess() { return preg_match('/class="flash success">([^<]*)/', $this->last['body'], $m) ? html_entity_decode($m[1]) : null; }
+    /** มีข้อความแจ้งสำเร็จที่ขึ้นต้นด้วย $text (ในบรรดาข้อความทั้งหมดที่ค้างอยู่) */
+    function flashHas($text) { preg_match_all('/class="flash success">([^<]*)/', $this->last['body'], $m); foreach ($m[1] as $f) if (strpos(html_entity_decode($f), $text) === 0) return true; return false; }
     /** เข้าสู่ระบบ 2 ขั้นตอน: อีเมล + รหัสผ่าน → อ่านรหัส 6 หลักจากอีเมล → ใส่รหัส */
     function login($email, $pw)
     {
@@ -144,7 +163,7 @@ section('Manager: เข้าสู่ระบบ + สร้างบัญ�
 $m = new Client($base, "$tmp/m.txt", 'manager');
 ok($m->login($mUser, $mPass), 'manager เข้าสู่ระบบได้');
 $m->get('home');
-ok(strpos((string) $m->last['location'], 'r=dashboard') !== false, 'Manager เข้าแล้วไปหน้าสรุป');
+ok($m->last['status'] === 200 && strpos($m->last['body'], 'สวัสดี') !== false && strpos($m->last['body'], 'r=dashboard') !== false, 'Manager เข้าแล้วเห็นหน้าแรก + เมนูสรุป');
 $suffix = substr((string) time(), -6);
 $accounts = [];
 foreach ([['staff', 1, 1], ['viewer', 1, 0], ['noperm', 0, 0]] as [$kind, $v, $ed]) {
@@ -239,7 +258,7 @@ ok(mailbox_latest($MAILDIR, 'nobody' . $suffix . '@example.test') === null, 'อ
 section('EMPLOYEE (ดู+แก้): หน้า Manager ถูกปฏิเสธ');
 ok($e->login($su, $sp), 'พนักงานเข้าสู่ระบบด้วยรหัสทางอีเมลได้');
 $e->get('home');
-ok(strpos((string) $e->last['location'], 'r=search') !== false, 'พนักงานเข้าแล้วไปหน้าค้นหา');
+ok($e->last['status'] === 200 && strpos($e->last['body'], 'r=search') !== false && strpos($e->last['body'], 'r=dashboard') === false, 'พนักงานเข้าแล้วเห็นหน้าแรก (มีเมนูค้นหา ไม่มีเมนูสรุป)');
 foreach (['costs', 'costs.new', 'profit', 'dashboard', 'users', 'users.new'] as $p) {
     $e->get($p);
     ok($e->last['status'] === 403, "เปิด $p → 403");
@@ -434,7 +453,7 @@ $n->logout();
 ok($n->login($nu, $np), 'noperm เข้าสู่ระบบได้');
 $n->get('home');
 $n->okPage('home');
-ok(strpos($n->last['body'], 'ยังไม่ได้รับสิทธิ์') !== false, 'แสดงข้อความยังไม่ได้รับสิทธิ์');
+ok(strpos($n->last['body'], 'r=customers') === false && strpos($n->last['body'], 'r=hr.tasks') !== false, 'ไม่มีสิทธิ์ SURE: ไม่เห็นเมนู SURE แต่ยังมีเมนู HR ของตัวเอง');
 foreach (array_keys($tables) as $p) ok(strpos($n->last['body'], 'r=' . $p) === false, "ไม่เห็นเมนู $p");
 ok(strpos($n->last['body'], 'r=search') === false && strpos($n->last['body'], 'r=settings') === false && strpos($n->last['body'], 'r=export') === false, 'ไม่เห็นเมนูค้นหา/ตัวเลือก/export');
 foreach (array_merge(array_keys($tables), ['search', 'settings', 'export', 'costs', 'profit', 'dashboard', 'users', 'customers.new']) as $p) {
@@ -566,7 +585,182 @@ if ($m->last['status'] !== 200) {
     ok($m2->last['status'] === 303, 'GM ปิดบัญชี Manager คนอื่นได้ → Manager นั้นหลุดทันที');
 }
 
+// ================================================================ เวอร์ชัน 2.0
+section('v2.0: หน้าใหม่เปิดได้ และสิทธิ์ของแต่ละหน้า');
+$m->get('gm');
+$isGm = $m->last['status'] === 200;
+$mgrPages = ['home', 'notifications', 'inspect', 'inspect.new', 'cost', 'cost.signature', 'hr', 'hr.tasks', 'hr.leave', 'hr.profile'];
+if ($isGm) $mgrPages = array_merge($mgrPages, ['hr.team', 'line', 'cost.settings']);
+foreach ($mgrPages as $p) { $m->get($p); $m->okPage($p); }
+$m->get('hr', ['period' => '2026']);
+$m->okPage('hr ทั้งปี');
+foreach (['hr', 'hr.tasks', 'hr.leave', 'hr.profile', 'notifications'] as $p) { $e->get($p); $e->okPage("พนักงาน $p"); no_leak($e, "พนักงาน $p"); }
+foreach (['inspect', 'inspect.new', 'cost', 'cost.settings', 'cost.signature', 'hr.team', 'line'] as $p) { $e->get($p); ok($e->last['status'] === 403, "พนักงาน (ไม่มีสิทธิ์ Inspect) เปิด $p → 403"); }
+ok(strpos($e->last['body'], 'r=cost"') === false, 'พนักงานไม่เห็นเมนู Cost sheet');
+
+if (!$isGm) {
+    echo "  (บัญชี $mUser ไม่ใช่ GM — ข้ามส่วนที่ทดสอบในนาม GM)\n";
+} else {
+    section('v2.0: งาน Inspect ผ่านหน้าเว็บ');
+    $m->get('users');
+    preg_match('/r=users\.edit&amp;id=([0-9a-f-]{36})"><b>ทดสอบ staff<\/b><\/a><\/td><td>' . preg_quote($su, '/') . '</', $m->last['body'], $mm);
+    $sid = $mm[1] ?? '';
+    $m->post('users.save', ['id' => $sid, 'name' => 'ทดสอบ staff', 'email' => $su, 'role' => 'EMPLOYEE', 'active' => '1', 'can_view' => '1', 'can_edit' => '1', 'insp_view' => '1', 'insp_edit' => '1']);
+    $e->get('inspect');
+    ok($e->last['status'] === 200 && strpos($e->last['body'], 'r=inspect"') !== false, 'Manager ให้สิทธิ์ Inspect → พนักงานเปิดงาน Inspect ได้ทันที');
+    $e->post('inspect.create', ['clinic' => 'คลินิกทดสอบ ' . $suffix, 'phone' => '081-555-' . substr($suffix, -4), 'received_date' => $today]);
+    ok(preg_match('/r=inspect\.view&id=(\d+)/', (string) $e->last['location'], $mm) === 1, 'รับแจ้ง Inspect → เปิดหน้างาน');
+    $iid = $mm[1] ?? '0';
+    $e->follow();
+    ok(preg_match('/SURE-INS\d{3}\/' . substr($today, 0, 4) . '/', $e->last['body']) === 1 && strpos((string) $e->flashSuccess(), 'รับแจ้งแล้ว') === 0, 'ได้รหัส SURE-INS###/ปี');
+    $e->post('inspect.step', ['id' => $iid, 'step' => 2, 'serial' => 'HTTP-SN-' . $suffix, 'brand' => 'Candela', 'model' => 'GentleMax Pro', 'device_name' => 'Long Pulse Nd Yag / 755', 'amn_no' => 'A' . $suffix]);
+    $e->follow();
+    ok(strpos((string) $e->flashSuccess(), 'บันทึกขั้นที่ 2') === 0, 'Sales Co ลงข้อมูลเครื่อง');
+    $e->post('inspect.step', ['id' => $iid, 'step' => 3, 'engineer_id' => $sid, 'visit_date' => $today, 'backend_condition' => 'ใช้งานได้ 80%']);
+    $e->post('inspect.step', ['id' => $iid, 'step' => 4, 'onsite_date' => $today, 'onsite_condition' => 'Laser head อ่อน', 'drive_link' => 'https://drive.google.com/drive/folders/test' . $suffix]);
+    $e->follow();
+    ok(strpos($e->last['body'], 'พร้อมทำ Cost sheet') !== false, 'ช่างแนบลิงก์ Drive → พร้อมทำ Cost sheet');
+    ok(strpos($e->last['body'], 'เริ่มทำ Cost sheet') === false && strpos($e->last['body'], 'r=cost.edit') === false, 'พนักงานไม่เห็นปุ่ม Cost sheet');
+    $e->get('cost.edit', ['id' => $iid]);
+    ok($e->last['status'] === 403, 'พนักงานเปิด Cost sheet → 403');
+    $m->get('home');
+    ok(strpos($m->last['body'], 'พร้อมทำ Cost sheet') !== false, 'หน้าแรกของ Manager มีงานพร้อมทำ Cost sheet + แจ้งเตือน');
+
+    section('v2.0: Cost sheet → อนุมัติพร้อมลายเซ็น → PDF → รับเข้า SURE');
+    $m->get('cost.settings');
+    preg_match('/<option value="([0-9a-f-]{36})" selected>/', $m->last['body'], $mm);
+    $origApprover = $mm[1] ?? '';
+    $m->get('cost.edit', ['id' => $iid]);
+    $m->okPage('cost.edit');
+    ok(strpos($m->last['body'], 'Candela') !== false && strpos($m->last['body'], '7) สูตรที่ระบบใช้คำนวณ') !== false && strpos($m->last['body'], '8) ผลการประเมิน') !== false, 'Cost sheet ครบทุกหัวข้อ ดึงข้อมูลเครื่องจากงาน Inspect');
+    preg_match_all('/name="items\[refurb\]\[(\d+)\]\[id\]" value="(\d+)"/', $m->last['body'], $rr, PREG_SET_ORDER);
+    $items = ['acc' => [['name' => 'Handpiece 755', 'qty' => '1', 'est' => '120000', 'flag' => 'ต้องซื้อ']], 'part' => [['name' => 'DCD', 'spec' => 'Fin101110', 'qty' => '7', 'est' => '2930.2']], 'refurb' => []];
+    foreach ($rr as $r) $items['refurb'][] = ['id' => $r[2], 'name' => 'ปรับสภาพ ' . $r[1], 'est' => $r[1] === '0' ? '10000' : ''];
+    $m->post('cost.save', ['id' => $iid, 'buy_est' => '500,000', 'margin_est' => '40', 'target_price' => '1,000,000', 'cond' => 'ใช้งานได้บางส่วน', 'brand' => 'Candela', 'model' => 'GentleMax Pro', 'serial' => 'HTTP-SN-' . $suffix, 'items' => $items]);
+    $m->follow();
+    ok(strpos((string) $m->flashSuccess(), 'บันทึก Cost sheet แล้ว') === 0, 'Manager บันทึกราคาประเมิน');
+    ok(strpos($m->last['body'], '650,511.40') !== false && strpos($m->last['body'], '910,715.96') !== false, 'ต้นทุนรวม 650,511.40 · ราคาขายแนะนำก่อน VAT ×1.4 = 910,715.96');
+    $m->post('cost.settings', ['approver_id' => $origApprover]);
+    $m->get('hr.profile');
+    preg_match('/name="user" value="([0-9a-f-]{36})"/', $m->last['body'], $mm);
+    $myId = $mm[1] ?? '';
+    $m->post('cost.settings', ['approver_id' => $myId]);
+    $m->follow();
+    ok(strpos((string) $m->flashSuccess(), 'เปลี่ยนผู้อนุมัติ') === 0, 'GM เปลี่ยนผู้อนุมัติ Cost sheet ได้');
+    $im = imagecreatetruecolor(300, 100);
+    imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255));
+    imageline($im, 10, 80, 290, 20, imagecolorallocate($im, 16, 35, 74));
+    ob_start(); imagepng($im); $png = ob_get_clean();
+    $m->post('cost.signature', ['signature' => 'data:image/png;base64,' . base64_encode($png), 'back' => $iid]);
+    ok(strpos((string) $m->last['location'], 'cost.edit') !== false, 'บันทึกลายเซ็นที่วาดบนจอ');
+    $m->post('cost.approve', ['id' => $iid, 'approved_price' => '980,000', 'approve_note' => 'ทดสอบอนุมัติ']);
+    $m->follow();
+    ok($m->flashHas('อนุมัติแล้ว') && strpos($m->last['body'], '980,000.00') !== false, 'ผู้อนุมัติใส่ราคาขายและเซ็นอนุมัติ');
+    ok(strpos($m->last['body'], 'class="cs-sign"') !== false, 'ลายเซ็นผู้อนุมัติแสดงใน Cost sheet');
+    $m->get('cost.pdf', ['id' => $iid]);
+    ok($m->last['status'] === 200 && stripos($m->last['headers'], 'application/pdf') !== false && strpos($m->last['body'], '%PDF') === 0, 'ดาวน์โหลด PDF ของเครื่องนี้');
+    $m->get('cost.pdf_all');
+    ok($m->last['status'] === 200 && strpos($m->last['body'], '%PDF') === 0, 'ดาวน์โหลด PDF รวมทุกเครื่องที่อนุมัติ');
+    $m->get('cost.pdf_all', ['format' => 'zip']);
+    ok($m->last['status'] === 200 && strpos($m->last['body'], "PK\x03\x04") === 0, 'ดาวน์โหลด ZIP แยกไฟล์');
+    $m->get('cost.edit', ['id' => $iid]);
+    preg_match('/name="dev_id" id="f_dev_id" value="(SURE\d{5})"/', $m->last['body'], $mm);
+    $newDev = $mm[1] ?? '';
+    $m->post('cost.merge', ['id' => $iid, 'regdate' => $today, 'cat' => 'Laser', 'acq' => 'ซื้อขาด', 'stock' => 'กำลังซ่อม / Refurbish']);
+    $m->follow();
+    ok(strpos((string) $m->flashSuccess(), 'สร้างเครื่อง ' . $newDev) === 0, 'รับเครื่องเข้า SURE เป็นเครื่อง ' . $newDev);
+    $m->get('costs.edit', ['id' => $newDev]);
+    ok(strpos($m->last['body'], '500,000.00') !== false, 'ต้นทุนเครื่องใน SURE มาจาก Cost sheet');
+    $e->get('devices.edit', ['id' => $newDev]);
+    ok($e->last['status'] === 200 && strpos($e->last['body'], 'HTTP-SN-' . $suffix) !== false, 'พนักงานเห็นเครื่องใหม่ใน SURE');
+    no_leak($e, 'เครื่องที่รับเข้าจาก Cost sheet');
+    $m->post('cost.settings', ['approver_id' => $origApprover]);
+
+    section('v2.0: HR — ลา งาน เอกสาร แจ้งเตือน');
+    $leaveDay = date('Y-m-d', strtotime('next monday +' . (int) substr($suffix, -2) . ' weeks'));
+    $e->post('hr.leave', ['type' => 'ลากิจ', 'start_date' => $leaveDay, 'reason' => 'ธุระส่วนตัว']);
+    $e->follow();
+    ok(strpos((string) $e->flashSuccess(), 'รอ GM อนุมัติ') !== false, 'พนักงานส่งใบลา');
+    $m->get('hr.leave', ['status' => 'pending', 'year' => substr($leaveDay, 0, 4)]);
+    ok(preg_match('/<b>ทดสอบ staff<\/b><\/td>\s*<td>ลากิจ<\/td>.*?name="id" value="(\d+)"/s', $m->last['body'], $mm) === 1, 'GM เห็นใบลารออนุมัติ');
+    $m->post('hr.leave_decide', ['id' => $mm[1] ?? '0', 'decision' => 'approve']);
+    $e->get('hr.leave', ['year' => substr($leaveDay, 0, 4)]);
+    ok(strpos($e->last['body'], 'อนุมัติแล้ว') !== false, 'พนักงานเห็นว่าอนุมัติแล้ว');
+    $m->post('hr.task', ['user_id' => $sid, 'title' => 'งานจาก GM ' . $suffix, 'due_date' => $today, 'detail' => 'ทดสอบ']);
+    $m->follow();
+    ok($m->flashHas('สั่งงานให้ ทดสอบ staff แล้ว'), 'GM สั่งงาน');
+    $e->get('home');
+    ok(strpos($e->last['body'], 'งานจาก GM ' . $suffix) !== false, 'งานขึ้นหน้าแรกและแจ้งเตือนของพนักงาน');
+    preg_match('/r=hr\.tasks&amp;id=(\d+)"><b>งานจาก GM|r=hr\.tasks&amp;id=(\d+)">งานจาก GM/', $e->last['body'], $mm);
+    $tid = $mm[1] ?: ($mm[2] ?? '');
+    $e->get('hr.tasks');
+    ok(strpos($e->last['body'], 'งานจาก GM ' . $suffix) !== false && strpos($e->last['body'], 'class="cal"') !== false, 'งานเด้งลงปฏิทินของพนักงาน');
+    $e->post('hr.task_status', ['id' => $tid, 'status' => 'done']);
+    $m->get('notifications');
+    ok(strpos($m->last['body'], 'งานเสร็จแล้ว: งานจาก GM ' . $suffix) !== false, 'พนักงานทำงานเสร็จ → GM ได้รับแจ้งเตือน');
+    $m->get('users');
+    preg_match('/r=users\.edit&amp;id=([0-9a-f-]{36})"><b>ทดสอบ viewer<\/b>/', $m->last['body'], $mm);
+    $e->get('hr.tasks', ['user' => $mm[1] ?? '']);
+    ok($e->last['status'] === 403, 'พนักงานดูงานของคนอื่นไม่ได้');
+    $e->get('hr.profile', ['user' => $mm[1] ?? '']);
+    ok($e->last['status'] === 403, 'พนักงานดูข้อมูล HR ของคนอื่นไม่ได้');
+    $m->post('hr.profile', ['user' => $sid, 'position' => 'Sales Executive', 'staff_name' => 'Sales Executive 1', 'nickname' => 'ทดสอบ']);
+    $e->get('hr.profile');
+    ok(strpos($e->last['body'], 'Sales Executive') !== false && strpos($e->last['body'], 'ตำแหน่ง: Sales Executive') !== false, 'GM ตั้งตำแหน่ง → พนักงานเห็นตำแหน่งและประวัติ');
+    $docFile = $tmp . '/สัญญาจ้าง.pdf';
+    file_put_contents($docFile, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+    $m->upload('hr.doc', ['user' => $sid, 'title' => 'สัญญาจ้าง ' . $suffix, 'category' => 'สัญญาจ้าง'], ['file' => $docFile]);
+    $m->follow();
+    ok($m->flashHas('อัปโหลดเอกสารแล้ว'), 'GM อัปโหลดเอกสารให้พนักงาน');
+    $e->get('hr.profile');
+    ok(preg_match('/r=hr\.doc&amp;f=(\d+)"[^>]*><b>สัญญาจ้าง ' . $suffix . '/', $e->last['body'], $mm) === 1, 'พนักงานเห็นเอกสารของตัวเอง');
+    $fid = $mm[1] ?? '0';
+    $e->get('hr.doc', ['f' => $fid, 'dl' => 1]);
+    ok($e->last['status'] === 200 && strpos($e->last['body'], '%PDF') === 0 && stripos($e->last['headers'], 'attachment') !== false, 'พนักงานดาวน์โหลดเอกสารของตัวเองได้');
+    $x = new Client($base, "$tmp/x2.txt", 'anon');
+    $x->get('hr.doc', ['f' => $fid]);
+    ok($x->last['status'] === 303, 'ไม่ล็อกอิน → เปิดเอกสารไม่ได้');
+    ok(@file_get_contents($base . '/storage/files/') === false, 'โฟลเดอร์ไฟล์แนบเปิดผ่านเว็บตรง ๆ ไม่ได้');
+    $m->post('hr.doc_delete', ['f' => $fid]);
+    $e->get('notifications');
+    ok(preg_match('/name="id" value="(\d+)">\s*<button type="submit" class="notif-item unread"><b>งานใหม่จาก/', $e->last['body'], $mm) === 1, 'หน้าแจ้งเตือนของพนักงาน');
+    $e->post('notifications.open', ['id' => $mm[1] ?? '0']);
+    ok(strpos((string) $e->last['location'], 'r=hr.tasks') !== false, 'กดแจ้งเตือน → ไปหน้างาน');
+
+    section('v2.0: LINE webhook');
+    $wh = function ($body, $sig) use ($base) {
+        $ch = curl_init($base . '/line-webhook.php');
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Line-Signature: ' . $sig], CURLOPT_TIMEOUT => 30]);
+        curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        return $code;
+    };
+    ok($wh('{"events":[]}', 'bad') === 401, 'webhook ลายเซ็นไม่ถูก → 401');
+    $secret = 'httptestsecret0123456789abcdefgh';
+    $m->post('line.save', ['channel_secret' => $secret, 'channel_token' => 'test-token-0123456789abcdefghijklmnopqrstuvwxyz', 'oa_id' => '@amnsure', 'enabled' => '1']);
+    $e->post('hr.line_code', []);
+    $e->follow();
+    preg_match('/SURE-\d{6}/', (string) $e->flashSuccess(), $mm);
+    $lineCode = $mm[0] ?? 'none';
+    $sign = function ($b) use ($secret) { return base64_encode(hash_hmac('sha256', $b, $secret, true)); };
+    $ev = function ($text) { return json_encode(['events' => [['type' => 'message', 'replyToken' => 'r1', 'source' => ['type' => 'user', 'userId' => 'Uhttp' . getmypid()], 'message' => ['type' => 'text', 'text' => $text]]]], JSON_UNESCAPED_UNICODE); };
+    $b1 = $ev('สอบถามราคาเครื่อง');
+    ok($wh($b1, $sign($b1)) === 200, 'webhook ข้อความลูกค้าทั่วไป → 200 (ไม่ผูก ไม่ตอบ)');
+    $b2 = $ev($lineCode);
+    ok($wh($b2, $sign($b2)) === 200, 'webhook รหัสผูกบัญชี → 200');
+    $e->get('hr.profile');
+    ok(strpos($e->last['body'], 'เชื่อม LINE แล้ว') !== false, 'พนักงานส่งรหัสในแชท LINE OA → เชื่อมบัญชีสำเร็จ');
+    $e->post('hr.line_unlink', []);
+    $m->post('line.save', ['oa_id' => '@amnsure']);
+}
+
 section('ล้างข้อมูลที่ test สร้าง (Manager ลบ) — รันซ้ำได้');
+if (!empty($newDev)) {
+    $m->post('costs.delete', ['_pk' => $newDev]);
+    $m->post('devices.delete', ['_pk' => $newDev]);
+    ok(strpos((string) $m->last['location'], 'r=devices') !== false, "ลบเครื่องที่รับเข้าจาก Cost sheet $newDev");
+}
 foreach ([['payments', 'HT' . $suffix], ['services', $sv], ['followups', $fu], ['sales', $so], ['branches', $cust . '-01'], ['devices', $dev], ['customers', $cust]] as [$p, $id]) {
     $m->post($p . '.delete', ['_pk' => $id]);
     ok(strpos((string) $m->last['location'], 'r=' . $p) !== false && strpos((string) $m->last['location'], '.edit') === false, "ลบ $p $id");

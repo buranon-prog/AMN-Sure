@@ -1,15 +1,37 @@
 <?php
 // สร้างตาราง + ข้อมูลตั้งต้น (รายการตัวเลือกหัวข้อ 10, VAT 7%) + บัญชีผู้ใช้
 
-/** สร้างตารางทั้งหมดจาก app/sql/schema.sql */
+/** สร้างตารางทั้งหมดจาก app/sql/schema.sql + schema_v4.sql (ระบบภายในองค์กร) */
 function install_schema(PDO $pdo): void
 {
-    $sql = file_get_contents(APP_DIR . '/sql/schema.sql');
-    $sql = preg_replace('/^\s*--.*$/m', '', $sql);
+    run_sql_file($pdo, APP_DIR . '/sql/schema.sql');
+    run_sql_file($pdo, APP_DIR . '/sql/schema_v4.sql');
+}
+
+function run_sql_file(PDO $pdo, string $file): void
+{
+    $sql = preg_replace('/^\s*--.*$/m', '', (string) file_get_contents($file));
+    $sql = preg_replace('/\s--\s.*$/m', '', $sql);
     foreach (preg_split('/;\s*$/m', $sql) as $stmt) {
         $stmt = trim($stmt);
         if ($stmt !== '') $pdo->exec($stmt);
     }
+}
+
+/** ค่าตั้งต้นของระบบภายในองค์กร (เวอร์ชัน 2.0): รายการตัวเลือกใหม่ + ผู้อนุมัติ cost sheet */
+function seed_v4_data(): void
+{
+    $now = now6();
+    foreach (['leavetype', 'doccat'] as $list) {
+        foreach (option_seed()[$list] as $i => $v) {
+            q('INSERT IGNORE INTO sure_options (list_key, value, sort, is_system, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)', [$list, $v, ($i + 1) * 10, $now, $now]);
+        }
+    }
+    if (setting('cost_approver_id') === null) {
+        $id = val('SELECT id FROM users WHERE email = ? AND role = ? AND active = 1', [COST_APPROVER_EMAIL, ROLE_MANAGER]);
+        if ($id) setting_set('cost_approver_id', $id);
+    }
+    options_reset();
 }
 
 /** ใส่ค่าเริ่มต้นของรายการตัวเลือกและ VAT (ข้ามรายการที่มีอยู่แล้ว) */
@@ -27,6 +49,7 @@ function seed_base_data(): void
     if (setting('schema_version') === null) setting_set('schema_version', (string) SCHEMA_VERSION);
     if (setting('app_id') === null) setting_set('app_id', APP_DB_ID);
     options_reset();
+    seed_v4_data();
 }
 
 // ---------------------------------------------------------------- ฐานข้อมูลแยกของ AMN SURE (ไม่ปนกับเว็บหลัก / ระบบอื่นบนโฮสต์เดียวกัน)
@@ -88,13 +111,14 @@ function db_assert_ours(): void
     throw new ForeignDatabaseError('ฐานข้อมูล ' . val('SELECT DATABASE()') . ' ไม่ใช่ฐานข้อมูลของ AMN SURE');
 }
 
-/** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์) */
-const SCHEMA_VERSION = 3;
+/** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
+const SCHEMA_VERSION = 4;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
  * v1 → v2: เพิ่ม users.activated_at + ตาราง auth_tokens · บัญชีเดิมที่มีรหัสผ่านอยู่แล้วถือว่าเปิดใช้งานแล้ว
  * v2 → v3: เพิ่ม users.is_gm + ตาราง user_sessions · ตั้งบัญชี GM_EMAIL (ถ้ามี) เป็น GM
+ * v3 → v4: ตาราง Inspect / Cost sheet / HR / แจ้งเตือน / LINE (schema_v4.sql) · ผู้อนุมัติ cost sheet = COST_APPROVER_EMAIL
  */
 function schema_upgrade(): void
 {
@@ -140,6 +164,10 @@ function schema_upgrade(): void
             q('UPDATE users SET is_gm = 1 WHERE email = ? AND role = ?', [GM_EMAIL, ROLE_MANAGER]);
         }
     }
+    if ($v < 4) {
+        run_sql_file(db(), APP_DIR . '/sql/schema_v4.sql');
+        seed_v4_data();
+    }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }
 
@@ -168,11 +196,11 @@ function create_user_raw(string $username, ?string $email, string $name, string 
     return $id;
 }
 
-function set_user_permission(string $userId, bool $canView, bool $canEdit): void
+function set_user_permission(string $userId, bool $canView, bool $canEdit, string $module = SURE_MODULE): void
 {
     $now = now6();
     $uid = current_user_id();
     q('INSERT INTO user_permissions (user_id, module, can_view, can_edit, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_edit = VALUES(can_edit), updated_at = VALUES(updated_at), updated_by = VALUES(updated_by)',
-        [$userId, SURE_MODULE, $canView ? 1 : 0, ($canView && $canEdit) ? 1 : 0, $now, $now, $uid, $uid]);
+        [$userId, $module, $canView ? 1 : 0, ($canView && $canEdit) ? 1 : 0, $now, $now, $uid, $uid]);
 }

@@ -1,0 +1,551 @@
+<?php
+// Cost sheet: ประเมินต้นทุนเครื่องมือแพทย์มือสอง (หัวข้อครบตามไฟล์ Cost_Sheet_SURE.xlsx) — Manager / GM เท่านั้น
+// - ราคาประเมิน = ประเมินจากข้อมูลของช่าง (worst case) กรอกโดย Manager / GM
+// - ผู้อนุมัติ (Manager ผู้รับผิดชอบต้นทุน) ตรวจ ใส่ราคาขาย แล้วเซ็นอนุมัติ → ราคาประเมินถูกล็อก
+// - ราคาจริง = ผู้อนุมัติลงหลังซ่อมจริง (แก้ได้แม้หลังอนุมัติ)
+// - อนุมัติแล้วสร้างเป็นเครื่อง (D) + ต้นทุนเครื่อง (T) ใน SURE ได้ ส่วนราคาขายจริงยังบันทึกผ่านการขายตามปกติ
+
+function cost_conditions(): array { return ['ใช้งานได้', 'ใช้งานได้บางส่วน', 'เสีย/ต้องซ่อม', 'สำหรับอะไหล่']; }
+function cost_risks(): array { return ['หาอะไหล่ยาก', 'อะไหล่ราคาสูง', 'ต้องทดสอบเพิ่ม', 'ไม่มี Handpiece', 'เอกสารไม่ครบ']; }
+function cost_recommends(): array { return ['ควรซื้อ', 'ต่อรองราคา', 'รอประเมินอะไหล่เพิ่ม', 'ไม่แนะนำให้ซื้อ']; }
+
+/** ตารางรายการ 3 ส่วน (พิมพ์เองทุกแถว ยกเว้นค่าปรับสภาพที่มีแถวตั้งต้นตามแบบฟอร์ม) */
+function cost_sections(): array
+{
+    return [
+        'acc' => ['title' => '3) รายการอุปกรณ์ที่ต้องเพิ่ม (Accessories / Handpiece)', 'name' => 'รายการอุปกรณ์', 'spec' => 'ยี่ห้อ/รุ่น/Part No.',
+            'est' => 'ราคาประเมินต่อหน่วย', 'qty' => true, 'flag' => 'สถานะ', 'flags' => ['มีแล้ว', 'ต้องซื้อ'], 'total' => 'รวมค่าอุปกรณ์เพิ่ม', 'contractor' => false],
+        'part' => ['title' => '4) อะไหล่และงานซ่อมที่จำเป็น', 'name' => 'รายการอะไหล่/งานซ่อม', 'spec' => 'Part No. / รายละเอียด',
+            'est' => 'ราคาประเมิน (ต่อหน่วย)', 'qty' => true, 'flag' => 'ความจำเป็น', 'flags' => ['จำเป็น', 'แนะนำ'], 'total' => 'รวมค่าอะไหล่และงานซ่อม', 'contractor' => false],
+        'refurb' => ['title' => '5) ค่าปรับสภาพตัวเครื่อง (Refurbishment)', 'name' => 'รายการปรับสภาพ', 'spec' => 'รายละเอียดงาน',
+            'est' => 'ราคาประเมิน', 'qty' => false, 'flag' => 'สถานะ', 'flags' => ['รอดำเนินการ', 'เสร็จ'], 'total' => 'รวมค่าปรับสภาพ', 'contractor' => true],
+    ];
+}
+
+function cost_refurb_defaults(): array
+{
+    return [
+        ['ทำสีตัวเครื่อง', 'ขัดผิว / พ่นสี / เคลือบสี'],
+        ['ซ่อม/เปลี่ยนฝาครอบ', 'Cover / Casing / Panel'],
+        ['ทำความสะอาดภายใน', 'กำจัดฝุ่น / คราบ / ฆ่าเชื้อ'],
+        ['เปลี่ยนสติกเกอร์/ป้ายรุ่น', 'Label / Warning Label'],
+        ['เปลี่ยนล้อ / มือจับ / ยางรอง', null],
+        ['ตรวจเช็กและทดสอบการทำงาน', 'Functional Test / Calibration'],
+        ['อื่น ๆ', null],
+    ];
+}
+
+function cost_status_label(string $s): array
+{
+    return ['draft' => ['ร่าง — กำลังประเมิน', 'blue'], 'submitted' => ['รออนุมัติราคา', 'purple'], 'approved' => ['อนุมัติแล้ว', 'green']][$s] ?? [$s, 'gray'];
+}
+
+/** cost sheet ของงาน Inspect (null = ยังไม่ได้เริ่ม) */
+function cost_find(int $id): ?array
+{
+    $r = one('SELECT * FROM sure_cost_sheets WHERE inspection_id = ?', [$id]);
+    return $r ?: null;
+}
+
+function cost_items(int $id): array
+{
+    $out = ['acc' => [], 'part' => [], 'refurb' => []];
+    foreach (all('SELECT * FROM sure_cost_items WHERE inspection_id = ? ORDER BY section, sort, id', [$id]) as $r) $out[$r['section']][] = $r;
+    return $out;
+}
+
+/** เริ่ม cost sheet จากข้อมูลงาน Inspect (ข้อมูลเครื่อง + ผลตรวจของช่าง) */
+function cost_start(int $id): array
+{
+    require_manager();
+    $i = insp_require($id);
+    if ($i['status'] === 'cancelled') throw new AppError('งานนี้ยกเลิกแล้ว');
+    if (!in_array($i['status'], ['ready', 'costing', 'submitted', 'approved'], true)) {
+        throw new AppError('ยังทำ Cost sheet ไม่ได้ — ช่างต้องตรวจหน้างานและแนบลิงก์ Google Drive ก่อน');
+    }
+    if ($c = cost_find($id)) return $c;
+    tx(function () use ($i, $id) {
+        db_insert('sure_cost_sheets', [
+            'inspection_id' => $id, 'status' => 'draft',
+            'device_name' => $i['device_name'], 'brand' => $i['brand'], 'model' => $i['model'], 'amn' => $i['amn_no'],
+            'serial' => $i['serial'], 'year_made' => $i['year_made'], 'source' => $i['site'] ?: $i['clinic'],
+            'assess_date' => $i['onsite_date'] ?: today(), 'assessors' => $i['engineer_name'],
+            'cond_note' => $i['onsite_condition'],
+        ]);
+        foreach (cost_refurb_defaults() as $n => [$name, $spec]) {
+            db_insert('sure_cost_items', ['inspection_id' => $id, 'section' => 'refurb', 'sort' => $n + 1, 'name' => $name, 'spec' => $spec, 'flag' => 'รอดำเนินการ']);
+        }
+        insp_refresh_status($id);
+    });
+    return cost_find($id);
+}
+
+function num($v): ?float
+{
+    return $v === null || $v === '' ? null : (float) $v;
+}
+
+/** ผลรวมที่มีค่าอย่างน้อย 1 ตัว (ทุกตัวว่าง = null เพื่อแสดง "—") */
+function sum_or_null(array $vals): ?float
+{
+    $vals = array_filter($vals, function ($v) { return $v !== null; });
+    return $vals ? array_sum($vals) : null;
+}
+
+/**
+ * คำนวณทุกช่องอัตโนมัติ (สูตรตามหัวข้อ 7 ของแบบฟอร์ม)
+ * - รวมราคาประเมินต่อรายการ = จำนวน × ราคาประเมินต่อหน่วย (ค่าปรับสภาพ = ราคาประเมินของรายการ)
+ * - ต้นทุนรวม = ต้นทุนจัดซื้อ + ค่าอุปกรณ์เพิ่ม + ค่าอะไหล่/ซ่อม + ค่าปรับสภาพ + ค่าแรงช่าง + ค่าใช้จ่ายอื่น
+ * - ราคาขายก่อน VAT = ต้นทุนรวม × (1 + %กำไร) · ราคาขายรวม VAT = ราคาขายก่อน VAT × (1 + VAT)
+ */
+function cost_calc(array $c, array $items): array
+{
+    $vat = vat_rate() * 100; // เปอร์เซ็นต์ เช่น 7
+    $sec = [];
+    foreach (cost_sections() as $key => $def) {
+        $lines = [];
+        $estSum = [];
+        $realSum = [];
+        foreach ($items[$key] as $it) {
+            $qty = num($it['qty']);
+            $unit = num($it['est']);
+            $lineEst = $def['qty'] ? ($unit === null ? null : $unit * ($qty ?? 1)) : $unit;
+            $real = num($it['real_amount']);
+            $lines[] = $it + ['line_est' => $lineEst];
+            $estSum[] = $lineEst;
+            $realSum[] = $real;
+        }
+        $sec[$key] = ['lines' => $lines, 'est' => sum_or_null($estSum), 'real' => sum_or_null($realSum)];
+    }
+    $buy = [
+        'est' => sum_or_null([num($c['buy_est']), num($c['ship_est']), num($c['tax_est'])]),
+        'real' => sum_or_null([num($c['buy_real']), num($c['ship_real']), num($c['tax_real'])]),
+    ];
+    $rows = [
+        'buy' => ['ต้นทุนจัดซื้อเครื่อง', $buy['est'], $buy['real']],
+        'acc' => ['ค่าอุปกรณ์เพิ่ม เช่น Handpiece', $sec['acc']['est'], $sec['acc']['real']],
+        'part' => ['ค่าอะไหล่และงานซ่อม', $sec['part']['est'], $sec['part']['real']],
+        'refurb' => ['ค่าปรับสภาพเครื่อง', $sec['refurb']['est'], $sec['refurb']['real']],
+        'labor' => ['ค่าแรงช่าง / ค่าทดสอบ / Calibration', num($c['labor_est']), num($c['labor_real'])],
+        'other' => ['ค่าใช้จ่ายอื่น ๆ / สำรองความเสี่ยง', num($c['other_est']), num($c['other_real'])],
+    ];
+    $out = ['vat' => $vat, 'sections' => $sec, 'buy' => $buy, 'rows' => $rows];
+    foreach (['est' => 1, 'real' => 2] as $side => $idx) {
+        $total = sum_or_null(array_map(function ($r) use ($idx) { return $r[$idx]; }, $rows));
+        $margin = num($c['margin_' . $side] ?? null);
+        if ($side === 'real' && $margin === null) $margin = num($c['margin_est']);
+        $pre = $total === null ? null : $total * (1 + ($margin ?? 0) / 100);
+        $out[$side] = ['total' => $total, 'margin' => $margin, 'price' => $pre, 'vat' => $pre === null ? null : $pre * $vat / 100, 'price_vat' => $pre === null ? null : $pre * (1 + $vat / 100)];
+    }
+    // 8) ผลการประเมิน: กำไรคาดการณ์ = ราคาขายเป้าหมาย − ต้นทุนรวม (ใช้ราคาที่อนุมัติแล้วถ้ามี)
+    $target = num($c['approved_price'] ?? null) ?? num($c['target_price']);
+    $out['target'] = $target;
+    foreach (['est', 'real'] as $side) {
+        $tc = $out[$side]['total'];
+        $out['profit_' . $side] = ($target !== null && $tc !== null) ? $target - $tc : null;
+        $out['profit_' . $side . '_pct'] = ($target && $tc !== null) ? ($target - $tc) * 100 / $target : null;
+    }
+    return $out;
+}
+
+/** แก้ราคาประเมินได้ไหม (ร่างเท่านั้น) */
+function cost_can_edit_est(array $c): bool
+{
+    return is_manager() && $c['status'] === 'draft';
+}
+
+/** แก้ราคาจริงได้ไหม (ผู้อนุมัติเท่านั้น) */
+function cost_can_edit_real(): bool
+{
+    return is_cost_approver();
+}
+
+function cost_money($v, string $label): ?string
+{
+    return v_money($v, $label);
+}
+
+/**
+ * บันทึกฟอร์ม cost sheet: ราคาประเมินบันทึกได้เมื่อเป็นร่าง (Manager / GM) · ราคาจริงบันทึกได้โดยผู้อนุมัติเท่านั้น
+ * $post['items'][section][] = [id, name, spec, qty, est, real, flag, contractor] — แถวที่ไม่มีชื่อถูกข้าม/ลบ
+ */
+function cost_save(int $id, array $post): void
+{
+    require_manager();
+    $c = cost_find($id);
+    if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
+    $est = cost_can_edit_est($c);
+    $real = cost_can_edit_real();
+    if (!$est && !$real) throw new ForbiddenError($c['status'] === 'draft' ? 'ไม่มีสิทธิ์แก้ Cost sheet' : 'Cost sheet นี้ส่งอนุมัติ/อนุมัติแล้ว — แก้ได้เฉพาะราคาจริงโดยผู้อนุมัติ');
+
+    $data = [];
+    if ($est) {
+        foreach (['device_name' => [190, 'ชื่อเครื่อง / ประเภท'], 'brand' => [100, 'ยี่ห้อ'], 'model' => [100, 'รุ่น'], 'amn' => [50, 'AMN'],
+                  'serial' => [100, 'Serial Number'], 'year_made' => [20, 'ปีผลิต / ปีนำเข้า'], 'source' => [190, 'แหล่งที่มา / ผู้ขาย'],
+                  'assessors' => [190, 'ผู้ประเมิน'], 'repair_time' => [190, 'ระยะเวลาซ่อมโดยประมาณ'],
+                  'buy_note' => [255, 'หมายเหตุ'], 'ship_note' => [255, 'หมายเหตุ'], 'tax_note' => [255, 'หมายเหตุ']] as $k => [$max, $label]) {
+            $data[$k] = v_maxlen(s($post[$k] ?? null), $max, $label);
+        }
+        $data['cond'] = v_in($post['cond'] ?? null, cost_conditions(), 'สภาพเครื่องก่อนดำเนินการ', false);
+        $data['assess_date'] = v_date($post['assess_date'] ?? null, 'วันที่ประเมิน');
+        $data['cond_note'] = s($post['cond_note'] ?? null);
+        foreach (['buy_est' => 'ราคาเสนอซื้อ (ประเมิน)', 'ship_est' => 'ค่าขนส่งรับเข้า (ประเมิน)', 'tax_est' => 'ภาษี / ค่าดำเนินการ (ประเมิน)',
+                  'labor_est' => 'ค่าแรงช่าง (ประเมิน)', 'other_est' => 'ค่าใช้จ่ายอื่น (ประเมิน)', 'market_low' => 'ราคาตลาดต่ำสุด',
+                  'market_mid' => 'ราคาตลาดกลาง', 'market_high' => 'ราคาตลาดสูงสุด', 'target_price' => 'ราคาขายเป้าหมาย'] as $k => $label) {
+            $data[$k] = cost_money($post[$k] ?? null, $label);
+        }
+        $data['margin_est'] = cost_percent($post['margin_est'] ?? null, 'กำไรที่ต้องการ (ประเมิน)');
+        $risks = array_values(array_intersect(cost_risks(), (array) ($post['risks'] ?? [])));
+        $data['risks'] = $risks ? implode('|', $risks) : null;
+        $data['recommend'] = v_in($post['recommend'] ?? null, cost_recommends(), 'ข้อเสนอแนะ', false);
+    }
+    if ($real) {
+        foreach (['buy_real' => 'ราคาเสนอซื้อ (จริง)', 'ship_real' => 'ค่าขนส่งรับเข้า (จริง)', 'tax_real' => 'ภาษี / ค่าดำเนินการ (จริง)',
+                  'labor_real' => 'ค่าแรงช่าง (จริง)', 'other_real' => 'ค่าใช้จ่ายอื่น (จริง)'] as $k => $label) {
+            $data[$k] = cost_money($post[$k] ?? null, $label);
+        }
+        $data['margin_real'] = cost_percent($post['margin_real'] ?? null, 'กำไรที่ต้องการ (จริง)');
+    }
+
+    tx(function () use ($id, $c, $data, $post, $est, $real) {
+        db_update('sure_cost_sheets', 'inspection_id', $id, $data);
+        $existing = [];
+        foreach (all('SELECT * FROM sure_cost_items WHERE inspection_id = ?', [$id]) as $r) $existing[(string) $r['id']] = $r;
+        foreach (cost_sections() as $sec => $def) {
+            $rows = (array) ($post['items'][$sec] ?? []);
+            $sort = 0;
+            foreach ($rows as $row) {
+                if (!is_array($row)) continue;
+                $rid = s($row['id'] ?? null);
+                $cur = $rid !== null ? ($existing[$rid] ?? null) : null;
+                if ($rid !== null && (!$cur || $cur['section'] !== $sec)) continue;
+                $name = v_maxlen(s($row['name'] ?? null), 255, $def['name']);
+                if ($est) {
+                    if ($name === null) {
+                        if ($cur) q('DELETE FROM sure_cost_items WHERE id = ?', [$cur['id']]);
+                        continue;
+                    }
+                    $sort++;
+                    $vals = [
+                        'sort' => $sort, 'name' => $name, 'spec' => v_maxlen(s($row['spec'] ?? null), 255, $def['spec']),
+                        'qty' => $def['qty'] ? cost_qty($row['qty'] ?? null) : null,
+                        'est' => cost_money($row['est'] ?? null, $def['est'] . ' (' . $name . ')'),
+                        'flag' => v_in($row['flag'] ?? null, $def['flags'], $def['flag'], false),
+                        'contractor' => $def['contractor'] ? v_maxlen(s($row['contractor'] ?? null), 190, 'ผู้รับผิดชอบ/ผู้รับจ้าง') : null,
+                    ];
+                    if ($real) $vals['real_amount'] = cost_money($row['real'] ?? null, 'ราคาจริง (' . $name . ')');
+                    if ($cur) {
+                        db_update('sure_cost_items', 'id', $cur['id'], $vals);
+                    } else {
+                        db_insert('sure_cost_items', $vals + ['inspection_id' => $id, 'section' => $sec]);
+                    }
+                } elseif ($cur) {
+                    // หลังอนุมัติ: ผู้อนุมัติแก้ได้เฉพาะราคาจริงของรายการเดิม (และสถานะงาน)
+                    $vals = ['real_amount' => cost_money($row['real'] ?? null, 'ราคาจริง (' . $cur['name'] . ')')];
+                    if (array_key_exists('flag', $row)) $vals['flag'] = v_in($row['flag'], $def['flags'], $def['flag'], false);
+                    db_update('sure_cost_items', 'id', $cur['id'], $vals);
+                }
+            }
+        }
+        if ($real) cost_sync_sure_cost($id);
+    });
+}
+
+function cost_percent($v, string $label): ?string
+{
+    $v = s(is_string($v) ? str_replace('%', '', $v) : $v);
+    if ($v === null) return null;
+    $v = str_replace(',', '', $v);
+    if (!is_numeric($v) || (float) $v < 0 || (float) $v > 1000) throw new AppError($label . ' ต้องเป็นตัวเลข 0–1000 (%)');
+    return number_format((float) $v, 2, '.', '');
+}
+
+function cost_qty($v): ?string
+{
+    $v = s($v);
+    if ($v === null) return null;
+    $v = str_replace(',', '', $v);
+    if (!is_numeric($v) || (float) $v < 0) throw new AppError('จำนวนต้องเป็นตัวเลขไม่ติดลบ');
+    return number_format((float) $v, 2, '.', '');
+}
+
+function cost_log(int $id, string $action, ?string $note = null, $amount = null): void
+{
+    db_insert('sure_cost_log', ['inspection_id' => $id, 'action' => $action, 'user_id' => current_user_id(), 'note' => $note, 'amount' => $amount, 'created_at' => now6()]);
+}
+
+function cost_history(int $id): array
+{
+    return all('SELECT l.*, u.name FROM sure_cost_log l LEFT JOIN users u ON u.id = l.user_id WHERE l.inspection_id = ? ORDER BY l.created_at DESC', [$id]);
+}
+
+/** ส่งให้ผู้อนุมัติ */
+function cost_submit(int $id): void
+{
+    require_manager();
+    $c = cost_find($id);
+    if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
+    if ($c['status'] !== 'draft') throw new AppError('Cost sheet นี้ส่งอนุมัติแล้ว');
+    if ($c['buy_est'] === null) throw new AppError('กรุณากรอกราคาเสนอซื้อ / ราคาทุนเครื่อง (ประเมิน) ก่อนส่งอนุมัติ');
+    $approver = cost_approver_id();
+    if (!$approver) throw new AppError('ยังไม่ได้กำหนดผู้อนุมัติ Cost sheet — ให้ GM ตั้งค่าในหน้า "ตั้งค่าเครื่องมือสอง"');
+    tx(function () use ($id) {
+        db_update('sure_cost_sheets', 'inspection_id', $id, ['status' => 'submitted', 'submitted_at' => now(), 'submitted_by' => current_user_id(), 'reject_note' => null]);
+        cost_log($id, 'submit');
+        insp_refresh_status($id);
+    });
+    $i = insp_require($id);
+    if ($approver !== current_user_id()) notify($approver, 'cost', 'ขออนุมัติราคา: ' . $i['code'], $i['clinic'] . ' — ' . trim(($c['brand'] ?? '') . ' ' . ($c['model'] ?? '')), ['cost.edit', ['id' => $id]]);
+}
+
+/** อนุมัติ: ผู้อนุมัติใส่ราคาขาย + ลายเซ็น (ที่บันทึกไว้) · ราคาประเมินถูกล็อกและเก็บสำเนาไว้ */
+function cost_approve(int $id, $price, ?string $note): void
+{
+    if (!is_cost_approver()) throw new ForbiddenError('อนุมัติได้เฉพาะ Manager ผู้รับผิดชอบต้นทุน (' . user_name(cost_approver_id()) . ')');
+    $c = cost_find($id);
+    if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
+    if ($c['status'] === 'approved') throw new AppError('อนุมัติไปแล้ว');
+    if ($c['buy_est'] === null) throw new AppError('กรุณากรอกราคาเสนอซื้อ / ราคาทุนเครื่อง (ประเมิน) ก่อนอนุมัติ');
+    $price = v_money($price, 'ราคาขายที่อนุมัติ (ก่อน VAT)', true);
+    if ((float) $price <= 0) throw new AppError('ราคาขายที่อนุมัติต้องมากกว่า 0');
+    $sig = signature_get(current_user_id());
+    if (!$sig) throw new AppError('กรุณาวาดและบันทึกลายเซ็นก่อนอนุมัติ');
+    $calc = cost_calc($c, cost_items($id));
+    tx(function () use ($id, $c, $price, $note, $sig, $calc) {
+        db_update('sure_cost_sheets', 'inspection_id', $id, [
+            'status' => 'approved', 'approved_at' => now(), 'approved_by' => current_user_id(), 'approved_price' => $price,
+            'approve_note' => v_maxlen(s($note), 255, 'หมายเหตุการอนุมัติ'), 'signature' => $sig, 'reject_note' => null,
+            'snapshot' => json_encode(['est' => $calc['est'], 'rows' => $calc['rows'], 'vat' => $calc['vat']], JSON_UNESCAPED_UNICODE),
+            'submitted_at' => $c['submitted_at'] ?? now(), 'submitted_by' => $c['submitted_by'] ?? current_user_id(),
+        ]);
+        cost_log($id, 'approve', s($note), $price);
+        insp_refresh_status($id);
+    });
+    $i = insp_require($id);
+    $msg = 'ราคาขาย ' . money($price) . ' บาท (ก่อน VAT)';
+    if ($c['submitted_by'] && $c['submitted_by'] !== current_user_id()) notify($c['submitted_by'], 'cost', 'อนุมัติแล้ว: ' . $i['code'], $msg, ['cost.edit', ['id' => $id]]);
+    notify_gm('cost', 'อนุมัติแล้ว: ' . $i['code'] . ' — ' . $i['clinic'], $msg, ['cost.edit', ['id' => $id]]);
+}
+
+/** ตีกลับให้แก้ (กลับเป็นร่าง) */
+function cost_reject(int $id, ?string $note): void
+{
+    if (!is_cost_approver()) throw new ForbiddenError('ตีกลับได้เฉพาะผู้อนุมัติ');
+    $c = cost_find($id);
+    if (!$c || $c['status'] !== 'submitted') throw new AppError('Cost sheet นี้ไม่ได้รออนุมัติ');
+    $note = v_maxlen(s($note), 255, 'เหตุผล');
+    if ($note === null) throw new AppError('กรุณาระบุเหตุผลที่ตีกลับ');
+    tx(function () use ($id, $note) {
+        db_update('sure_cost_sheets', 'inspection_id', $id, ['status' => 'draft', 'reject_note' => $note]);
+        cost_log($id, 'reject', $note);
+        insp_refresh_status($id);
+    });
+    $i = insp_require($id);
+    if ($c['submitted_by'] && $c['submitted_by'] !== current_user_id()) notify($c['submitted_by'], 'cost', 'ตีกลับ Cost sheet: ' . $i['code'], $note, ['cost.edit', ['id' => $id]]);
+}
+
+/** เปิดแก้ไขใหม่หลังอนุมัติ (ผู้อนุมัติ หรือ GM) — การอนุมัติเดิมถูกยกเลิก ต้องอนุมัติใหม่ ประวัติยังอยู่ */
+function cost_reopen(int $id, ?string $note): void
+{
+    if (!is_cost_approver() && !is_gm()) throw new ForbiddenError('เปิดแก้ไขได้เฉพาะผู้อนุมัติหรือ GM');
+    $c = cost_find($id);
+    if (!$c || !in_array($c['status'], ['approved', 'submitted'], true)) throw new AppError('Cost sheet นี้เป็นร่างอยู่แล้ว');
+    $note = v_maxlen(s($note), 255, 'เหตุผล');
+    if ($note === null) throw new AppError('กรุณาระบุเหตุผลที่เปิดแก้ไข');
+    tx(function () use ($id, $note) {
+        db_update('sure_cost_sheets', 'inspection_id', $id, ['status' => 'draft', 'approved_at' => null, 'approved_by' => null,
+            'approved_price' => null, 'approve_note' => null, 'signature' => null, 'snapshot' => null]);
+        cost_log($id, 'reopen', $note);
+        insp_refresh_status($id);
+    });
+}
+
+function cost_set_approver(string $userId): void
+{
+    require_gm();
+    $ok = val('SELECT id FROM users WHERE id = ? AND role = ? AND active = 1', [$userId, ROLE_MANAGER]);
+    if (!$ok) throw new AppError('ผู้อนุมัติต้องเป็น Manager ที่ใช้งานอยู่');
+    setting_set('cost_approver_id', $userId);
+}
+
+// ---------------------------------------------------------------- รูปเครื่องในหัวข้อ 1
+
+function cost_photo(int $id, string $purpose): ?array
+{
+    return one('SELECT * FROM sure_files WHERE owner_type = ? AND owner_id = ? AND purpose = ? ORDER BY id DESC LIMIT 1', ['cost', (string) $id, $purpose]);
+}
+
+function cost_upload_photo(int $id, string $purpose, string $field): void
+{
+    require_manager();
+    if (!in_array($purpose, ['photo_device', 'photo_plate'], true)) throw new AppError('ประเภทรูปไม่ถูกต้อง');
+    $c = cost_find($id);
+    if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
+    if (!cost_can_edit_est($c)) throw new AppError('Cost sheet ส่งอนุมัติ/อนุมัติแล้ว เปลี่ยนรูปไม่ได้');
+    $old = cost_photo($id, $purpose);
+    file_store_upload($field, 'cost', (string) $id, $purpose, true);
+    if ($old) file_delete($old);
+}
+
+// ---------------------------------------------------------------- ลายเซ็น
+
+function signature_get(?string $userId): ?string
+{
+    if (!$userId) return null;
+    $v = val('SELECT image FROM user_signatures WHERE user_id = ?', [$userId]);
+    return $v ?: null;
+}
+
+/** บันทึกลายเซ็นที่วาดบนจอ (data:image/png;base64,…) */
+function signature_save(string $dataUrl): void
+{
+    require_manager();
+    if (!preg_match('#^data:image/png;base64,([A-Za-z0-9+/=]+)$#', $dataUrl, $m)) throw new AppError('ลายเซ็นไม่ถูกต้อง กรุณาวาดใหม่');
+    $bin = base64_decode($m[1], true);
+    if ($bin === false || substr($bin, 0, 8) !== "\x89PNG\r\n\x1a\n") throw new AppError('ลายเซ็นไม่ถูกต้อง กรุณาวาดใหม่');
+    if (strlen($bin) > 300 * 1024) throw new AppError('ลายเซ็นใหญ่เกินไป');
+    if (strlen($bin) < 200) throw new AppError('กรุณาวาดลายเซ็นก่อนบันทึก');
+    q('INSERT INTO user_signatures (user_id, image, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE image = VALUES(image), updated_at = VALUES(updated_at)',
+        [current_user_id(), $dataUrl, now()]);
+}
+
+// ---------------------------------------------------------------- รับเข้า SURE (ตาราง D + T)
+
+/** ต้นทุนเครื่องสำหรับตาราง T: ใช้ราคาจริงของแต่ละส่วนถ้ามี ไม่งั้นใช้ราคาประเมิน */
+function cost_sure_amounts(array $calc): array
+{
+    $pick = function ($row) { return $row[2] ?? $row[1] ?? 0.0; };
+    $r = $calc['rows'];
+    return [
+        'cost' => $pick($r['buy']),
+        'refurb' => $pick($r['acc']) + $pick($r['part']) + $pick($r['refurb']),
+        'other' => $pick($r['labor']) + $pick($r['other']),
+    ];
+}
+
+function fmt2($v): string
+{
+    return number_format((float) $v, 2, '.', '');
+}
+
+/** สร้างเครื่องใน SURE จาก cost sheet ที่อนุมัติแล้ว คืนรหัสเครื่อง */
+function cost_merge(int $id, array $in): string
+{
+    require_manager();
+    $c = cost_find($id);
+    $i = insp_require($id);
+    if (!$c || $c['status'] !== 'approved') throw new AppError('รับเข้า SURE ได้หลังอนุมัติ Cost sheet แล้วเท่านั้น');
+    if ($i['device_id']) throw new AppError('งานนี้รับเข้า SURE แล้ว เป็นเครื่อง ' . $i['device_id']);
+    foreach (['brand' => 'ยี่ห้อ', 'model' => 'รุ่น', 'serial' => 'Serial Number'] as $k => $label) {
+        if (s($c[$k]) === null) throw new AppError('กรุณากรอก ' . $label . ' ในหัวข้อ 1 ของ Cost sheet ก่อน (เปิดแก้ไขใหม่)');
+    }
+    $items = cost_items($id);
+    $calc = cost_calc($c, $items);
+    $acc = implode(', ', array_map(function ($r) { return $r['name']; }, $items['acc']));
+    $amt = cost_sure_amounts($calc);
+    $year = preg_match('/(19|20)\d{2}/', (string) $c['year_made'], $m) ? $m[0] : null;
+    return tx(function () use ($id, $c, $i, $in, $acc, $amt, $year) {
+        $dev = rec_save('D', null, [
+            'id' => s($in['dev_id'] ?? null) ?? next_code('D'), 'regdate' => s($in['regdate'] ?? null) ?? sure_today(),
+            'cat' => $in['cat'] ?? null, 'brand' => $c['brand'], 'model' => $c['model'], 'serial' => $c['serial'], 'year' => $year,
+            'acc' => mb_substr($acc, 0, 500) ?: null, 'photos' => $i['drive_link'], 'acq' => $in['acq'] ?? null,
+            'seller' => s($in['seller'] ?? null) ?? $i['cust'], 'inspect' => $i['onsite_date'],
+            'evalform' => $i['code'], 'approver' => user_name($c['approved_by']), 'listprice' => fmt2($c['approved_price']),
+            'stock' => $in['stock'] ?? null, 'note' => 'รับเข้าจากงาน Inspect ' . $i['code'],
+        ]);
+        rec_save('T', null, ['dev' => $dev, 'cost' => fmt2($amt['cost']), 'refurb' => fmt2($amt['refurb']), 'other' => fmt2($amt['other']),
+            'note' => 'จาก Cost sheet ' . $i['code'] . ' (ราคาจริงถ้ามี ไม่งั้นใช้ราคาประเมิน)']);
+        db_update('sure_inspections', 'id', $id, ['device_id' => $dev]);
+        cost_log($id, 'merge', 'รับเข้า SURE เป็นเครื่อง ' . $dev);
+        return $dev;
+    });
+}
+
+/** ผู้อนุมัติลงราคาจริงแล้ว → อัปเดตต้นทุนเครื่อง (T) ใน SURE ให้ตรง */
+function cost_sync_sure_cost(int $id): void
+{
+    $dev = val('SELECT device_id FROM sure_inspections WHERE id = ?', [$id]);
+    if (!$dev) return;
+    $t = rec_raw_lock('T', $dev);
+    if (!$t) return;
+    $c = cost_find($id);
+    $amt = cost_sure_amounts(cost_calc($c, cost_items($id)));
+    rec_save('T', $dev, ['dev' => $dev, 'cost' => fmt2($amt['cost']), 'refurb' => fmt2($amt['refurb']), 'other' => fmt2($amt['other']),
+        'paidseller' => $t['paidseller'] ?? null, 'note' => $t['note'] ?? null]);
+}
+
+/** รายการ cost sheet สำหรับหน้า "Cost sheet" (Manager / GM) */
+function cost_list(array $f): array
+{
+    $where = ["i.status IN ('ready', 'costing', 'submitted', 'approved')"];
+    $p = [];
+    if (s($f['status'] ?? null) !== null) {
+        $where[] = 'i.status = ?';
+        $p[] = $f['status'];
+    }
+    if (s($f['year'] ?? null) !== null) {
+        $where[] = 'i.year = ?';
+        $p[] = (int) $f['year'];
+    }
+    if (($q = s($f['q'] ?? null)) !== null) {
+        $where[] = '(i.code LIKE ? OR i.clinic LIKE ? OR c.serial LIKE ? OR c.model LIKE ? OR i.serial LIKE ?)';
+        for ($n = 0; $n < 5; $n++) $p[] = '%' . $q . '%';
+    }
+    return all('SELECT i.id, i.code, i.clinic, i.status, i.device_id, i.year, c.brand, c.model, c.serial, c.target_price, c.approved_price, c.approved_at, c.approved_by
+                FROM sure_inspections i LEFT JOIN sure_cost_sheets c ON c.inspection_id = i.id
+                WHERE ' . implode(' AND ', $where) . ' ORDER BY i.year DESC, i.seq DESC LIMIT 500', $p);
+}
+
+// ---------------------------------------------------------------- PDF
+
+function pdf_available(): bool
+{
+    return is_file(ROOT_DIR . '/vendor/autoload.php');
+}
+
+/**
+ * สร้าง PDF ของ cost sheet ที่อนุมัติแล้ว (1 เครื่องต่อหน้าขึ้นไป) · $dest = 'D' ดาวน์โหลด, 'S' คืนเป็น string
+ * ฟอนต์ไทย Garuda ฝังในไฟล์ PDF (ตัดคำ/วางสระวรรณยุกต์ถูกต้อง) · ☐☑ ใช้ฟอนต์ DejaVu แทน
+ */
+function cost_pdf(array $ids, string $filename, string $dest = 'D')
+{
+    require_manager();
+    if (!pdf_available()) throw new AppError('ไม่พบไลบรารีสร้าง PDF (โฟลเดอร์ vendor) — อัปโหลดไฟล์ zip เวอร์ชันล่าสุดให้ครบ');
+    if (!extension_loaded('gd')) throw new AppError('โฮสต์นี้ไม่มี PHP extension gd (ต้องใช้สร้าง PDF) — เปิดใน cPanel › Select PHP Version › Extensions');
+    require_once ROOT_DIR . '/vendor/autoload.php';
+    @ini_set('memory_limit', '512M');
+    @set_time_limit(300);
+    $tmp = STORAGE_DIR . '/tmp/mpdf';
+    if (!is_dir($tmp)) @mkdir($tmp, 0750, true);
+    $mpdf = new \Mpdf\Mpdf([
+        'mode' => 'utf-8', 'format' => 'A4', 'tempDir' => $tmp,
+        'default_font' => 'garuda', 'useSubstitutions' => true, 'backupSubsFont' => ['dejavusanscondensed'],
+        'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 14, 'margin_bottom' => 14,
+    ]);
+    $mpdf->SetTitle($filename);
+    $mpdf->SetAuthor(APP_NAME);
+    $first = true;
+    foreach ($ids as $id) {
+        $c = cost_find((int) $id);
+        if (!$c || $c['status'] !== 'approved') continue;
+        $html = render_to_string('cost/pdf', cost_view_data((int) $id));
+        if (!$first) $mpdf->AddPage();
+        $mpdf->WriteHTML($html);
+        $first = false;
+    }
+    if ($first) throw new AppError('ไม่มี Cost sheet ที่อนุมัติแล้วให้สร้าง PDF');
+    return $mpdf->Output($filename, $dest === 'S' ? \Mpdf\Output\Destination::STRING_RETURN : \Mpdf\Output\Destination::DOWNLOAD);
+}
+
+/** ข้อมูลทั้งหมดของหน้า cost sheet / PDF */
+function cost_view_data(int $id): array
+{
+    $i = insp_require($id);
+    $c = cost_find($id);
+    $items = $c ? cost_items($id) : ['acc' => [], 'part' => [], 'refurb' => []];
+    return [
+        'i' => $i, 'c' => $c, 'items' => $items, 'calc' => $c ? cost_calc($c, $items) : null,
+        'photoDevice' => $c ? cost_photo($id, 'photo_device') : null, 'photoPlate' => $c ? cost_photo($id, 'photo_plate') : null,
+        'approverName' => $c && $c['approved_by'] ? user_name($c['approved_by']) : null,
+    ];
+}

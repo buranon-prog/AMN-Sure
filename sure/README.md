@@ -1,7 +1,14 @@
-# AMN SURE — ลูกค้า · สาขา · เครื่อง · การขาย · บริการ
+# AMN SURE — ลูกค้า · สาขา · เครื่อง · การขาย · บริการ (+ เครื่องมือสอง · HR · LINE)
 
 ระบบตามสเปก `SURE-ClaudeCode-Prompt.md` สร้างเป็น **PHP + MySQL** เพื่อวางบน cPanel subdomain `crmsure.amnsure.co.th`
-วิธีติดตั้งบนโฮสต์: [`INSTALL-TH.md`](./INSTALL-TH.md)
+วิธีติดตั้ง/อัปเดตบนโฮสต์: [`INSTALL-TH.md`](./INSTALL-TH.md)
+
+**เวอร์ชัน 2.0** เพิ่มงานภายในองค์กร (schema รุ่น 4 — `app/sql/schema_v4.sql`):
+- **งาน Inspect** เครื่องมือสอง `SURE-INS###/ปี` 4 ขั้น (รับเรื่อง → ข้อมูลเครื่อง → ตรวจหลังบ้าน → ตรวจหน้างาน) · สิทธิ์โมดูล `INSPECT` แยกจาก `SURE`
+- **Cost sheet** ตามแบบ `Cost_Sheet_SURE.xlsx` ครบทุกหัวข้อ (ประเมิน vs จริง) → อนุมัติด้วยราคา + ลายเซ็นวาดมือ → PDF (mPDF, ฟอนต์ Garuda) รายเครื่อง/รวม/ZIP → สร้างเครื่อง + ต้นทุนใน SURE — Manager เท่านั้น
+- **HR**: ข้อมูลพนักงาน ตำแหน่ง ประวัติ เอกสาร · การลา (GM อนุมัติ) · งาน & ปฏิทินรายคน · Dashboard รายเดือน/ปี + Goal/KPI · ทุกคนเห็นของตัวเอง GM เห็นทุกคน
+- **แจ้งเตือน**: ตาราง `notifications` (หน้าแรก + กระดิ่ง) + LINE Messaging API ของ OA บริษัท (`line-webhook.php` ผูกบัญชีด้วยรหัส) + `cron.php` รายวัน
+- session ไม่ใช้งาน 2 ชั่วโมงหลุด (เก็บไฟล์ session ใน `storage/sessions` ไม่ให้ GC กลางของ cPanel ลบก่อนเวลา)
 
 ## โครงสร้าง
 
@@ -17,6 +24,16 @@ sure/
   app/lib/twofactor.php     เปิดใช้งานด้วยลิงก์ในอีเมล + รหัสยืนยัน 6 หลักทางอีเมลทุกครั้งที่เข้าสู่ระบบ
   app/lib/sessions.php      การเข้าสู่ระบบแต่ละเครื่อง (ผู้ใช้ออนไลน์) + คำสั่งของ GM
   app/lib/mailer.php        ส่งอีเมล: SMTP (SSL/STARTTLS, ไม่ต้องติดตั้ง library) · PHP mail() · ไฟล์ (dev/test)
+  app/sql/schema_v4.sql     (2.0) ไฟล์แนบ, แจ้งเตือน, LINE, ลายเซ็น, Inspect, Cost sheet, HR
+  app/lib/inspect.php       (2.0) งาน Inspect: รหัส SURE-INS###/ปี, 4 ขั้น, สถานะ, มอบหมายช่าง
+  app/lib/cost.php          (2.0) Cost sheet: สูตรคำนวณ (cost_calc), อนุมัติ/ตีกลับ/เปิดใหม่, ลายเซ็น, PDF, รับเข้า SURE
+  app/lib/hr.php            (2.0) ข้อมูลพนักงาน, เอกสาร, การลา, งาน, ปฏิทิน, ตัวเลข Dashboard, Goal/KPI
+  app/lib/notify.php        (2.0) แจ้งเตือนในระบบ + ส่งต่อ LINE · cron_daily()
+  app/lib/line.php          (2.0) LINE Messaging API (push/reply, ตรวจลายเซ็น webhook, รหัสผูกบัญชี)
+  app/lib/files.php         (2.0) ไฟล์แนบ: ตรวจชนิดไฟล์, ย่อรูป, เก็บชื่อสุ่มใน storage/files, ส่งไฟล์หลังตรวจสิทธิ์
+  line-webhook.php          (2.0) webhook ของ LINE OA — ตอบเฉพาะรหัสผูกบัญชี SURE-xxxxxx
+  cron.php                  (2.0) งานรายวันจาก cPanel Cron Jobs (CLI เท่านั้น)
+  vendor/                   (2.0) mPDF — สร้างด้วย tools/vendor.sh (ไม่อยู่ใน git, build.sh ใส่ลง zip ให้)
   app/controllers/table.php รายการ + ฟอร์มของ C B A D S P V T (ค้นหา/กรอง/เรียง/แบ่งหน้า)
   app/controllers/          search, profit, dashboard, settings, export, users, auth
   tools/seed-demo.php       ใส่ข้อมูลตัวอย่างหัวข้อ 11 (CLI เท่านั้น ไม่รวมในไฟล์ zip)
@@ -29,6 +46,8 @@ sure/
 หน้าจอ (route) ↔ สเปกหัวข้อ 7: `?r=customers` `branches` `followups` `devices` `sales` `payments` `services` (+ `.new` / `.edit&id=`),
 `search` (/sure/search), `costs` (/sure/costs), `profit` (/sure/profit), `dashboard` (/sure/dashboard), `settings` (/sure/settings),
 `export`, `users` (/admin/users), `gm` (ผู้ใช้ออนไลน์ — GM เท่านั้น)
+· 2.0: `home`, `notifications`, `inspect` (`.new` `.view&id=`), `cost` (`.edit&id=` `.pdf` `.pdf_all` `.settings` `.signature`),
+`hr` (`.tasks` `.leave` `.profile` `.team`), `line` (ตั้งค่า LINE — GM)
 
 ## สิทธิ์ (สเปกหัวข้อ 3)
 
@@ -38,6 +57,10 @@ sure/
 | ต้นทุนเครื่อง, กำไรรายการขาย, สรุป, ฟิลด์ "Manager เท่านั้น" | ✔ | ✘ | ✘ | ✘ |
 | รายการตัวเลือก + VAT | แก้ได้ | ดูอย่างเดียว | ดูอย่างเดียว | ✘ |
 | ลบแถว, จัดการบัญชีผู้ใช้ | ✔ | ✘ | ✘ | ✘ |
+
+2.0: **งาน Inspect** ใช้สิทธิ์โมดูล `INSPECT` (ดู / แก้ไข) ตั้งแยกต่อคน — Manager ได้เสมอ ·
+**Cost sheet** Manager เท่านั้น อนุมัติได้เฉพาะผู้อนุมัติที่ GM ตั้ง (`cost_approver_id` ใน `sure_settings`, เริ่มต้น `COST_APPROVER_EMAIL`) ·
+**HR** ทุกคนเห็นของตัวเอง GM เห็นทุกคน (`hr_can_see()`) · หน้า ตั้งค่า LINE / ตั้งค่าเครื่องมือสอง / ภาพรวมทุกคน — GM
 
 การกรองทำที่ server: เมื่อผู้ใช้ไม่ใช่ Manager `ds()` จะ **ไม่ query ตาราง `sure_costs` เลย** ไม่คำนวณฟิลด์ Manager
 และตัดฟิลด์ `mgr` ทิ้งอีกชั้นก่อนส่งให้หน้าเว็บ/ค้นหา/เรียง/export (`tests/run.php` พิสูจน์โดยซ่อนตารางต้นทุนแล้วคำนวณข้อมูลพนักงานได้ครบ)
@@ -81,6 +104,8 @@ php sure/tests/run.php                             # ข้อ 1–8 + สิท
 # ข้อ 9 + ยืนยันทางอีเมล ผ่าน HTTP (ต้อง seed ก่อน) — server ต้องส่งอีเมลเป็นไฟล์ ('mail' => ['transport' => 'file', 'dir' => …])
 # หรือผ่าน SMTP ปลอม: php sure/tests/fake_smtp.php 2526 /tmp/mail plain  แล้วตั้ง SMTP host 127.0.0.1 port 2526 encryption none
 php sure/tests/http_test.php http://127.0.0.1:8090 <อีเมล Manager> <รหัส> <โฟลเดอร์อีเมล>
+# 2.0: ใช้บัญชี GM เพื่อทดสอบหน้า HR/LINE/อนุมัติ Cost sheet ด้วย · ส่วน PDF ต้องมี vendor/ (sure/tools/vendor.sh) และ pdftotext
+# LINE ทดสอบกับ server ปลอม tests/fake_line.php (run.php เปิดให้เอง — ไม่ส่งออกไป api.line.me จริง)
 # รันซ้ำได้ แต่ทุกครั้งมาจาก IP เดียวกัน: เกินราว 5 รอบใน 15 นาทีจะติดล็อกต่อ IP (ล้างตาราง login_attempts ในฐานข้อมูล dev ได้)
 ```
 

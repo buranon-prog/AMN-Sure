@@ -4,7 +4,7 @@
 define('APP_DIR', __DIR__);
 define('ROOT_DIR', dirname(__DIR__));
 if (!defined('STORAGE_DIR')) define('STORAGE_DIR', ROOT_DIR . '/storage');
-define('APP_VERSION', '1.2.1');
+define('APP_VERSION', '2.0.0');
 define('APP_NAME', 'AMN SURE');
 define('MIN_PHP', '7.4.0');
 
@@ -31,6 +31,12 @@ require APP_DIR . '/lib/options.php';
 require APP_DIR . '/lib/mailer.php';
 require APP_DIR . '/lib/twofactor.php';
 require APP_DIR . '/lib/sessions.php';
+require APP_DIR . '/lib/notify.php';
+require APP_DIR . '/lib/line.php';
+require APP_DIR . '/lib/files.php';
+require APP_DIR . '/lib/inspect.php';
+require APP_DIR . '/lib/cost.php';
+require APP_DIR . '/lib/hr.php';
 
 function app_installed(): bool
 {

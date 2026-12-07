@@ -20,8 +20,11 @@ function install_checks(): array
     foreach (['pdo_mysql' => true, 'mbstring' => true, 'json' => true, 'fileinfo' => false] as $ext => $required) {
         $checks[] = ['PHP extension: ' . $ext . ($required ? '' : ' (แนะนำ)'), extension_loaded($ext), $required];
     }
+    foreach (['gd' => 'สร้าง PDF cost sheet + ย่อรูป', 'zlib' => 'สร้าง PDF', 'zip' => 'ดาวน์โหลด PDF หลายไฟล์เป็น ZIP', 'curl' => 'ส่งแจ้งเตือน LINE'] as $ext => $why) {
+        $checks[] = ['PHP extension: ' . $ext . ' (แนะนำ — ' . $why . ')', extension_loaded($ext), false];
+    }
     $checks[] = ['เขียนไฟล์ในโฟลเดอร์ app/ ได้ (สำหรับสร้าง config.php)', is_writable(APP_DIR), false];
-    foreach (['storage/logs'] as $d) {
+    foreach (['storage/logs', 'storage/files', 'storage/sessions', 'storage/tmp'] as $d) {
         $path = ROOT_DIR . '/' . $d;
         if (!is_dir($path)) @mkdir($path, 0750, true);
         $checks[] = ['เขียนไฟล์ในโฟลเดอร์ ' . $d . ' ได้', is_dir($path) && is_writable($path), true];
@@ -130,9 +133,11 @@ if (app_installed()) {
         $ids = [];
         foreach ($managers as $em => $nm) {
             $uid = create_user_invited($em, $nm, ROLE_MANAGER, true, true);
+            set_user_permission($uid, true, true, INSPECT_MODULE);
             if ($em === $gmEmail) q('UPDATE users SET is_gm = 1 WHERE id = ?', [$uid]);
             $ids[] = $uid;
         }
+        seed_v4_data(); // ตั้งผู้อนุมัติ Cost sheet เริ่มต้น (COST_APPROVER_EMAIL) หลังสร้างบัญชี Manager แล้ว
 
         $php = install_config_php($cfg);
         if (@file_put_contents(APP_DIR . '/config.php', $php, LOCK_EX) === false) {

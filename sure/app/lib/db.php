@@ -2,7 +2,7 @@
 // การเข้าถึงฐานข้อมูล: PDO + prepared statement เท่านั้น, audit fields, transaction, ค่าตั้งต้น
 
 // ตารางที่ไม่มีคอลัมน์ created_at/created_by/updated_at/updated_by
-const DB_NO_AUDIT_COLUMNS = ['login_attempts', 'auth_tokens', 'user_sessions'];
+const DB_NO_AUDIT_COLUMNS = ['login_attempts', 'auth_tokens', 'user_sessions', 'notifications', 'line_links', 'user_signatures', 'sure_cost_log'];
 
 function db(): PDO
 {
@@ -22,6 +22,8 @@ function db_connect(array $c): PDO
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             // emulate = true เพื่อใช้ชื่อ placeholder ซ้ำในคำค้นได้ (PDO ยัง escape ให้ครบ)
             PDO::ATTR_EMULATE_PREPARES => true,
+            // คืนค่าทุกคอลัมน์เป็น string เหมือน PHP 7.4/8.0 ทุกเวอร์ชัน (PHP 8.1+ คืน int/float) — โค้ดทำงานเหมือนกันทุกโฮสต์
+            PDO::ATTR_STRINGIFY_FETCHES => true,
         ]);
     } catch (PDOException $e) {
         // สร้าง exception ใหม่ — trace ของตัวเดิมมีรหัสผ่านฐานข้อมูลเป็น argument ของ PDO->__construct
