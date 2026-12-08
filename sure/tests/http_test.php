@@ -55,7 +55,7 @@ class Client
     {
         if (!$this->csrf) $this->get('home');
         $data['_csrf'] = $this->csrf;
-        foreach ($files as $k => $path) $data[$k] = new CURLFile($path, substr($path, -4) === '.png' ? 'image/png' : 'application/pdf', basename($path));
+        foreach ($files as $k => $path) $data[$k] = new CURLFile($path, ['.png' => 'image/png', '.jpg' => 'image/jpeg'][substr($path, -4)] ?? 'application/pdf', basename($path));
         $ch = curl_init($this->base . '/index.php?r=' . $route);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEJAR => $this->jar, CURLOPT_COOKIEFILE => $this->jar, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $data, CURLOPT_TIMEOUT => 60]);
         $raw = curl_exec($ch);
@@ -516,7 +516,7 @@ if ($m->last['status'] !== 200) {
     ok(strpos($m->last['body'], 'r=gm"') !== false, 'GM เห็นเมนู "ผู้ใช้ออนไลน์ (GM)"');
     $userRow = function ($body, $email) {
         $q = preg_quote(htmlspecialchars($email), '/');
-        return preg_match('/presence (on|idle|off)">[^<]*<\/span><\/td>\s*<td><b>[^<]*<\/b>(?:\s*<span[^>]*>[^<]*<\/span>)?<div class="muted small">' . $q . '<\/div>(.*?)<\/tr>/s', $body, $mm) ? ['presence' => $mm[1], 'rest' => $mm[2]] : null;
+        return preg_match('/presence (on|idle|off)">[^<]*<\/span><\/td>\s*<td>(?:<div class="person-row">(?:(?!<\/tr>).)*?<div>)?<b>[^<]*<\/b>(?:\s*<span[^>]*>[^<]*<\/span>)?<div class="muted small">' . $q . '<\/div>(?:<\/div><\/div>)?(.*?)<\/tr>/s', $body, $mm) ? ['presence' => $mm[1], 'rest' => $mm[2]] : null;
     };
     $sessionSid = function ($body, $email) {
         $q = preg_quote(htmlspecialchars($email), '/');
@@ -856,9 +856,42 @@ if (!$isGm) {
     ok(@file_get_contents($base . '/storage/files/') === false, 'โฟลเดอร์ไฟล์แนบเปิดผ่านเว็บตรง ๆ ไม่ได้');
     $m->post('hr.doc_delete', ['f' => $fid]);
     $e->get('notifications');
-    ok(preg_match('/name="id" value="(\d+)">\s*<button type="submit" class="notif-item unread"><b>งานใหม่จาก/', $e->last['body'], $mm) === 1, 'หน้าแจ้งเตือนของพนักงาน');
+    ok(preg_match('/name="id" value="(\d+)">\s*<button type="submit" class="notif-item unread">(?:<i class="ni[^"]*">.*?<\/i>)?<b>งานใหม่จาก/', $e->last['body'], $mm) === 1, 'หน้าแจ้งเตือนของพนักงาน');
     $e->post('notifications.open', ['id' => $mm[1] ?? '0']);
     ok(strpos((string) $e->last['location'], 'r=hr.tasks') !== false, 'กดแจ้งเตือน → ไปหน้างาน');
+
+    section('v2.4: รูปโปรไฟล์พนักงาน');
+    $img = imagecreatetruecolor(800, 1000);
+    imagefill($img, 0, 0, imagecolorallocate($img, 40, 120, 130));
+    $photo = sys_get_temp_dir() . '/sure-avatar-' . getmypid() . '.jpg';
+    imagejpeg($img, $photo, 88);
+    imagedestroy($img);
+    $e->get('hr.employee');
+    ok(strpos($e->last['body'], 'name="photo"') !== false && strpos($e->last['body'], 'ใส่รูปโปรไฟล์') !== false, 'หน้าข้อมูลพนักงานมีปุ่มใส่รูปโปรไฟล์');
+    $e->upload('hr.avatar', ['user' => $sid], ['photo' => $photo]);
+    ok(strpos((string) $e->last['location'], 'hr.employee') !== false, 'พนักงานอัปโหลดรูปโปรไฟล์ของตัวเอง');
+    $e->follow();
+    ok($e->flashHas('เปลี่ยนรูปโปรไฟล์แล้ว') && preg_match('/<img src="(\?r=hr\.avatar&amp;u=[0-9a-f-]{36}&amp;v=\d+)"/', $e->last['body'], $am) === 1, 'รูปขึ้นแทนตัวอักษร');
+    $avatarUrl = html_entity_decode($am[1] ?? '');
+    $ch = curl_init($base . '/index.php' . $avatarUrl);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEFILE => $m->jar]);
+    $raw = curl_exec($ch);
+    $hs = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    $imgInfo = @getimagesizefromstring(substr($raw, $hs));
+    ok($code === 200 && stripos(substr($raw, 0, $hs), 'image/jpeg') !== false && $imgInfo && $imgInfo[0] === $imgInfo[1], 'คนอื่นที่เข้าสู่ระบบเปิดรูปได้ · เป็นรูปสี่เหลี่ยมจัตุรัส');
+    $m->get('hr.team');
+    ok(strpos($m->last['body'], $avatarUrl === '' ? '__none__' : htmlspecialchars($avatarUrl, ENT_QUOTES)) !== false, 'รูปขึ้นในหน้าภาพรวมทุกคน (GM)');
+    $m->get('hr.employee');
+    preg_match('/name="user" value="([0-9a-f-]{36})"/', $m->last['body'], $gmm);
+    $e->upload('hr.avatar', ['user' => $gmm[1] ?? ''], ['photo' => $photo]);
+    ok($e->last['status'] === 403, 'พนักงานเปลี่ยนรูปของคนอื่นไม่ได้');
+    $e->get('hr.employee');
+    $e->post('hr.avatar_delete', ['user' => $sid]);
+    $e->follow();
+    ok($e->flashHas('ลบรูปโปรไฟล์แล้ว') && strpos($e->last['body'], 'ใส่รูปโปรไฟล์') !== false, 'ลบรูปโปรไฟล์ได้');
+    @unlink($photo);
 
     section('v2.0: LINE webhook' . ($lineOn ? '' : ' (พักไว้ — ต้องปิดทุกทาง)'));
     $wh = function ($body, $sig) use ($base) {

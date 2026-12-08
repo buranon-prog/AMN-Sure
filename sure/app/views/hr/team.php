@@ -18,7 +18,7 @@ foreach ($rows as $r) { $sum['done'] += $r['m']['tasks_done']; $sum['total'] += 
     <thead><tr><th>พนักงาน</th><th>ตำแหน่ง</th><th class="num">งานเสร็จ</th><th class="num">ตรงเวลา</th><th class="num">เลยกำหนด</th><th class="num">วันลา</th><th class="num">ปิดการขาย</th><th class="num">ยอดขาย</th><th class="num">งานบริการ</th><th class="num">ตรวจเครื่อง</th><th class="num">Goal ถึงเป้า</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): $m = $r['m']; ?>
-      <tr><td><a href="<?= e(url('hr', ['user' => $r['id'] === current_user_id() ? null : $r['id'], 'period' => $period])) ?>"><b><?= e($r['name']) ?></b></a></td><td><?= e($r['position'] ?? '—') ?></td>
+      <tr><td class="nowrap"><?= avatar_html($r['id'], $r['name'], 'sm') ?><a href="<?= e(url('hr', ['user' => $r['id'] === current_user_id() ? null : $r['id'], 'period' => $period])) ?>"><b><?= e($r['name']) ?></b></a></td><td><?= e($r['position'] ?? '—') ?></td>
         <td class="num"><?= (int) $m['tasks_done'] ?> / <?= (int) $m['tasks_total'] ?></td><td class="num"><?= $m['tasks_ontime_pct'] === null ? '—' : e(number_format($m['tasks_ontime_pct'], 0)) . '%' ?></td>
         <td class="num<?= $m['tasks_overdue'] ? ' neg' : '' ?>"><?= (int) $m['tasks_overdue'] ?></td><td class="num"><?= e(fmt_num($m['leave_total'], 1)) ?></td>
         <td class="num"><?= $m['sales_count'] === null ? '—' : (int) $m['sales_count'] ?></td><td class="num"><?= $m['sales_amount'] === null ? '—' : e(money($m['sales_amount'])) ?></td>

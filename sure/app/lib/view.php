@@ -14,6 +14,20 @@ function url(string $route, array $params = []): string
     return '?' . http_build_query($q);
 }
 
+/** ไอคอนจาก SVG sprite ใน layout.php */
+function icon(string $name, string $class = 'ic'): string
+{
+    return '<svg class="' . e($class) . '" aria-hidden="true"><use href="#i-' . e($name) . '"></use></svg>';
+}
+
+/** ไอคอนวงกลมสีตามประเภทแจ้งเตือน */
+function notif_icon(?string $kind): string
+{
+    $map = ['inspect' => 'clipboard', 'task' => 'calendar', 'leave' => 'sun', 'cost' => 'calc', 'hr' => 'idcard', 'goal' => 'trend'];
+    $k = isset($map[$kind]) ? $kind : 'other';
+    return '<i class="ni ni-' . e($k) . '">' . icon($map[$kind] ?? 'bell') . '</i>';
+}
+
 function asset(string $path): string
 {
     $file = ROOT_DIR . '/assets/' . $path;

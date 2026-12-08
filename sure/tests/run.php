@@ -1203,6 +1203,54 @@ eq(array_keys(hr_task_find($tc)['members']), [$viewer], 'แก้รายช�
 as_user($manager);
 throws(function () use ($tc) { hr_task_find($tc); }, ForbiddenError::class, 'คนที่ถูกเอาออกเปิดงานนั้นไม่ได้แล้ว');
 
+section('รูปโปรไฟล์พนักงาน');
+// รูปทดสอบ: สีพื้น + EXIF (Make) เพื่อตรวจว่าระบบตัดข้อมูลในรูปทิ้ง
+$mkJpeg = function (int $w, int $h, ?string $exifMake = null): string {
+    $im = imagecreatetruecolor($w, $h);
+    imagefill($im, 0, 0, imagecolorallocate($im, 40, 120, 130));
+    imagefilledellipse($im, (int) ($w / 2), (int) ($h / 2.5), (int) ($w / 2), (int) ($h / 2.5), imagecolorallocate($im, 236, 214, 190));
+    $path = tempnam(sys_get_temp_dir(), 'av') . '.jpg';
+    imagejpeg($im, $path, 90);
+    imagedestroy($im);
+    if ($exifMake !== null) {
+        $val = $exifMake . "\0";
+        $tiff = "II*\0" . pack('V', 8) . pack('v', 1) . pack('vvVV', 0x010F, 2, strlen($val), 26) . pack('V', 0) . $val;
+        $app1 = "Exif\0\0" . $tiff;
+        $data = file_get_contents($path);
+        file_put_contents($path, "\xFF\xD8\xFF\xE1" . pack('n', strlen($app1) + 2) . $app1 . substr($data, 2));
+    }
+    return $path;
+};
+as_user($staff);
+ok(avatar_url($staff) === null && strpos(avatar_html($staff, 'พนักงาน แก้ไขได้'), '<img') === false && strpos(avatar_html($staff, 'พนักงาน แก้ไขได้'), 'พ') !== false, 'ยังไม่มีรูป → แสดงตัวอักษรแรกของชื่อ');
+$src = $mkJpeg(900, 1200, 'SecretCam GPS-13.75N');
+ok((@exif_read_data($src)['Make'] ?? '') === 'SecretCam GPS-13.75N', 'รูปต้นฉบับมีข้อมูล EXIF');
+$av1 = avatar_save_path($staff, $src, 'me.jpg');
+$info = getimagesize(file_path($av1));
+ok($info[0] === AVATAR_PX && $info[1] === AVATAR_PX && $info['mime'] === 'image/jpeg', 'ย่อเป็นสี่เหลี่ยมจัตุรัส ' . AVATAR_PX . 'px JPEG');
+ok(!isset((@exif_read_data(file_path($av1)) ?: [])['Make']), 'ตัดข้อมูล EXIF ในรูปทิ้ง (เช่นพิกัด GPS / รุ่นกล้อง)');
+ok(strpos((string) avatar_url($staff), 'r=hr.avatar') !== false && strpos((string) avatar_url($staff), 'v=' . $av1['id']) !== false && strpos(avatar_html($staff, 'x'), '<img') !== false, 'มีรูปแล้ว → แสดงรูป (URL เปลี่ยนตามรูปใหม่)');
+as_user($viewer);
+throws(function () use ($staff, $mkJpeg) { avatar_save_path($staff, $mkJpeg(300, 300), 'x.jpg'); }, ForbiddenError::class, 'เปลี่ยนรูปของคนอื่นไม่ได้');
+throws(function () use ($staff) { avatar_delete($staff); }, ForbiddenError::class, 'ลบรูปของคนอื่นไม่ได้');
+eq((int) avatar_require($staff)['id'], (int) $av1['id'], 'ทุกคนที่เข้าสู่ระบบเห็นรูปโปรไฟล์ของคนอื่นได้');
+as_user($staff);
+$av2 = avatar_save_path($staff, $mkJpeg(640, 480), 'new.jpg');
+ok((int) val("SELECT COUNT(*) FROM sure_files WHERE owner_type = 'avatar' AND owner_id = ?", [$staff]) === 1 && !is_file(file_path($av1)), 'เปลี่ยนรูป → ลบรูปเดิม (เหลือรูปเดียว)');
+$txt = tempnam(sys_get_temp_dir(), 'av');
+file_put_contents($txt, 'not an image');
+throws(function () use ($staff, $txt) { avatar_save_path($staff, $txt, 'x.jpg'); }, AppError::class, 'ไฟล์ที่ไม่ใช่รูปภาพ อัปโหลดไม่ได้', 'รับเฉพาะรูปภาพ');
+as_user($gm);
+avatar_save_path($viewer, $mkJpeg(500, 500), 'v.jpg');
+ok(avatar_url($viewer) !== null, 'GM เปลี่ยนรูปให้พนักงานได้');
+avatar_delete($viewer);
+as_user($staff);
+avatar_delete($staff);
+ok(avatar_url($staff) === null && !is_file(file_path($av2)), 'ลบรูป → กลับเป็นตัวอักษร และลบไฟล์จริง');
+as_user(null);
+throws(function () use ($gm) { avatar_require($gm); }, ForbiddenError::class, 'ยังไม่เข้าสู่ระบบ → เปิดรูปโปรไฟล์ไม่ได้');
+as_user($manager);
+
 section('งานประจำวัน (cron)');
 as_user($gm);
 $tTomorrow = hr_task_save(null, ['user_id' => $staff, 'title' => 'งานพรุ่งนี้', 'due_date' => '2026-10-22', 'members' => [$viewer]]);

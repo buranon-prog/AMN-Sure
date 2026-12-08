@@ -90,6 +90,11 @@ $unread = unread_count();
   <symbol id="i-usercog" viewBox="0 0 24 24"><circle cx="9.5" cy="8" r="3.8"/><path d="M2.5 20.5a7 7 0 0 1 10.5-6"/><circle cx="17.5" cy="17" r="2.3"/><path d="M17.5 13v1.7M17.5 19.3V21M13.5 17h1.7M19.8 17h1.7"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6.5 5 13L17 12h4"/></symbol>
   <symbol id="i-message" viewBox="0 0 24 24"><path d="M12 4.5c4.7 0 8.5 2.9 8.5 6.5s-3.8 6.5-8.5 6.5c-.9 0-1.7-.1-2.5-.3L5 19.5l.9-3.4C4.4 14.9 3.5 13 3.5 11c0-3.6 3.8-6.5 8.5-6.5z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5v-11M7.5 9 12 4.5 16.5 9M5 20h14"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.8-2.5h6.4L17 8h3v11H4z"/><circle cx="12" cy="13.3" r="3.3"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M2.8 12h2.6M18.6 12h2.6M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/></symbol>
 </svg>
 <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-hidden="true">
@@ -108,11 +113,12 @@ $unread = unread_count();
         <?php endforeach; ?>
       <?php endforeach; ?>
     </nav>
+    <a class="side-user" href="<?= e(url('hr.employee')) ?>"><?= avatar_html($u['id'], $u['name']) ?><span><b><?= e($u['name']) ?></b><small><?= e(role_name($u['role'], $u['is_gm'] === 1)) ?></small></span></a>
   </aside>
   <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
   <div class="main">
     <header class="topbar">
-      <label for="nav-toggle" class="hamburger" title="เมนู">☰</label>
+      <label for="nav-toggle" class="hamburger" title="เมนู"><?= icon('menu') ?></label>
       <?php if ($view): ?>
       <form class="topsearch" method="get" action="">
         <input type="hidden" name="r" value="search">
@@ -123,7 +129,7 @@ $unread = unread_count();
       <a class="bell" href="<?= e(url('notifications')) ?>" title="แจ้งเตือน" aria-label="แจ้งเตือน <?= (int) $unread ?> รายการ"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg><?php if ($unread): ?><span class="count"><?= $unread > 99 ? '99+' : (int) $unread ?></span><?php endif; ?></a>
       <div class="usermenu">
         <details>
-          <summary><span class="avatar"><?= e(mb_substr($u['name'], 0, 1)) ?></span><span class="uname"><?= e($u['name']) ?></span></summary>
+          <summary><?= avatar_html($u['id'], $u['name']) ?><span class="uname"><?= e($u['name']) ?></span></summary>
           <div class="menu">
             <div class="menu-head"><?= e($u['name']) ?><small><?= e(role_name($u['role'], $u['is_gm'] === 1)) ?></small></div>
             <a href="<?= e(url('hr.employee')) ?>"><?= line_feature() ? 'ข้อมูลของฉัน & LINE' : 'ข้อมูลของฉัน' ?></a>
@@ -141,6 +147,13 @@ $unread = unread_count();
     </main>
   </div>
 </div>
+<nav class="bottom-nav" aria-label="เมนูลัด">
+  <a href="<?= e(url('home')) ?>" class="<?= $active === 'home' ? 'on' : '' ?>"><?= icon('home') ?><span>หน้าแรก</span></a>
+  <a href="<?= e(url('hr.tasks')) ?>" class="<?= $active === 'hr.tasks' ? 'on' : '' ?>"><?= icon('calendar') ?><span>งาน</span></a>
+  <a href="<?= e(url('inspect')) ?>" class="<?= $active === 'inspect' ? 'on' : '' ?>"><?= icon(can_edit_inspect() ? 'clipboard' : 'device') ?><span><?= can_edit_inspect() ? 'Inspect' : 'แคตตาล็อก' ?></span></a>
+  <a href="<?= e(url('notifications')) ?>" class="<?= $mod === 'notifications' ? 'on' : '' ?>"><?= icon('bell') ?><span>แจ้งเตือน</span><?php if ($unread): ?><b class="count"><?= $unread > 99 ? '99+' : (int) $unread ?></b><?php endif; ?></a>
+  <label for="nav-toggle"><?= icon('menu') ?><span>เมนู</span></label>
+</nav>
 <script src="<?= e(asset('app.js')) ?>"></script>
 </body>
 </html>

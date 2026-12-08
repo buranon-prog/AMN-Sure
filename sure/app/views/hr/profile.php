@@ -10,6 +10,27 @@ $positions = option_values('staffrole');
   <div class="actions"><?php partial_hr('_person_picker', ['route' => 'hr.employee', 'uid' => $uid, 'people' => $people]); ?></div>
 </div>
 
+<section class="profile-card">
+  <div class="profile-cover" aria-hidden="true"></div>
+  <div class="profile-body">
+    <?= avatar_html($uid, $person['name'], 'xxl') ?>
+    <div class="profile-info">
+      <h2><?= e($person['name']) ?><?= $p['nickname'] ? ' <span class="muted">(' . e($p['nickname']) . ')</span>' : '' ?></h2>
+      <div class="profile-role"><?= e($p['position'] ?? role_name($person['role'], (int) $person['is_gm'] === 1)) ?><?= $p['department'] ? ' · ' . e($p['department']) : '' ?></div>
+      <div class="profile-meta"><span><?= e($person['email']) ?></span><?php if ($p['phone']): ?><span><?= e($p['phone']) ?></span><?php endif; ?></div>
+    </div>
+    <?php if (avatar_can_edit($uid)): ?>
+    <div class="profile-actions">
+      <form method="post" action="<?= e(url('hr.avatar')) ?>" enctype="multipart/form-data" class="inline"><?= csrf_field() ?><input type="hidden" name="user" value="<?= e($uid) ?>">
+        <label class="btn sm"><?= icon('camera') ?> <?= avatar_url($uid) ? 'เปลี่ยนรูป' : 'ใส่รูปโปรไฟล์' ?><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="visually-hidden" data-autosubmit></label>
+        <noscript><button class="btn sm" type="submit">อัปโหลด</button></noscript>
+      </form>
+      <?php if (avatar_url($uid)): ?><?= post_button('hr.avatar_delete', ['user' => $uid], 'ลบรูป', ['class' => 'sm link', 'confirm' => 'ลบรูปโปรไฟล์?']) ?><?php endif; ?>
+    </div>
+    <?php endif; ?>
+  </div>
+</section>
+
 <div class="grid-2">
 <section class="card">
   <h2>ข้อมูลพนักงาน</h2>

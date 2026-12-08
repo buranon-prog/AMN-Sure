@@ -100,6 +100,28 @@ function c_hr_post_doc(): void
     redirect('hr.employee', ['user' => $uid === current_user_id() ? null : $uid], 'docs');
 }
 
+/** รูปโปรไฟล์ (URL มี ?v=รหัสไฟล์ → เก็บไว้ในเบราว์เซอร์ได้ 1 วัน เปลี่ยนรูปแล้ว URL เปลี่ยนตาม) */
+function c_hr_avatar(): void
+{
+    file_send(avatar_require((string) get('u', '')), true, 86400);
+}
+
+function c_hr_post_avatar(): void
+{
+    $uid = (string) post('user', current_user_id());
+    avatar_save($uid);
+    flash('success', 'เปลี่ยนรูปโปรไฟล์แล้ว');
+    redirect('hr.employee', ['user' => $uid === current_user_id() ? null : $uid]);
+}
+
+function c_hr_post_avatar_delete(): void
+{
+    $uid = (string) post('user', current_user_id());
+    avatar_delete($uid);
+    flash('success', 'ลบรูปโปรไฟล์แล้ว');
+    redirect('hr.employee', ['user' => $uid === current_user_id() ? null : $uid]);
+}
+
 function c_hr_doc(): void
 {
     $f = hr_doc_require((int) get('f', 0));

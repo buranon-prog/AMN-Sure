@@ -194,6 +194,15 @@
         } else if (c) { c.parentNode.removeChild(c); }
         bell.setAttribute('aria-label', 'แจ้งเตือน ' + n + ' รายการ');
       }
+      // ตัวเลขบนแถบเมนูล่าง (มือถือ)
+      var bn = document.querySelector('.bottom-nav a[href*="notifications"]');
+      if (bn) {
+        var b = bn.querySelector('.count');
+        if (n > 0) {
+          if (!b) { b = document.createElement('b'); b.className = 'count'; bn.appendChild(b); }
+          b.textContent = n > 99 ? '99+' : String(n);
+        } else if (b) { b.parentNode.removeChild(b); }
+      }
       document.title = (n > 0 ? '(' + (n > 99 ? '99+' : n) + ') ' : '') + baseTitle;
     }
     function openNote(id) {

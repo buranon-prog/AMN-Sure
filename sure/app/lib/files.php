@@ -128,7 +128,7 @@ function file_delete(array $f): void
 }
 
 /** ส่งไฟล์ให้เบราว์เซอร์ (เรียกหลังตรวจสิทธิ์แล้วเท่านั้น) · $inline = แสดงในเบราว์เซอร์ (รูปภาพ / PDF) */
-function file_send(array $f, bool $inline = false): void
+function file_send(array $f, bool $inline = false, int $cacheSeconds = 0): void
 {
     $path = file_path($f);
     if (!is_file($path)) throw new NotFoundError('ไม่พบไฟล์');
@@ -139,7 +139,7 @@ function file_send(array $f, bool $inline = false): void
     header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
     $name = $f['orig_name'];
     header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', $name) . '"; filename*=UTF-8\'\'' . rawurlencode($name));
-    header('Cache-Control: private, no-store');
+    header('Cache-Control: ' . ($cacheSeconds > 0 ? 'private, max-age=' . $cacheSeconds : 'private, no-store'));
     readfile($path);
     exit;
 }

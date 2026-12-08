@@ -31,7 +31,7 @@ $mySid = $_SESSION['sid'] ?? '';
     <?php foreach ($users as $u): $self = $u['id'] === current_user_id(); ?>
       <tr>
         <td><?= $presenceBadge($u['presence']) ?></td>
-        <td><b><?= e($u['name']) ?></b><?= $self ? ' <span class="muted">(คุณ)</span>' : '' ?><div class="muted small"><?= e($u['email'] ?? '—') ?></div></td>
+        <td><div class="person-row"><?= avatar_html($u['id'], $u['name'], 'sm') ?><div><b><?= e($u['name']) ?></b><?= $self ? ' <span class="muted">(คุณ)</span>' : '' ?><div class="muted small"><?= e($u['email'] ?? '—') ?></div></div></div></td>
         <td><?= $roleBadge($u) ?></td>
         <td><?= (int) $u['active'] === 1 ? '<span class="badge green">ใช้งาน</span>' : '<span class="badge gray">ปิดแล้ว</span>' ?><?= (int) $u['active'] === 1 && $u['activated_at'] === null ? ' <span class="badge amber">รอเปิดใช้งาน</span>' : '' ?><?= $u['locked'] ? ' <span class="badge red">ล็อกอยู่</span>' : '' ?></td>
         <td class="num"><?= (int) $u['devices'] ?></td>

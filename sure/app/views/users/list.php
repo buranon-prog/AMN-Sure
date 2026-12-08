@@ -7,7 +7,7 @@
     <thead><tr><th>ชื่อ</th><th>อีเมล</th><th>ประเภทบัญชี</th><th>สิทธิ์ SURE</th><th>เข้าระบบล่าสุด</th><th>สถานะ</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $u): ?>
-      <tr><td><?php if ((int) $u['is_gm'] === 1 && !is_gm()): ?><b><?= e($u['name']) ?></b><?php else: ?><a href="<?= e(url('users.edit', ['id' => $u['id']])) ?>"><b><?= e($u['name']) ?></b></a><?php endif; ?></td><td><?= e($u['email'] ?? '—') ?></td>
+      <tr><td class="nowrap"><?= avatar_html($u['id'], $u['name'], 'sm') ?><?php if ((int) $u['is_gm'] === 1 && !is_gm()): ?><b><?= e($u['name']) ?></b><?php else: ?><a href="<?= e(url('users.edit', ['id' => $u['id']])) ?>"><b><?= e($u['name']) ?></b></a><?php endif; ?></td><td><?= e($u['email'] ?? '—') ?></td>
         <td><?= (int) $u['is_gm'] === 1 ? '<span class="badge red">GM</span>' : ($u['role'] === ROLE_MANAGER ? '<span class="badge purple">Manager</span>' : '<span class="badge blue">พนักงาน</span>') ?></td>
         <td><?php if ($u['role'] === ROLE_MANAGER): ?>ทั้งหมด<?php else: ?><?= $u['can_view'] ? 'ดู' : '<span class="muted">ไม่มีสิทธิ์</span>' ?><?= $u['can_view'] && $u['can_edit'] ? ' + เพิ่ม/แก้ไข' : '' ?><?php endif; ?></td>
         <td class="nowrap"><?= e(dt($u['last_login_at'])) ?></td>

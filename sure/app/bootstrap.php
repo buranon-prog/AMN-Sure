@@ -4,7 +4,7 @@
 define('APP_DIR', __DIR__);
 define('ROOT_DIR', dirname(__DIR__));
 if (!defined('STORAGE_DIR')) define('STORAGE_DIR', ROOT_DIR . '/storage');
-define('APP_VERSION', '2.3.2');
+define('APP_VERSION', '2.4.0');
 define('APP_NAME', 'AMN SURE');
 define('MIN_PHP', '7.4.0');
 
@@ -38,6 +38,7 @@ require APP_DIR . '/lib/files.php';
 require APP_DIR . '/lib/inspect.php';
 require APP_DIR . '/lib/cost.php';
 require APP_DIR . '/lib/hr.php';
+require APP_DIR . '/lib/avatar.php';
 
 function app_installed(): bool
 {

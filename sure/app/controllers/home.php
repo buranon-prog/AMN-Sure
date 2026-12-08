@@ -8,23 +8,23 @@ function c_home_index(): void
     $waiting = [];
     if (is_gm()) {
         $n = (int) val("SELECT COUNT(*) FROM hr_leaves WHERE status = 'pending'");
-        if ($n) $waiting[] = ['ใบลารออนุมัติ', $n, url('hr.leave', ['status' => 'pending'])];
+        if ($n) $waiting[] = ['ใบลารออนุมัติ', $n, url('hr.leave', ['status' => 'pending']), 'sun'];
     }
     if (is_cost_approver()) {
         $n = (int) val("SELECT COUNT(*) FROM sure_cost_sheets WHERE status = 'submitted'");
-        if ($n) $waiting[] = ['Cost sheet รออนุมัติราคา', $n, url('cost', ['status' => 'submitted'])];
+        if ($n) $waiting[] = ['Cost sheet รออนุมัติราคา', $n, url('cost', ['status' => 'submitted']), 'calc'];
     }
     if (is_cost_approver() || is_gm()) {
         $n = cost_unsigned_count();
-        if ($n) $waiting[] = ['Cost sheet อนุมัติแล้ว รอแนบเอกสารที่เซ็น', $n, url('cost', ['status' => 'approved', 'signed' => '0'])];
+        if ($n) $waiting[] = ['Cost sheet อนุมัติแล้ว รอแนบเอกสารที่เซ็น', $n, url('cost', ['status' => 'approved', 'signed' => '0']), 'upload'];
     }
     if (is_manager()) {
         $n = (int) val("SELECT COUNT(*) FROM sure_inspections WHERE status = 'ready'");
-        if ($n) $waiting[] = ['งาน Inspect พร้อมทำ Cost sheet', $n, url('cost', ['status' => 'ready'])];
+        if ($n) $waiting[] = ['งาน Inspect พร้อมทำ Cost sheet', $n, url('cost', ['status' => 'ready']), 'calc'];
     }
     if (can_view_inspect()) {
         $n = insp_waiting_for($uid);
-        if ($n) $waiting[] = ['งาน Inspect ที่รอขั้นของฉัน', $n, url('inspect', ['mine' => 1])];
+        if ($n) $waiting[] = ['งาน Inspect ที่รอขั้นของฉัน', $n, url('inspect', ['mine' => 1]), 'clipboard'];
     }
     render('home/index', [
         'title' => 'หน้าแรก',

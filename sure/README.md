@@ -18,6 +18,7 @@
   คนที่ไม่อยู่ในตำแหน่ง (2.3.2) เห็นแค่แคตตาล็อกเครื่อง `insp_catalog()` (เลือกเฉพาะคอลัมน์ code / device_name / brand / model / year_made ของงาน `INSP_DONE_STATUSES` ที่ยังไม่ขาย) · รายละเอียดงาน `insp_require_visible()` เฉพาะผู้รับผิดชอบ — สิทธิ์โมดูล `INSPECT` ใน `user_permissions` เลิกใช้ (แถวเดิมคงไว้ ไม่มีผล) · ค่า `insp_default_*` ของ 2.1 ย้ายเป็นตำแหน่งตอนอัปเกรด ·
   Manager ลบงานที่ลงผิดได้ `insp_delete()` (ลบงานล่าสุดของปี → รหัสกลับมาใช้ เพราะรหัสถัดไป = MAX(seq)+1)
 - **2.3**: หน้าตาใหม่ (โทนเดียวกับหน้าเข้าสู่ระบบ, ไอคอนเมนูเป็น SVG sprite ใน `layout.php`, ฟอนต์ IBM Plex Sans Thai ใน `assets/fonts/` — SIL OFL 1.1, `assets/fonts/OFL.txt`) · ตัดข้อความอธิบายที่ยาวเกิน · ไม่เปลี่ยนฐานข้อมูล
+- **2.4**: รูปโปรไฟล์ `app/lib/avatar.php` (sure_files owner_type `avatar`, ครอปสี่เหลี่ยม 400px ด้วย GD = ตัด EXIF, `avatar_html()` ใช้ทั่วระบบ, route `hr.avatar` เก็บแคช 1 วันตาม `?v=file id`) · แบนเนอร์หน้าแรก ไอคอนแจ้งเตือน (`notif_icon()`), แถบเมนูล่างบนมือถือ · ไม่เปลี่ยนฐานข้อมูล
 - session ไม่ใช้งาน 2 ชั่วโมงหลุด (เก็บไฟล์ session ใน `storage/sessions` ไม่ให้ GC กลางของ cPanel ลบก่อนเวลา)
 
 ## โครงสร้าง
