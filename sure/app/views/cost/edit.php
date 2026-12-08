@@ -80,7 +80,7 @@ $vat = (float) $calc['vat'];
   <?php foreach (cost_sections() as $sec => $def): $lines = $calc['sections'][$sec]['lines']; $blank = $estEdit ? 3 : 0; $count = count($lines) + $blank; ?>
   <section class="card">
     <div class="card-head"><h2><?= e($def['title']) ?></h2><?php if ($estEdit): ?><button type="button" class="btn sm" data-add-row="rows_<?= e($sec) ?>">+ เพิ่มแถว</button><?php endif; ?></div>
-    <?php if ($estEdit): ?><p class="hint">พิมพ์รายการเอง แต่ละเครื่องไม่เหมือนกัน · แถวที่ไม่มีชื่อรายการจะไม่ถูกบันทึก (ลบแถว = ลบชื่อรายการออกแล้วบันทึก)</p><?php endif; ?>
+    <?php if ($estEdit): ?><p class="hint">ลบแถว = ลบชื่อรายการแล้วบันทึก</p><?php endif; ?>
     <div class="table-wrap"><table class="table cs items">
       <thead><tr><th>ลำดับ</th><th><?= e($def['name']) ?></th><th><?= e($def['spec']) ?></th>
         <?php if ($def['qty']): ?><th class="num">จำนวน</th><th class="num"><?= e($def['est']) ?></th><th class="num">รวมราคาประเมิน</th><?php else: ?><th class="num"><?= e($def['est']) ?></th><?php endif; ?>
@@ -170,7 +170,6 @@ $vat = (float) $calc['vat'];
   <div class="form-actions sticky-actions">
     <button class="btn primary" type="submit">บันทึก Cost sheet</button>
     <?php if ($c['status'] === 'draft' && !$approver): ?><button class="btn" type="submit" formaction="<?= e(url('cost.submit')) ?>" name="save_first" value="1">บันทึกและส่งให้ผู้อนุมัติ</button><?php endif; ?>
-    <span class="hint">ตัวเลขรวมคำนวณใหม่ทุกครั้งที่บันทึก</span>
   </div>
   <?php endif; ?>
 </form>
@@ -213,7 +212,7 @@ $vat = (float) $calc['vat'];
           <?= f_input('approved_price', 'ราคาขายที่อนุมัติ (ก่อน VAT, บาท)', $c['target_price'] ?? ($calc['est']['price'] !== null ? round($calc['est']['price'], 2) : null), ['type' => 'money', 'required' => true, 'hint' => 'ตั้งต้นจากราคาขายเป้าหมาย / ราคาขายแนะนำ']) ?>
           <?= f_input('approve_note', 'หมายเหตุ', null) ?>
         </div>
-        <p class="hint">อนุมัติแล้วดาวน์โหลด PDF ไปพิมพ์ และเซ็นชื่อบนกระดาษในช่อง "ผู้อนุมัติ"</p>
+        <p class="hint">อนุมัติแล้วพิมพ์ PDF ไปเซ็นชื่อบนกระดาษ</p>
         <div class="form-actions"><button class="btn primary" type="submit">อนุมัติ</button></div>
       </form>
       <?php if ($c['status'] === 'submitted'): ?>
@@ -224,7 +223,7 @@ $vat = (float) $calc['vat'];
   <?php elseif ($c['status'] === 'submitted'): ?>
     <p>ส่งขออนุมัติเมื่อ <?= e(dt($c['submitted_at'])) ?> โดย <?= e(user_name($c['submitted_by'])) ?> — รอ <?= e(user_name($approverId)) ?> อนุมัติ</p>
   <?php else: ?>
-    <p class="muted">ยังไม่ได้ส่งอนุมัติ — กรอกราคาประเมินแล้วกด "บันทึกและส่งให้ผู้อนุมัติ"</p>
+    <p class="muted">ยังไม่ได้ส่งอนุมัติ</p>
   <?php endif; ?>
 
   <?php if ($history): ?>
@@ -243,7 +242,7 @@ $vat = (float) $calc['vat'];
     <p>รับเข้าแล้วเป็นเครื่อง <a href="<?= e(url('devices.edit', ['id' => $i['device_id']])) ?>"><b><?= e($i['device_id']) ?></b></a> พร้อมต้นทุนเครื่อง ·
       ต้นทุนใน SURE อัปเดตตามราคาจริงทุกครั้งที่ผู้อนุมัติบันทึก · ราคาขายจริงบันทึกที่เมนู <a href="<?= e(url('sales.new')) ?>">การขาย</a> ตามปกติ</p>
   <?php else: ?>
-    <p class="muted">สร้างเครื่อง (ยี่ห้อ รุ่น Serial อุปกรณ์ ลิงก์ Drive ราคาตั้งขาย) และต้นทุนเครื่องใน SURE จาก Cost sheet นี้ — ราคาขายจริงยังบันทึกผ่านการขายตามปกติ เพราะอาจต่างจากราคาที่ประเมิน</p>
+    <p class="muted">สร้างเครื่องและต้นทุนเครื่องใน SURE จากใบนี้ · ราคาขายจริงบันทึกที่หน้าการขาย</p>
     <form method="post" action="<?= e(url('cost.merge')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
       <div class="form-grid three">
         <?= f_input('dev_id', 'รหัสเครื่อง', next_code('D'), ['required' => true, 'hint' => 'รหัสถัดไปของ SURE']) ?>

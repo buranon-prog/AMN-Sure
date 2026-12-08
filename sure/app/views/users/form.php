@@ -17,12 +17,12 @@
     <legend>สิทธิ์โมดูล SURE (สำหรับพนักงาน)</legend>
     <?= f_checkbox('can_view', 'ดู (canView) — ตาราง ลูกค้า สาขา ติดตามลูกค้า เครื่อง การขาย รับชำระเงิน บริการ + หน้าค้นหา + export', $u ? (bool) $u['can_view'] : true) ?>
     <?= f_checkbox('can_edit', 'เพิ่ม/แก้ไข (canEdit) — เพิ่ม/แก้ไขตารางข้างต้น (ต้องมีสิทธิ์ดูด้วย) · ลบแถวไม่ได้', $u ? (bool) $u['can_edit'] : true) ?>
-    <p class="hint">พนักงานไม่เห็นต้นทุน กำไร GP หน้าสรุป และหน้ากำไรรายการขายในทุกกรณี</p>
+    <p class="hint">พนักงานไม่เห็นต้นทุนและกำไรเสมอ</p>
   </fieldset>
   <fieldset data-show-when="f_role=EMPLOYEE">
     <legend>งาน Inspect เครื่องมือสอง (สำหรับพนักงาน)</legend>
     <p class="mb-0"><?php if (!empty($inspRoles)): ?>อยู่ในตำแหน่ง: <b><?= e(implode(', ', $inspRoles)) ?></b> — เห็นเมนูงาน Inspect และกรอกได้ทุกขั้น<?php else: ?><span class="muted">ไม่ได้อยู่ในตำแหน่งผู้รับผิดชอบ — ไม่เห็นเมนูงาน Inspect</span><?php endif; ?></p>
-    <p class="hint">GM ใส่ / เอาออกจากตำแหน่ง ผู้รับเรื่อง · Sales Co · Service Engineer ที่<?php if (is_gm()): ?> <a href="<?= e(url('cost.settings')) ?>#insp-roles">ระบบ › ตั้งค่าเครื่องมือสอง</a><?php else: ?> ระบบ › ตั้งค่าเครื่องมือสอง<?php endif; ?> · Cost sheet และราคาเห็นเฉพาะ Manager / GM · ทุกคนมีเมนู HR ของตัวเองเสมอ</p>
+    <p class="hint">GM ตั้งตำแหน่งที่<?php if (is_gm()): ?> <a href="<?= e(url('cost.settings')) ?>#insp-roles">ตั้งค่าเครื่องมือสอง</a><?php else: ?> ตั้งค่าเครื่องมือสอง<?php endif; ?></p>
   </fieldset>
   <div class="form-actions"><button class="btn primary" type="submit">บันทึก</button><a class="btn" href="<?= e(url('users')) ?>">กลับ</a></div>
 </form>

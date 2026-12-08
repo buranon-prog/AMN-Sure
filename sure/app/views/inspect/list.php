@@ -1,5 +1,5 @@
 <div class="page-head">
-  <div><h1>งาน Inspect</h1><div class="sub">เครื่องมือสองที่รับแจ้งเข้ามาให้ช่างไปตรวจ · รหัส SURE-INS + ลำดับ / ปี</div></div>
+  <div><h1>งาน Inspect</h1><div class="sub">เครื่องมือสองที่รับแจ้งให้ช่างตรวจ</div></div>
   <div class="actions"><?php if (can_edit_inspect()): ?><a class="btn primary" href="<?= e(url('inspect.new')) ?>">+ รับแจ้ง Inspect</a><?php endif; ?></div>
 </div>
 

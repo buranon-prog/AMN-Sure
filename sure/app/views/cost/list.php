@@ -1,5 +1,5 @@
 <div class="page-head">
-  <div><h1>Cost sheet</h1><div class="sub">Manager / GM เท่านั้น · ผู้อนุมัติราคา: <b><?= e(cost_approver_id() ? user_name(cost_approver_id()) : 'ยังไม่ได้กำหนด') ?></b></div></div>
+  <div><h1>Cost sheet</h1><div class="sub">ผู้อนุมัติ <b><?= e(cost_approver_id() ? user_name(cost_approver_id()) : 'ยังไม่ได้กำหนด') ?></b></div></div>
   <div class="actions">
     <a class="btn" href="<?= e(url('cost.pdf_all', ['year' => $f['year'] ?: null])) ?>">PDF รวมทุกเครื่องที่อนุมัติ<?= $f['year'] ? ' ปี ' . e($f['year']) : '' ?></a>
     <?php if (class_exists('ZipArchive')): ?><a class="btn" href="<?= e(url('cost.pdf_all', ['year' => $f['year'] ?: null, 'format' => 'zip'])) ?>">ZIP แยกไฟล์</a><?php endif; ?>

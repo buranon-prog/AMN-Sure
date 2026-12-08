@@ -15,4 +15,4 @@ $fd = function ($v) { return $v === null ? '—' : rtrim(rtrim(number_format((fl
   <?php endforeach; ?>
   </tbody>
 </table></div>
-<p class="hint mb-0">ปี <?= (int) $year ?> · นับวันทำงานของใบลาที่เริ่มในปีนี้ · คงเหลือ = โควตา − ใช้ไป (อนุมัติแล้ว)</p>
+<p class="hint mb-0">ปี <?= (int) $year ?> · นับเฉพาะวันทำงาน</p>

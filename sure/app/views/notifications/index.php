@@ -1,5 +1,5 @@
 <div class="page-head">
-  <div><h1>แจ้งเตือน</h1><div class="sub">ล่าสุด 200 รายการ<?= line_feature() ? ' · แจ้งเตือนเดียวกันส่งเข้า LINE ด้วยถ้าผูกบัญชีไว้' : '' ?></div></div>
+  <div><h1>แจ้งเตือน</h1><div class="sub">ล่าสุด 200 รายการ</div></div>
   <div class="actions"><?= post_button('notifications.read_all', [], 'ทำเครื่องหมายว่าอ่านทั้งหมด') ?></div>
 </div>
 <div class="card flush">

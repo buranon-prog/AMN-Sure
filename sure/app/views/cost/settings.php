@@ -1,17 +1,15 @@
-<div class="page-head"><div><h1>ตั้งค่าเครื่องมือสอง</h1><div class="sub">GM เท่านั้น</div></div></div>
+<div class="page-head"><div><h1>ตั้งค่าเครื่องมือสอง</h1><div class="sub">GM</div></div></div>
 <form method="post" action="<?= e(url('cost.settings')) ?>" class="card narrow-left">
   <?= csrf_field() ?>
   <h2>ผู้อนุมัติ Cost sheet</h2>
-  <p class="muted">Manager ที่รับผิดชอบดูเรื่องต้นทุน: ตรวจรายละเอียด ใส่ราคาขาย และเซ็นอนุมัติ · ลงราคาจริงหลังซ่อม</p>
+  <p class="muted">อนุมัติราคา และลงราคาจริงหลังซ่อม</p>
   <?= f_select('approver_id', 'ผู้อนุมัติ', $managers, $approver, ['required' => true, 'blank' => '— เลือก Manager —']) ?>
   <div class="form-actions"><button class="btn primary" type="submit">บันทึก</button></div>
 </form>
 <form method="post" action="<?= e(url('cost.insp_roles')) ?>" class="card" id="insp-roles">
   <?= csrf_field() ?>
   <h2>ผู้รับผิดชอบงาน Inspect (งานประจำ)</h2>
-  <p class="muted">ติ๊กชื่อคนให้อยู่ในตำแหน่ง ใส่ได้หลายคน · คนในตำแหน่งใดก็ได้ <b>เห็นเมนูงาน Inspect และกรอกได้ทุกขั้นทุกงาน</b> (สลับกันกรอกจนจบงานได้)
-    และได้รับแจ้งเตือนเมื่องานมาถึงงานหลักของตำแหน่งตัวเอง · <b>คนที่ไม่ได้อยู่ในตำแหน่งไหนเลยจะไม่เห็นเมนูงาน Inspect</b> (ยกเว้น Manager)
-    · อยู่ไปจนกว่าจะเอาชื่อออก (เอาออกแล้วมีผลทันที)</p>
+  <p class="muted">คนในตำแหน่งเห็นงาน Inspect และกรอกได้ทุกขั้น · ไม่อยู่ในตำแหน่ง = ไม่เห็นเมนู</p>
   <?php $inAny = function ($uid) use ($roles) { foreach ($roles as $m) if (isset($m[$uid])) return true; return false; }; ?>
   <div class="role-grid">
   <?php foreach (insp_roles() as $role => [$label, $stepLabel]): ?>
@@ -26,7 +24,7 @@
     </fieldset>
   <?php endforeach; ?>
   </div>
-  <p class="hint">Manager เห็นและกรอกงาน Inspect ได้อยู่แล้ว ไม่ต้องใส่ในตำแหน่ง (ใส่ได้ถ้าต้องการให้ได้รับแจ้งเตือนของตำแหน่งนั้น)</p>
+  <p class="hint">Manager ใช้งานได้อยู่แล้ว ไม่ต้องใส่</p>
   <div class="form-actions"><button class="btn primary" type="submit">บันทึกผู้รับผิดชอบ</button></div>
 </form>
 <div class="card narrow-left">

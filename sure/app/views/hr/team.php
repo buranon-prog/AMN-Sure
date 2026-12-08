@@ -1,5 +1,5 @@
 <div class="page-head">
-  <div><h1>ภาพรวมทุกคน</h1><div class="sub">GM เท่านั้น · ตัวเลขของพนักงานทุกคนในรอบที่เลือก</div></div>
+  <div><h1>ภาพรวมทุกคน</h1></div>
   <div class="actions"><?php if ($pendingLeaves): ?><a class="btn primary" href="<?= e(url('hr.leave', ['status' => 'pending'])) ?>">ใบลารออนุมัติ <?= (int) $pendingLeaves ?></a><?php endif; ?><a class="btn" href="<?= e(url('hr.tasks', ['user' => 'all'])) ?>">ปฏิทินทุกคน</a></div>
 </div>
 <?php partial_hr('_period', ['route' => 'hr.team', 'period' => $period, 'extra' => []]); ?>
@@ -28,4 +28,4 @@ foreach ($rows as $r) { $sum['done'] += $r['m']['tasks_done']; $sum['total'] += 
     </tbody>
   </table></div>
 </div>
-<p class="hint">"—" ในยอดขาย/งานบริการ = ยังไม่ได้ผูกชื่อในรายการพนักงานของ SURE (ตั้งได้ในหน้าข้อมูลพนักงาน)</p>
+<p class="hint">"—" = ยังไม่ได้ผูกชื่อพนักงานใน SURE</p>

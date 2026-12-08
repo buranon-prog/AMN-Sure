@@ -22,15 +22,16 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 </ol>
 
 <section class="card" id="people">
-  <h2>ผู้รับผิดชอบ</h2>
-  <ul class="list-plain role-people">
+  <div class="card-head"><h2>ผู้รับผิดชอบ</h2><?php if (is_gm()): ?><a href="<?= e(url('cost.settings')) ?>#insp-roles">จัดการตำแหน่ง</a><?php endif; ?></div>
+  <div class="people-grid">
     <?php foreach (insp_roles() as $role => [$label, $stepLabel, $col]): $did = $i[str_replace('_id', '_name', $col)] ?? null; ?>
-      <li><b><?= e($label) ?></b> <span class="muted small"><?= e($stepLabel) ?></span>
-        <div><span class="muted">ประจำตำแหน่ง:</span> <?= $roles[$role] ? e(implode(', ', $roles[$role])) : '<span class="muted">ยังไม่มีคนในตำแหน่งนี้</span>' ?>
-          <?php if ($did): ?><span class="muted"> · รับผิดชอบงานนี้:</span> <?= e($did) ?><?php endif; ?></div></li>
+      <div class="person-role" title="<?= e($stepLabel) ?>">
+        <div class="pr-label"><?= e($label) ?></div>
+        <div class="pr-names"><?= $roles[$role] ? e(implode(', ', $roles[$role])) : '<span class="muted">—</span>' ?></div>
+        <?php if ($did): ?><div class="pr-did">งานนี้: <?= e($did) ?></div><?php endif; ?>
+      </div>
     <?php endforeach; ?>
-  </ul>
-  <p class="hint mb-0">งานประจำ: คนในตำแหน่งกรอกได้ทุกขั้นทุกงาน (สลับกันกรอกได้) และได้รับแจ้งเตือนเมื่องานมาถึงงานหลักของตน<?php if (is_gm()): ?> · <a href="<?= e(url('cost.settings')) ?>#insp-roles">ใส่ / เอาคนออกจากตำแหน่ง</a><?php else: ?> · GM เป็นผู้ใส่ / เอาคนออกจากตำแหน่ง<?php endif; ?></p>
+  </div>
 </section>
 
 <?php if ($lockMsg && $i['status'] !== 'cancelled'): ?><div class="flash info"><?= e($lockMsg) ?></div><?php endif; ?>
@@ -72,7 +73,7 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
       <?= f_input('model', 'รุ่น (Model)', $i['model']) ?>
       <?= f_input('year_made', 'ปีผลิต / ปีนำเข้า', $i['year_made']) ?>
     </div>
-    <div class="form-actions"><button class="btn primary" type="submit">บันทึกขั้นที่ 2</button><span class="hint">เว้นว่างไว้กรอกทีหลังได้</span></div>
+    <div class="form-actions"><button class="btn primary" type="submit">บันทึกขั้นที่ 2</button></div>
   </form>
   <?php else: ?>
   <dl class="kv"><dt>เครื่องของ</dt><dd><?= $val($i['site']) ?></dd><dt>AMN NO.</dt><dd><?= $val($i['amn_no']) ?></dd><dt>Serial Number</dt><dd><?= $val($i['serial']) ?></dd>
@@ -85,12 +86,12 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
   <?php if ($edit): ?>
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="3">
     <div class="form-grid">
-      <div class="field"><label>ช่างผู้ตรวจ (Service Engineer)</label><div class="static"><?= $i['engineer_name'] ? e($i['engineer_name']) : '<span class="muted">ยังไม่มีช่างรับงานนี้ — Service Engineer คนแรกที่บันทึกขั้น 3 หรือ 4 จะเป็นช่างของงานนี้</span>' ?></div></div>
+      <div class="field"><label>ช่างผู้ตรวจ (Service Engineer)</label><div class="static"><?= $i['engineer_name'] ? e($i['engineer_name']) : '<span class="muted">ยังไม่มี</span>' ?></div></div>
       <?= f_input('visit_date', 'วันที่จะเข้าไปตรวจเช็คเครื่องหน้างาน', $i['visit_date'], ['type' => 'date']) ?>
       <?= f_textarea('backend_condition', 'สภาพ (จากข้อมูลหลังบ้าน)', $i['backend_condition']) ?>
       <?= f_textarea('backend_history', 'ประวัติการซ่อม (จากข้อมูลหลังบ้าน)', $i['backend_history']) ?>
     </div>
-    <div class="form-actions"><button class="btn primary" type="submit">บันทึกขั้นที่ 3</button><span class="hint">เว้นว่างไว้กรอกทีหลังได้</span></div>
+    <div class="form-actions"><button class="btn primary" type="submit">บันทึกขั้นที่ 3</button></div>
   </form>
   <?php else: ?>
   <dl class="kv"><dt>ช่างผู้ตรวจ</dt><dd><?= $val($i['engineer_name']) ?></dd><dt>วันนัดตรวจหน้างาน</dt><dd><?= $val(d($i['visit_date']) === '—' ? null : d($i['visit_date'])) ?></dd>
@@ -104,11 +105,11 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="4">
     <div class="form-grid">
       <?= f_input('onsite_date', 'วันที่ตรวจหน้างาน', $i['onsite_date'], ['type' => 'date']) ?>
-      <?= f_input('drive_link', 'ลิงก์ Inspect หน้างาน (Google Drive)', $i['drive_link'], ['type' => 'url', 'placeholder' => 'https://drive.google.com/…', 'hint' => 'แชร์โฟลเดอร์ให้ Manager เปิดได้ · ใส่ลิงก์แล้วงานจะส่งต่อให้ทำ Cost sheet']) ?>
+      <?= f_input('drive_link', 'ลิงก์ Inspect หน้างาน (Google Drive)', $i['drive_link'], ['type' => 'url', 'placeholder' => 'https://drive.google.com/…', 'hint' => 'แชร์ให้ Manager เปิดได้']) ?>
       <?= f_textarea('onsite_condition', 'สภาพ (ที่พบหน้างาน)', $i['onsite_condition']) ?>
       <?= f_textarea('onsite_history', 'ประวัติการซ่อม (ที่พบหน้างาน)', $i['onsite_history']) ?>
     </div>
-    <div class="form-actions"><button class="btn primary" type="submit">บันทึกขั้นที่ 4</button><span class="hint">เว้นว่างไว้กรอกทีหลังได้</span></div>
+    <div class="form-actions"><button class="btn primary" type="submit">บันทึกขั้นที่ 4</button></div>
   </form>
   <?php else: ?>
   <dl class="kv"><dt>วันที่ตรวจหน้างาน</dt><dd><?= $val(d($i['onsite_date']) === '—' ? null : d($i['onsite_date'])) ?></dd>
@@ -121,7 +122,6 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 <?php if ($edit): ?>
 <details class="card">
   <summary>ยกเลิกงานนี้</summary>
-  <p class="muted">สำหรับงานจริงที่ไม่ไปต่อ (เช่น ลูกค้าขายที่อื่น) — เก็บประวัติไว้ นำกลับมาได้ · รหัสงานไม่ถูกนำกลับมาใช้</p>
   <form method="post" action="<?= e(url('inspect.cancel')) ?>" class="mt" data-confirm="ยกเลิกงาน <?= e($i['code']) ?>?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
     <?= f_input('reason', 'เหตุผล', null, ['placeholder' => 'เช่น ลูกค้าขายให้ที่อื่นแล้ว']) ?>
     <button class="btn danger" type="submit">ยกเลิกงาน</button>
@@ -131,8 +131,7 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 <?php if ($canDelete): ?>
 <details class="card">
   <summary>ลบงานนี้ (ลงผิด / ลงทดสอบ)</summary>
-  <p class="muted">ลบถาวรพร้อม Cost sheet ร่าง ไฟล์แนบ และแจ้งเตือนของงานนี้ — กู้คืนไม่ได้ · Manager เท่านั้น<br>
-    <?= insp_next_seq((int) $i['year']) === (int) $i['seq'] + 1 ? 'งานนี้เป็นงานล่าสุดของปี ลบแล้วงานที่รับแจ้งถัดไปจะใช้รหัส <b>' . e($i['code']) . '</b>' : 'มีงานที่ใหม่กว่าแล้ว ลบแล้วรหัส ' . e($i['code']) . ' จะว่างไว้ (ไม่นำกลับมาใช้)' ?></p>
+  <p class="muted mt">กู้คืนไม่ได้ · <?= insp_next_seq((int) $i['year']) === (int) $i['seq'] + 1 ? 'งานที่รับแจ้งถัดไปจะใช้รหัส <b>' . e($i['code']) . '</b>' : 'รหัส ' . e($i['code']) . ' จะว่างไว้' ?></p>
   <form method="post" action="<?= e(url('inspect.delete')) ?>" data-confirm="ลบงาน <?= e($i['code']) ?> ถาวร? กู้คืนไม่ได้"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
     <button class="btn danger" type="submit">ลบงานถาวร</button>
   </form>

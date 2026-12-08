@@ -12,7 +12,7 @@ $roleBadge = function ($r) {
 $mySid = $_SESSION['sid'] ?? '';
 ?>
 <div class="page-head" data-autorefresh="30">
-  <div><h1>ผู้ใช้ออนไลน์</h1><div class="sub">GM เท่านั้น · ข้อมูล ณ <?= e(date('d/m/Y H:i:s')) ?> · รีเฟรชเองทุก 30 วินาที · "ออนไลน์" = ใช้งานภายใน <?= ONLINE_MINUTES ?> นาที</div></div>
+  <div><h1>ผู้ใช้ออนไลน์</h1><div class="sub">ณ <?= e(date('H:i:s')) ?> · ออนไลน์ = ใช้งานภายใน <?= ONLINE_MINUTES ?> นาที</div></div>
   <div class="actions"><a class="btn" href="<?= e(url('gm')) ?>">รีเฟรช</a><a class="btn" href="<?= e(url('users')) ?>">บัญชีผู้ใช้</a></div>
 </div>
 

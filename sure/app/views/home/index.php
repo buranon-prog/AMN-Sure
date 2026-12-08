@@ -7,7 +7,7 @@
 <?php if ($waiting): ?>
 <div class="grid-4 kpis">
   <?php foreach ($waiting as [$label, $n, $href]): ?>
-    <a class="stat link-stat" href="<?= e($href) ?>"><div class="l"><?= e($label) ?></div><div class="n"><?= (int) $n ?></div><div class="s">กดเพื่อดำเนินการ</div></a>
+    <a class="stat link-stat" href="<?= e($href) ?>"><div class="l"><?= e($label) ?></div><div class="n"><?= (int) $n ?></div></a>
   <?php endforeach; ?>
 </div>
 <?php endif; ?>

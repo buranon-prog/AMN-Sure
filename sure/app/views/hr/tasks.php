@@ -12,7 +12,7 @@ $assignOptions = $gm ? $people : [current_user_id() => current_user()['name']];
 $canEdit = $edit ? hr_task_can_edit($edit) : true;
 ?>
 <div class="page-head">
-  <div><h1>งาน & ปฏิทิน<?= $all ? ' — ทุกคน' : ($me ? '' : ': ' . e(user_name($uid))) ?></h1><div class="sub"><?= $gm ? 'GM สั่งงานให้ทุกคนและเห็นงานของทุกคน' : 'เห็นเฉพาะงานของตัวเอง · ใส่งานเองได้' ?></div></div>
+  <div><h1>งาน & ปฏิทิน<?= $all ? ' — ทุกคน' : ($me ? '' : ': ' . e(user_name($uid))) ?></h1></div>
   <div class="actions">
     <?php partial_hr('_person_picker', ['route' => 'hr.tasks', 'uid' => $uid, 'people' => $people, 'extra' => ['month' => $month], 'allowAll' => true]); ?>
     <a class="btn primary" href="<?= e(url('hr.tasks', $extra + ['month' => $month, 'new' => 1])) ?>#taskform">+ <?= $gm ? 'สั่งงาน / เพิ่มงาน' : 'เพิ่มงาน' ?></a>

@@ -1,6 +1,6 @@
 <?php $gm = is_gm(); ?>
 <div class="page-head">
-  <div><h1>การลา</h1><div class="sub"><?= $gm ? 'GM เห็นใบลาของทุกคนและเป็นผู้อนุมัติ' : 'ใบลาทุกใบต้องรอ GM อนุมัติก่อน' ?></div></div>
+  <div><h1>การลา</h1><div class="sub"><?= $gm ? 'คุณเป็นผู้อนุมัติ' : 'GM เป็นผู้อนุมัติ' ?></div></div>
 </div>
 
 <div class="grid-2">
@@ -35,7 +35,7 @@
         <?= f_input('qd[' . (int) $i . ']', $t . ' (วัน/ปี)', isset($quotaDefaults[$t]) ? rtrim(rtrim(number_format($quotaDefaults[$t], 1), '0'), '.') : null, ['placeholder' => 'ว่าง = ไม่กำหนด']) ?>
       <?php endforeach; ?>
     </div>
-    <p class="hint">ค่าเริ่มต้นตั้งตามขั้นต่ำของกฎหมายแรงงาน (ลากิจ 3 · ลาป่วย 30 · ลาพักร้อน 6) — แก้ให้ตรงกับระเบียบบริษัท · ประเภทการลาแก้ได้ที่ รายการตัวเลือก &amp; ค่าตั้งต้น</p>
+    <p class="hint">ตั้งต้นตามกฎหมายแรงงาน — แก้ให้ตรงระเบียบบริษัทได้</p>
     <div class="form-actions"><button class="btn primary" type="submit">บันทึกโควตาเริ่มต้น</button></div>
   </form>
 </details>

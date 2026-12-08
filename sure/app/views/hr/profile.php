@@ -16,11 +16,11 @@ $positions = option_values('staffrole');
   <form method="post" action="<?= e(url('hr.employee')) ?>"><?= csrf_field() ?><input type="hidden" name="user" value="<?= e($uid) ?>">
     <div class="form-grid">
       <?php if ($gm): ?>
-        <?= f_select('position', 'ตำแหน่ง (Position)', array_combine($positions, $positions) + ($p['position'] && !in_array($p['position'], $positions, true) ? [$p['position'] => $p['position']] : []), $p['position'], ['blank' => '— ยังไม่ระบุ —', 'hint' => 'แก้รายการตำแหน่งได้ที่ "รายการตัวเลือก" → ตำแหน่ง · เปลี่ยนแล้วบันทึกในประวัติให้อัตโนมัติ']) ?>
+        <?= f_select('position', 'ตำแหน่ง (Position)', array_combine($positions, $positions) + ($p['position'] && !in_array($p['position'], $positions, true) ? [$p['position'] => $p['position']] : []), $p['position'], ['blank' => '— ยังไม่ระบุ —', 'hint' => 'เปลี่ยนแล้วบันทึกลงประวัติให้เอง']) ?>
         <?= f_input('department', 'แผนก', $p['department']) ?>
         <?= f_input('emp_code', 'รหัสพนักงาน', $p['emp_code']) ?>
         <?= f_input('start_date', 'วันที่เริ่มงาน', $p['start_date'], ['type' => 'date']) ?>
-        <?= f_select('staff_name', 'ชื่อในรายการพนักงานของ SURE', array_combine($staffNames, $staffNames), $p['staff_name'], ['blank' => '— ไม่ผูก —', 'hint' => 'ใช้ดึงยอดขาย / งานบริการของคนนี้เข้า Dashboard และ KPI']) ?>
+        <?= f_select('staff_name', 'ชื่อในรายการพนักงานของ SURE', array_combine($staffNames, $staffNames), $p['staff_name'], ['blank' => '— ไม่ผูก —', 'hint' => 'ใช้ดึงยอดขาย / งานบริการเข้า KPI']) ?>
       <?php else: ?>
         <div class="field"><label>ตำแหน่ง</label><div class="ro-value"><?= e($p['position'] ?? '—') ?></div></div>
         <div class="field"><label>แผนก</label><div class="ro-value"><?= e($p['department'] ?? '—') ?></div></div>

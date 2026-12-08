@@ -652,7 +652,7 @@ if (!$isGm) {
     $e->follow();
     ok(preg_match('/SURE-INS\d{3}\/' . substr($today, 0, 4) . '/', $e->last['body']) === 1 && strpos((string) $e->flashSuccess(), 'รับแจ้งแล้ว') === 0, 'ได้รหัส SURE-INS###/ปี');
     ok(strpos($e->last['body'], 'name="step" value="1"') !== false && strpos($e->last['body'], 'name="step" value="2"') !== false && strpos($e->last['body'], 'name="step" value="3"') !== false && strpos($e->last['body'], 'name="step" value="4"') !== false, 'เห็นฟอร์มครบทั้ง 4 ขั้น (ไม่แบ่งขั้นตามตำแหน่ง)');
-    ok(preg_match('#<b>Service Engineer</b>.*?ประจำตำแหน่ง:</span>[^<]*ทดสอบ staff#s', $e->last['body']) === 1, 'กล่องผู้รับผิดชอบแสดงชื่อในตำแหน่ง');
+    ok(preg_match('#<div class="pr-label">Service Engineer</div>\s*<div class="pr-names">[^<]*ทดสอบ staff#', $e->last['body']) === 1, 'กล่องผู้รับผิดชอบแสดงชื่อในตำแหน่ง');
     $e->post('inspect.step', ['id' => $iid, 'step' => 2, 'serial' => 'HTTP-SN-' . $suffix, 'brand' => 'Candela', 'model' => 'GentleMax Pro', 'device_name' => 'Long Pulse Nd Yag / 755', 'amn_no' => 'A' . $suffix]);
     $e->follow();
     ok(strpos((string) $e->flashSuccess(), 'บันทึกขั้นที่ 2') === 0, 'Service Engineer ลงข้อมูลเครื่อง (ขั้น 2) แทน Sales Co ได้');

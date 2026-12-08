@@ -1,5 +1,5 @@
 <div class="crumbs"><a href="<?= e(url('inspect')) ?>">งาน Inspect</a> › รับแจ้งใหม่</div>
-<div class="page-head"><div><h1>รับแจ้ง Inspect</h1><div class="sub">รหัสที่จะได้: <span class="ref"><?= e($nextCode) ?></span> (ระบบออกให้ตอนบันทึก)</div></div></div>
+<div class="page-head"><div><h1>รับแจ้ง Inspect</h1><div class="sub">รหัสที่จะได้ <span class="ref"><?= e($nextCode) ?></span></div></div></div>
 <form method="post" action="<?= e(url('inspect.create')) ?>" class="card">
   <?= csrf_field() ?>
   <h2>1) รับแจ้ง</h2>
@@ -11,6 +11,6 @@
     <?= f_select('cust', 'ลูกค้าในระบบ SURE (ถ้ามี)', $customers, null, ['blank' => '— ไม่ผูก —', 'search' => true]) ?>
     <?= f_textarea('note', 'รายละเอียดที่รับแจ้ง', null, ['class' => 'full']) ?>
   </div>
-  <p class="hint">ข้อมูลเครื่อง ผลตรวจหลังบ้าน และผลตรวจหน้างาน กรอกต่อได้ในหน้างานหลังบันทึก</p>
+  <p class="hint">ขั้นอื่นกรอกต่อได้หลังบันทึก</p>
   <div class="form-actions"><button class="btn primary" type="submit">บันทึกรับแจ้ง</button><a class="btn" href="<?= e(url('inspect')) ?>">กลับ</a></div>
 </form>

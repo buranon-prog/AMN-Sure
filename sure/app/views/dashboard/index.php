@@ -22,7 +22,7 @@ $tiles = [
 ];
 ?>
 <div class="page-head">
-  <div><h1>สรุป</h1><div class="sub">Manager เท่านั้น</div></div>
+  <div><h1>สรุป</h1></div>
   <form method="get" action="" class="actions">
     <input type="hidden" name="r" value="dashboard">
     <label for="year" class="muted">ปีที่สรุป</label>

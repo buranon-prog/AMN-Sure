@@ -30,7 +30,7 @@ $goalRows = function (array $goals, array $m) use ($defs) {
   <?php endif; ?>
   <div class="stat"><div class="l">ตรวจเครื่องหน้างานเสร็จ</div><div class="n"><?= (int) $metrics['inspections_done'] ?></div><div class="s">งาน Inspect</div></div>
 </div>
-<?php if (!$metrics['staff_name']): ?><p class="hint">ยอดขายและงานบริการจะแสดงเมื่อ GM ผูกชื่อในรายการ "พนักงาน" ของ SURE ไว้ในหน้าข้อมูลพนักงาน</p><?php endif; ?>
+
 
 <section class="card flush" id="goals">
   <div class="card-head"><h2>Goal / KPI — <?= e(hr_period_label($period)) ?></h2></div>
