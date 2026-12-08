@@ -4,13 +4,13 @@ $n = function ($v) { return number_format((int) $v); };
 $neg = function ($v) { return $v < 0 ? ' neg' : ''; };
 $tiles = [
     ['ลูกค้าทั้งหมด', $n($k['customers']), ''],
-    ['ลูกค้าใหม่', $n($k['new_customers']), 'ปีที่สรุป ' . $year . ' · ตามวันที่เป็นลูกค้า'],
+    ['ลูกค้าใหม่', $n($k['new_customers']), 'ตามวันที่เป็นลูกค้า'],
     ['เครื่องในระบบ', $n($k['devices']), ''],
     ['เครื่องพร้อมขาย', $n($k['ready']), ''],
-    ['ขายได้ (เครื่อง)', $n($k['sold']), 'ปีที่สรุป ' . $year . ' · ไม่รวมยกเลิก'],
-    ['ยอดขาย ก่อน VAT', money($k['sales']), 'ปีที่สรุป ' . $year],
-    ['กำไรขั้นต้น', money($k['gp']), 'ปีที่สรุป ' . $year, $neg($k['gp'])],
-    ['GP %', pct($k['gpp']), 'ปีที่สรุป ' . $year, $neg($k['gpp'] ?? 0)],
+    ['ขายได้ (เครื่อง)', $n($k['sold']), 'ไม่รวมยกเลิก'],
+    ['ยอดขาย ก่อน VAT', money($k['sales']), ''],
+    ['กำไรขั้นต้น', money($k['gp']), '', $neg($k['gp'])],
+    ['GP %', pct($k['gpp']), '', $neg($k['gpp'] ?? 0)],
     ['ขายแล้ว – รอส่งมอบ', $n($k['waiting']), ''],
     ['ยอดค้างชำระรวม', money($k['outstanding']), ''],
     ['มูลค่าสต็อก ตามต้นทุน', money($k['stock_value']), 'รอตรวจสภาพ / กำลังซ่อม / พร้อมขาย / จองแล้ว / รอระบุ · ไม่รวมฝากขาย'],
@@ -20,9 +20,10 @@ $tiles = [
     ['นัดติดตาม เลยกำหนด / วันนี้', $n($k['fu_due']), ''],
     ['ลูกค้ามุ่งหวัง (Lead)', $n($k['leads']), ''],
 ];
+$tileIcons = ['users', 'user', 'device', 'check', 'tag', 'chart', 'trend', 'trend', 'calendar', 'card', 'coins', 'card', 'clipboard', 'wrench', 'chat', 'users'];
 ?>
 <div class="page-head">
-  <div><h1>สรุป</h1></div>
+  <div><h1>สรุป</h1><div class="sub">ปี <?= (int) $year ?></div></div>
   <form method="get" action="" class="actions">
     <input type="hidden" name="r" value="dashboard">
     <label for="year" class="muted">ปีที่สรุป</label>
@@ -34,8 +35,8 @@ $tiles = [
 </div>
 
 <div class="grid-4 kpis">
-  <?php foreach ($tiles as $tl): ?>
-    <div class="stat"><div class="l"><?= e($tl[0]) ?></div><div class="n<?= $tl[3] ?? '' ?>"><?= e($tl[1]) ?></div><?php if ($tl[2] !== ''): ?><div class="s"><?= e($tl[2]) ?></div><?php endif; ?></div>
+  <?php foreach ($tiles as $ti => $tl): ?>
+    <div class="stat has-ic"><span class="tile-ic"><?= icon($tileIcons[$ti] ?? 'chart') ?></span><div class="l"><?= e($tl[0]) ?></div><div class="n<?= $tl[3] ?? '' ?>"><?= e($tl[1]) ?></div><?php if ($tl[2] !== ''): ?><div class="s"><?= e($tl[2]) ?></div><?php endif; ?></div>
   <?php endforeach; ?>
 </div>
 

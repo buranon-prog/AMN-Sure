@@ -5,33 +5,34 @@
 
 <form class="filters card" method="get" action="">
   <input type="hidden" name="r" value="inspect">
-  <div class="field"><label for="q">ค้นหา</label><input type="search" id="q" name="q" value="<?= e($f['q']) ?>" placeholder="รหัส คลินิก Serial AMN รุ่น"></div>
+  <div class="field field-search"><label for="q">ค้นหา</label><input type="search" id="q" name="q" value="<?= e($f['q']) ?>" placeholder="รหัส คลินิก Serial AMN รุ่น"></div>
   <div class="field"><label for="flt_status">สถานะ</label><select id="flt_status" name="status" data-autosubmit>
     <option value="open"<?= $f['status'] === 'open' ? ' selected' : '' ?>>ยังไม่เสร็จ</option>
-    <option value=""<?= $f['status'] === '' ? ' selected' : '' ?>>ทั้งหมด</option>
+    <option value="all"<?= $f['status'] === 'all' ? ' selected' : '' ?>>ทั้งหมด</option>
     <?php foreach (insp_status_labels() as $k => [$label]): ?><option value="<?= e($k) ?>"<?= $f['status'] === $k ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
   </select></div>
   <div class="field"><label for="flt_year">ปี</label><select id="flt_year" name="year" data-autosubmit><option value="">ทุกปี</option>
     <?php foreach ($years as $y): ?><option value="<?= (int) $y ?>"<?= (string) $f['year'] === (string) $y ? ' selected' : '' ?>><?= (int) $y ?></option><?php endforeach; ?></select></div>
   <div class="field check"><label for="flt_mine"><input type="checkbox" id="flt_mine" name="mine" value="1" data-autosubmit<?= $f['mine'] ? ' checked' : '' ?>> เฉพาะงานของฉัน (รอขั้นของฉัน / ฉันลงไว้)</label></div>
-  <button class="btn" type="submit">ค้นหา</button>
+  <div class="field field-toggle"><button type="button" class="btn" data-filter-toggle aria-expanded="false"><?= icon('sliders') ?> ตัวกรอง</button></div>
+  <div class="field field-submit"><button class="btn" type="submit">ค้นหา</button></div>
 </form>
 
 <div class="card flush">
   <?php if (!$rows): ?><div class="empty-state">ไม่พบงาน Inspect<?php if (can_edit_inspect()): ?> — กด "+ รับแจ้ง Inspect" เพื่อเริ่มงานแรก<?php endif; ?></div><?php else: ?>
-  <div class="table-wrap"><table class="table">
+  <div class="table-wrap"><table class="table cards">
     <thead><tr><th>รหัส</th><th>วันที่รับแจ้ง</th><th>คลินิก / ลูกค้า</th><th>เครื่อง</th><th>Serial / AMN</th><th>Sales Co / ช่าง</th><th>นัดตรวจ</th><th>สถานะ</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
-      <tr>
-        <td class="nowrap"><a href="<?= e(url('inspect.view', ['id' => $r['id']])) ?>"><b><?= e($r['code']) ?></b></a></td>
-        <td class="nowrap"><?= e(d($r['received_date'])) ?></td>
-        <td><?= e($r['clinic']) ?><div class="muted small"><?= e($r['phone']) ?></div></td>
-        <td><?= e(trim(($r['brand'] ?? '') . ' ' . ($r['model'] ?? '')) ?: ($r['device_name'] ?? '—')) ?></td>
-        <td class="nowrap"><?= e($r['serial'] ?? '—') ?><?= $r['amn_no'] ? '<div class="muted small">AMN ' . e($r['amn_no']) . '</div>' : '' ?></td>
-        <td><span class="muted small">SC</span> <?= e($r['salesco_name'] ?? '—') ?><div><span class="muted small">ช่าง</span> <?= e($r['engineer_name'] ?? '—') ?></div></td>
-        <td class="nowrap"><?= e(d($r['visit_date'])) ?></td>
-        <td><?= insp_status_badge($r['status']) ?><?= $r['device_id'] ? ' <span class="badge gray">' . e($r['device_id']) . '</span>' : '' ?></td>
+      <tr data-href="<?= e(url('inspect.view', ['id' => $r['id']])) ?>">
+        <td data-label="รหัส" class="nowrap"><a href="<?= e(url('inspect.view', ['id' => $r['id']])) ?>"><b><?= e($r['code']) ?></b></a></td>
+        <td data-label="วันที่รับแจ้ง" class="nowrap"><?= e(d($r['received_date'])) ?></td>
+        <td data-label="คลินิก / ลูกค้า"><?= e($r['clinic']) ?><div class="muted small"><?= e($r['phone']) ?></div></td>
+        <td data-label="เครื่อง"><?= e(trim(($r['brand'] ?? '') . ' ' . ($r['model'] ?? '')) ?: ($r['device_name'] ?? '—')) ?></td>
+        <td data-label="Serial / AMN" class="nowrap"><?= e($r['serial'] ?? '—') ?><?= $r['amn_no'] ? '<div class="muted small">AMN ' . e($r['amn_no']) . '</div>' : '' ?></td>
+        <td data-label="Sales Co / ช่าง"><span class="muted small">SC</span> <?= e($r['salesco_name'] ?? '—') ?><div><span class="muted small">ช่าง</span> <?= e($r['engineer_name'] ?? '—') ?></div></td>
+        <td data-label="นัดตรวจ" class="nowrap"><?= e(d($r['visit_date'])) ?></td>
+        <td data-label="สถานะ"><?= insp_status_badge($r['status']) ?><?= $r['device_id'] ? ' <span class="badge gray">' . e($r['device_id']) . '</span>' : '' ?></td>
       </tr>
     <?php endforeach; ?>
     </tbody>

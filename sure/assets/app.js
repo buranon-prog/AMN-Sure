@@ -10,7 +10,10 @@
     // กันกดส่งซ้ำ
     if (f.dataset.submitted === '1') { ev.preventDefault(); return; }
     f.dataset.submitted = '1';
-    window.setTimeout(function () { f.dataset.submitted = '0'; }, 4000);
+    // ปุ่มที่กด: แสดงว่ากำลังทำงาน (ฟอร์ม GET เช่นตัวกรอง ไม่ต้อง)
+    var btn = ev.submitter || f.querySelector('button[type=submit], button:not([type])');
+    if (btn && (f.getAttribute('method') || '').toLowerCase() === 'post') btn.classList.add('is-loading');
+    window.setTimeout(function () { f.dataset.submitted = '0'; if (btn) btn.classList.remove('is-loading'); }, 4000);
     f.removeAttribute('data-dirty');
   }, true);
 
@@ -367,5 +370,48 @@
   // ปุ่มพิมพ์
   document.querySelectorAll('[data-print]').forEach(function (b) {
     b.addEventListener('click', function (ev) { ev.preventDefault(); window.print(); });
+  });
+
+  // ---------------------------------------------------------------- 2.5: ใช้งานง่ายขึ้น
+  // กดที่แถวในตารางเพื่อเปิดรายการ (ยกเว้นกดลิงก์ / ปุ่ม / ช่องกรอก หรือกำลังลากเลือกข้อความ)
+  document.addEventListener('click', function (ev) {
+    var tr = ev.target.closest && ev.target.closest('tr[data-href]');
+    if (!tr || ev.target.closest('a, button, input, select, textarea, label, form')) return;
+    if (window.getSelection && String(window.getSelection()).length) return;
+    if (ev.ctrlKey || ev.metaKey) { window.open(tr.getAttribute('data-href'), '_blank'); return; }
+    window.location.href = tr.getAttribute('data-href');
+  });
+  // ตัวกรองบนมือถือ: พับเก็บไว้ใต้ปุ่ม "ตัวกรอง"
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-filter-toggle]');
+    if (!b) return;
+    var f = b.closest('form');
+    var open = !f.classList.contains('open');
+    f.classList.toggle('open', open);
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  // ข้อความแจ้งผลสำเร็จ: มีปุ่มปิด และหายเองหลัง 7 วินาที (ข้อความผิดพลาดค้างไว้จนกว่าจะปิด)
+  document.querySelectorAll('.content > .flash').forEach(function (fl) {
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'flash-close';
+    x.setAttribute('aria-label', 'ปิด');
+    x.textContent = '×';
+    x.addEventListener('click', function () { if (fl.parentNode) fl.parentNode.removeChild(fl); });
+    fl.appendChild(x);
+    if (fl.classList.contains('success') || fl.classList.contains('info')) {
+      window.setTimeout(function () {
+        fl.classList.add('flash-out');
+        window.setTimeout(function () { if (fl.parentNode) fl.parentNode.removeChild(fl); }, 450);
+      }, 7000);
+    }
+  });
+  // กด / เพื่อไปที่ช่องค้นหาด้านบน
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var a = document.activeElement;
+    if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
+    var s = document.querySelector('.topsearch input[type=search]');
+    if (s) { ev.preventDefault(); s.focus(); }
   });
 })();

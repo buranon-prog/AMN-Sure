@@ -679,6 +679,8 @@ if (!$isGm) {
     ok($e->last['status'] === 403, 'พนักงานเปิด Cost sheet → 403');
     $m->get('home');
     ok(strpos($m->last['body'], 'พร้อมทำ Cost sheet') !== false, 'หน้าแรกของ Manager มีงานพร้อมทำ Cost sheet + แจ้งเตือน');
+    $m->get('inspect', ['status' => 'all']);
+    ok(strpos($m->last['body'], '<option value="all" selected>ทั้งหมด</option>') !== false && strpos($m->last['body'], 'คลินิกทดสอบ ' . $suffix) !== false, 'ตัวกรองสถานะ "ทั้งหมด" ใช้ได้ (ไม่เด้งกลับเป็น ยังไม่เสร็จ)');
     // เอาออกจากตำแหน่ง → หายทันที
     $m->post('cost.insp_roles', ['roles' => $origRoles]);
     $e->get('inspect');
@@ -749,7 +751,7 @@ if (!$isGm) {
     // พิมพ์ → ผู้บริหารเซ็น → สแกนแล้วอัปโหลดกลับ (ใช้ PDF ที่ดาวน์โหลดแทนไฟล์สแกน)
     $signedPdf = sys_get_temp_dir() . '/sure-signed-' . getmypid() . '.pdf';
     file_put_contents($signedPdf, $m->last['body']);
-    $listRow = function ($body) use ($iid) { return preg_match('#<tr>\s*<td class="nowrap"><a href="\?r=cost\.edit&amp;id=' . $iid . '">.*?</tr>#s', $body, $rm) ? $rm[0] : ''; };
+    $listRow = function ($body) use ($iid) { return preg_match('#<tr[^>]*>\s*<td[^>]*><a href="\?r=cost\.edit&amp;id=' . $iid . '">.*?</tr>#s', $body, $rm) ? $rm[0] : ''; };
     $m->get('cost', ['status' => 'approved', 'signed' => '0']);
     ok(strpos($listRow($m->last['body']), 'รอเอกสารเซ็น') !== false, 'รายการ Cost sheet: อนุมัติแล้ว รอแนบเอกสารที่เซ็น');
     $m->upload('cost.signed', ['id' => $iid], ['file' => $signedPdf]);

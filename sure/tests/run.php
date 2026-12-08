@@ -872,6 +872,7 @@ insp_save_step($ins1, 4, ['onsite_date' => '2026-09-30', 'onsite_condition' => '
 eq(insp_find($ins1)['status'], 'ready', 'แนบลิงก์ Inspect หน้างาน → พร้อมทำ Cost sheet');
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]) === $mgrNotesBefore + 1, 'Manager ได้รับแจ้งว่าพร้อมทำ Cost sheet');
 ok(count(insp_list(['status' => 'open', 'q' => '9914-9035'])) === 1, 'ค้นหางานด้วย Serial');
+ok(count(insp_list(['status' => 'all'])) === count(insp_list(['status' => ''])) && count(insp_list(['status' => 'all'])) > count(insp_list(['status' => 'open'])), 'ตัวกรองสถานะ "ทั้งหมด" (all) เห็นทุกงาน รวมงานที่ยกเลิก');
 ok(count(insp_list(['status' => '', 'mine' => '1'])) >= 1, 'กรองเฉพาะงานที่มอบหมายให้ฉัน');
 // คนที่ไม่อยู่ในตำแหน่งเห็นแค่แคตตาล็อกเครื่อง: เครื่องที่ตรวจเสร็จแล้ว ข้อมูลเบื้องต้นเท่านั้น
 as_user($noperm);

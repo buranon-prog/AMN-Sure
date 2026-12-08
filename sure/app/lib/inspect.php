@@ -317,7 +317,7 @@ function insp_list(array $f): array
     $p = [];
     if (($f['status'] ?? '') === 'open') {
         $where[] = "i.status NOT IN ('approved', 'cancelled')";
-    } elseif (s($f['status'] ?? null) !== null) {
+    } elseif (s($f['status'] ?? null) !== null && $f['status'] !== 'all') { // 'all' = ทุกสถานะ (ค่าว่างใน URL ถูกแทนด้วยค่าเริ่มต้น 'open')
         $where[] = 'i.status = ?';
         $p[] = $f['status'];
     }
