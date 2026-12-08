@@ -1,13 +1,17 @@
 <?php
 // เครื่องมือสอง: งาน Inspect — ผู้รับผิดชอบประจำตำแหน่ง (GM ใส่) กรอกได้ทุกขั้น · Manager ทำได้ทุกอย่าง + ลบงาน
-// คนอื่นดูได้อย่างเดียว เฉพาะเครื่องที่ตรวจเสร็จแล้ว
+// คนอื่นเห็นแค่แคตตาล็อกเครื่อง (ชื่อเครื่อง ยี่ห้อ รุ่น ปีผลิต ของเครื่องที่ตรวจเสร็จแล้วและยังอยู่ในสต็อก)
 
 function c_inspect_index(): void
 {
     require_inspect_view();
-    $edit = can_edit_inspect();
-    $f = ['status' => (string) get('status', $edit ? 'open' : ''), 'q' => (string) get('q', ''), 'year' => (string) get('year', ''), 'mine' => $edit ? (string) get('mine', '') : ''];
-    $years = array_column(all('SELECT DISTINCT year FROM sure_inspections' . ($edit ? '' : " WHERE status IN ('" . implode("', '", INSP_DONE_STATUSES) . "')") . ' ORDER BY year DESC'), 'year');
+    if (!can_edit_inspect()) {
+        $q = (string) get('q', '');
+        render('inspect/catalog', ['title' => 'แคตตาล็อกเครื่อง', 'rows' => insp_catalog(['q' => $q]), 'q' => $q]);
+        return;
+    }
+    $f = ['status' => (string) get('status', 'open'), 'q' => (string) get('q', ''), 'year' => (string) get('year', ''), 'mine' => (string) get('mine', '')];
+    $years = array_column(all('SELECT DISTINCT year FROM sure_inspections ORDER BY year DESC'), 'year');
     render('inspect/list', ['title' => 'งาน Inspect', 'rows' => insp_list($f), 'f' => $f, 'years' => $years]);
 }
 

@@ -778,8 +778,9 @@ eq(insp_find($ins1)['salesco_id'], $staff, 'Sales Co ของงาน = Sales 
 // ผู้รับผิดชอบประจำตำแหน่ง (งานประจำ) จนกว่า GM เอาออก
 as_user($noperm);
 ok(!can_edit_inspect(), 'ก่อนอยู่ในตำแหน่ง: แก้งาน Inspect ไม่ได้');
-eq(insp_list(['status' => '']), [], 'ดูอย่างเดียว: งานที่ยังตรวจไม่เสร็จไม่แสดงในรายการ');
-throws(function () use ($ins1) { insp_require_visible($ins1); }, ForbiddenError::class, 'ดูอย่างเดียว: เปิดงานที่ยังตรวจไม่เสร็จไม่ได้', 'ยังตรวจไม่เสร็จ');
+eq(insp_catalog(), [], 'แคตตาล็อก: งานที่ยังตรวจไม่เสร็จไม่ขึ้น');
+throws(function () { insp_list(['status' => '']); }, ForbiddenError::class, 'ไม่อยู่ในตำแหน่ง → เปิดรายการงาน Inspect ไม่ได้ (เห็นแค่แคตตาล็อก)');
+throws(function () use ($ins1) { insp_require_visible($ins1); }, ForbiddenError::class, 'ไม่อยู่ในตำแหน่ง → เปิดรายละเอียดงานไม่ได้', 'แคตตาล็อก');
 throws(function () use ($ins1) { insp_save_step($ins1, 2, ['serial' => 'X']); }, ForbiddenError::class, 'ดูอย่างเดียว: บันทึกไม่ได้', 'ดูได้อย่างเดียว');
 as_user($gm);
 $rolesSet = ['receiver' => [$staff], 'salesco' => [$staff, $viewer], 'engineer' => [$noperm]];
@@ -831,7 +832,7 @@ ok(can_view_inspect() && !can_edit_inspect(), 'เอาออกจากตำ
 throws(function () use ($ins4) { insp_save_step($ins4, 3, ['visit_date' => '2026-10-01']); }, ForbiddenError::class, 'เอาออกแล้วบันทึกไม่ได้');
 eq(insp_waiting_for($noperm), 0, 'เอาออกแล้วไม่มีงานรอ');
 as_user($viewer);
-ok(!can_edit_inspect() && insp_list(['status' => '']) === [], 'Sales Co ที่ถูกเอาออก → ดูอย่างเดียว และไม่เห็นงานที่ยังตรวจไม่เสร็จ');
+ok(!can_edit_inspect() && insp_catalog() === [], 'Sales Co ที่ถูกเอาออก → เห็นแค่แคตตาล็อก (งานที่ยังตรวจไม่เสร็จไม่ขึ้น)');
 as_user($staff);
 insp_cancel($ins4, 'ทดสอบ');
 // ลบงานที่ลงผิด / ทดสอบ (Manager) — รหัสถัดไป = ลำดับสูงสุดของปี + 1
@@ -872,13 +873,18 @@ eq(insp_find($ins1)['status'], 'ready', 'แนบลิงก์ Inspect หน
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]) === $mgrNotesBefore + 1, 'Manager ได้รับแจ้งว่าพร้อมทำ Cost sheet');
 ok(count(insp_list(['status' => 'open', 'q' => '9914-9035'])) === 1, 'ค้นหางานด้วย Serial');
 ok(count(insp_list(['status' => '', 'mine' => '1'])) >= 1, 'กรองเฉพาะงานที่มอบหมายให้ฉัน');
-// คนที่ไม่อยู่ในตำแหน่งเห็นเครื่องที่ตรวจเสร็จแล้ว (ดูอย่างเดียว) แต่ไม่เห็นงานที่ยังกรอกไม่ครบ / ยกเลิก
+// คนที่ไม่อยู่ในตำแหน่งเห็นแค่แคตตาล็อกเครื่อง: เครื่องที่ตรวจเสร็จแล้ว ข้อมูลเบื้องต้นเท่านั้น
 as_user($noperm);
-$seen = array_column(insp_list(['status' => '']), 'id');
-ok(in_array((string) $ins1, $seen, true) && !in_array((string) $ins2, $seen, true) && !in_array((string) $insX, $seen, true) && !in_array((string) $ins5, $seen, true), 'ดูอย่างเดียว: เห็นเครื่องที่ตรวจเสร็จแล้ว ไม่เห็นงานที่ยังไม่เสร็จ / ยกเลิก');
-ok(insp_require_visible($ins1)['code'] === 'SURE-INS001/2026', 'ดูอย่างเดียว: เปิดดูเครื่องที่ตรวจเสร็จแล้วได้');
-throws(function () use ($ins1) { insp_save_step($ins1, 4, ['onsite_condition' => 'แก้']); }, ForbiddenError::class, 'ดูอย่างเดียว: แก้เครื่องที่ตรวจเสร็จแล้วไม่ได้', 'ดูได้อย่างเดียว');
-throws(function () use ($insX) { insp_require_visible($insX); }, ForbiddenError::class, 'ดูอย่างเดียว: เปิดงานที่ยกเลิกไม่ได้');
+$cat = insp_catalog();
+$seen = array_column($cat, 'id');
+ok(in_array((string) $ins1, $seen, true) && !in_array((string) $ins2, $seen, true) && !in_array((string) $insX, $seen, true) && !in_array((string) $ins5, $seen, true), 'แคตตาล็อก: เห็นเครื่องที่ตรวจเสร็จแล้ว ไม่เห็นงานที่ยังไม่เสร็จ / ยกเลิก');
+eq(array_keys($cat[0]), ['id', 'code', 'device_name', 'brand', 'model', 'year_made'], 'แคตตาล็อก: มีแค่ข้อมูลเบื้องต้น (ไม่มีคลินิก เบอร์ Serial สภาพ ประวัติซ่อม ลิงก์)');
+ok($cat[0]['device_name'] === 'Long Pulse Nd Yag / 755' && $cat[0]['model'] === 'GentleMax Pro' && $cat[0]['year_made'] === '2013', 'แคตตาล็อก: ชื่อเครื่อง รุ่น ปีผลิต');
+eq(insp_catalog(['q' => 'Supranee']), [], 'แคตตาล็อก: ค้นด้วยชื่อคลินิกไม่ได้ (ไม่รั่ว)');
+eq(insp_catalog(['q' => '9914-9035']), [], 'แคตตาล็อก: ค้นด้วย Serial ไม่ได้');
+eq(count(insp_catalog(['q' => 'GentleMax'])), 1, 'แคตตาล็อก: ค้นด้วยรุ่นได้');
+throws(function () use ($ins1) { insp_require_visible($ins1); }, ForbiddenError::class, 'แคตตาล็อก: เปิดรายละเอียดงานไม่ได้ แม้ตรวจเสร็จแล้ว', 'แคตตาล็อก');
+throws(function () use ($ins1) { insp_save_step($ins1, 4, ['onsite_condition' => 'แก้']); }, ForbiddenError::class, 'แคตตาล็อก: แก้ไม่ได้', 'ดูได้อย่างเดียว');
 as_user($staff);
 throws(function () use ($ins1) { cost_start($ins1); }, ForbiddenError::class, 'พนักงานเปิด Cost sheet ไม่ได้');
 
@@ -1018,6 +1024,18 @@ eq((float) $T['cost'], 980000.0, 'ต้นทุนรับซื้อใช�
 eq((float) $T['refurb'], 27000.0 + 631354.9 + 50000.0, 'ค่าซ่อม = อุปกรณ์ (จริง) + อะไหล่ (ประเมิน) + ปรับสภาพ (ประเมิน)');
 eq((float) $T['other'], 50000.0, 'ค่าใช้จ่ายอื่น');
 eq(insp_find($ins1)['device_id'], $dev, 'งาน Inspect ผูกกับเครื่องใน SURE');
+as_user($noperm);
+ok(in_array((string) $ins1, array_column(insp_catalog(), 'id'), true), 'แคตตาล็อก: รับเข้า SURE แล้วแต่ยังไม่ขาย → ยังอยู่ในแคตตาล็อก');
+q('UPDATE sure_devices SET stock = ? WHERE id = ?', ['ตัดจำหน่าย', $dev]);
+ok(!in_array((string) $ins1, array_column(insp_catalog(), 'id'), true), 'แคตตาล็อก: เครื่องที่ตัดจำหน่ายไม่ขึ้น');
+q('UPDATE sure_devices SET stock = ? WHERE id = ?', ['กำลังซ่อม / Refurbish', $dev]);
+$soCat = 'SO' . substr((string) time(), -5);
+q("INSERT INTO sure_sales (id, date, status, dev, cust, branch, channel, sales, price, created_at, updated_at) SELECT ?, '2026-10-25', 'มัดจำ / จองแล้ว', ?, c.id, b.id, 'ขายตรง', 'Sales Executive 1', 1, ?, ? FROM sure_customers c JOIN sure_branches b ON b.cust = c.id LIMIT 1", [$soCat, $dev, now6(), now6()]);
+ok(!in_array((string) $ins1, array_column(insp_catalog(), 'id'), true), 'แคตตาล็อก: เครื่องที่มีการขายแล้วไม่ขึ้น');
+q('UPDATE sure_sales SET status = ? WHERE id = ?', [SURE_CANCELLED, $soCat]);
+ok(in_array((string) $ins1, array_column(insp_catalog(), 'id'), true), 'แคตตาล็อก: ยกเลิกการขาย → กลับมาในแคตตาล็อก');
+q('DELETE FROM sure_sales WHERE id = ?', [$soCat]);
+as_user($manager);
 throws(function () use ($ins1) { cost_merge($ins1, ['cat' => 'Laser', 'acq' => 'ซื้อขาด']); }, AppError::class, 'รับเข้าซ้ำไม่ได้', 'รับเข้า SURE แล้ว');
 throws(function () use ($ins1) { insp_delete($ins1); }, AppError::class, 'งานที่รับเข้า SURE แล้ว → ลบไม่ได้', 'ลบไม่ได้');
 as_user($pongsak);

@@ -21,7 +21,7 @@ $nav = [
         ['services', 'บริการ', $view, 'wrench'],
     ],
     'เครื่องมือสอง' => [
-        ['inspect', 'งาน Inspect', can_view_inspect(), 'clipboard'],
+        can_edit_inspect() ? ['inspect', 'งาน Inspect', true, 'clipboard'] : ['inspect', 'แคตตาล็อกเครื่อง', can_view_inspect(), 'device'],
         ['cost', 'Cost sheet', $mgr, 'calc'],
     ],
     'HR' => [

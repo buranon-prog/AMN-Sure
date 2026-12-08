@@ -1,5 +1,5 @@
 <div class="page-head">
-  <div><h1>งาน Inspect</h1><div class="sub"><?= can_edit_inspect() ? 'เครื่องมือสองที่รับแจ้งให้ช่างตรวจ' : 'เครื่องที่ตรวจเสร็จแล้ว · ดูอย่างเดียว' ?></div></div>
+  <div><h1>งาน Inspect</h1><div class="sub">เครื่องมือสองที่รับแจ้งให้ช่างตรวจ</div></div>
   <div class="actions"><?php if (can_edit_inspect()): ?><a class="btn primary" href="<?= e(url('inspect.new')) ?>">+ รับแจ้ง Inspect</a><?php endif; ?></div>
 </div>
 
@@ -7,13 +7,13 @@
   <input type="hidden" name="r" value="inspect">
   <div class="field"><label for="q">ค้นหา</label><input type="search" id="q" name="q" value="<?= e($f['q']) ?>" placeholder="รหัส คลินิก Serial AMN รุ่น"></div>
   <div class="field"><label for="flt_status">สถานะ</label><select id="flt_status" name="status" data-autosubmit>
-    <?php if (can_edit_inspect()): ?><option value="open"<?= $f['status'] === 'open' ? ' selected' : '' ?>>ยังไม่เสร็จ</option><?php endif; ?>
+    <option value="open"<?= $f['status'] === 'open' ? ' selected' : '' ?>>ยังไม่เสร็จ</option>
     <option value=""<?= $f['status'] === '' ? ' selected' : '' ?>>ทั้งหมด</option>
-    <?php foreach (insp_status_labels() as $k => [$label]): if (!can_edit_inspect() && !in_array($k, INSP_DONE_STATUSES, true)) continue; ?><option value="<?= e($k) ?>"<?= $f['status'] === $k ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
+    <?php foreach (insp_status_labels() as $k => [$label]): ?><option value="<?= e($k) ?>"<?= $f['status'] === $k ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
   </select></div>
   <div class="field"><label for="flt_year">ปี</label><select id="flt_year" name="year" data-autosubmit><option value="">ทุกปี</option>
     <?php foreach ($years as $y): ?><option value="<?= (int) $y ?>"<?= (string) $f['year'] === (string) $y ? ' selected' : '' ?>><?= (int) $y ?></option><?php endforeach; ?></select></div>
-  <?php if (can_edit_inspect()): ?><div class="field check"><label for="flt_mine"><input type="checkbox" id="flt_mine" name="mine" value="1" data-autosubmit<?= $f['mine'] ? ' checked' : '' ?>> เฉพาะงานของฉัน (รอขั้นของฉัน / ฉันลงไว้)</label></div><?php endif; ?>
+  <div class="field check"><label for="flt_mine"><input type="checkbox" id="flt_mine" name="mine" value="1" data-autosubmit<?= $f['mine'] ? ' checked' : '' ?>> เฉพาะงานของฉัน (รอขั้นของฉัน / ฉันลงไว้)</label></div>
   <button class="btn" type="submit">ค้นหา</button>
 </form>
 

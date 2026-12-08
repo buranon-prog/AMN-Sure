@@ -19,7 +19,7 @@ function live_tables(string $route): array
             return ['notifications_me'];
         case 'inspect':
             // ตำแหน่งผู้รับผิดชอบเปลี่ยน → โหลดหน้าใหม่ (คนที่ถูกเอาออกจะเห็นว่าไม่มีสิทธิ์แล้วทันที)
-            return array_merge(['insp_role_members'], can_view_inspect() ? ['sure_inspections'] : [], $mgr ? ['sure_cost_sheets'] : []);
+            return array_merge(['insp_role_members'], can_view_inspect() ? ['sure_inspections'] : [], can_edit_inspect() ? [] : ['sure_devices', 'sure_sales'], $mgr ? ['sure_cost_sheets'] : []);
         case 'cost':
             return $mgr ? ['sure_inspections', 'sure_cost_sheets', 'sure_cost_items', 'sure_cost_log', 'sure_files'] : [];
         case 'hr':

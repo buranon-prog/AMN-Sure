@@ -3,21 +3,43 @@
 // → พร้อมทำ Cost sheet (Manager / GM) → ส่งอนุมัติ → อนุมัติราคา (Manager ผู้รับผิดชอบต้นทุน)
 // รหัส: SURE-INS + ลำดับ 3 หลัก + / + ปี ค.ศ. เช่น SURE-INS001/2026 (เริ่มนับใหม่ทุกปี)
 
-/** สถานะของเครื่องที่ตรวจเสร็จแล้ว (ตรวจหน้างาน + แนบลิงก์ครบ) — คนที่ไม่อยู่ในตำแหน่งเห็นเฉพาะงานเหล่านี้ (ไม่รวมงานยกเลิก) */
+/** สถานะของเครื่องที่ตรวจเสร็จแล้ว (ตรวจหน้างาน + แนบลิงก์ครบ) — ขึ้นในแคตตาล็อกเครื่อง (ไม่รวมงานยกเลิก) */
 const INSP_DONE_STATUSES = ['ready', 'costing', 'submitted', 'approved'];
+/** สถานะสต็อกของเครื่องใน SURE ที่ไม่อยู่ในสต็อกแล้ว — ไม่ขึ้นในแคตตาล็อก (เครื่องที่มีการขายที่ไม่ยกเลิกก็ไม่ขึ้นเช่นกัน) */
+const INSP_CATALOG_OUT_STOCK = ['คืนเจ้าของ (ฝากขาย)', 'ตัดจำหน่าย'];
 
-/** ผู้ใช้คนนี้เห็นงานนี้ไหม: ผู้รับผิดชอบ / Manager เห็นทุกงาน · คนอื่นเห็นเฉพาะเครื่องที่ตรวจเสร็จแล้ว */
+/** รายละเอียดงาน Inspect (คลินิก เบอร์ สภาพ ประวัติซ่อม ลิงก์) เห็นเฉพาะผู้รับผิดชอบ / Manager — คนอื่นเห็นแค่แคตตาล็อกเครื่อง */
 function insp_visible(array $i): bool
 {
-    return can_edit_inspect() || (can_view_inspect() && in_array($i['status'], INSP_DONE_STATUSES, true));
+    return can_edit_inspect();
 }
 
 function insp_require_visible(int $id): array
 {
     require_inspect_view();
-    $i = insp_require($id);
-    if (!insp_visible($i)) throw new ForbiddenError('งานนี้ยังตรวจไม่เสร็จ — ดูได้เมื่อตรวจหน้างานครบแล้ว');
-    return $i;
+    if (!can_edit_inspect()) throw new ForbiddenError('ดูได้เฉพาะแคตตาล็อกเครื่อง — รายละเอียดงาน Inspect เห็นเฉพาะผู้รับผิดชอบ');
+    return insp_require($id);
+}
+
+/**
+ * แคตตาล็อกเครื่องจากงาน Inspect (ทุกคนดูได้): เครื่องที่ตรวจเสร็จแล้วและยังอยู่ในสต็อก (ยังไม่ขาย / ไม่คืนเจ้าของ / ไม่ตัดจำหน่าย)
+ * คืนเฉพาะข้อมูลเบื้องต้น — ไม่มีคลินิก เบอร์ Serial สภาพ ประวัติซ่อม ลิงก์ หรือราคา · ค้นหาได้เฉพาะช่องเหล่านี้ (ค้นด้วยชื่อคลินิกไม่ได้)
+ */
+function insp_catalog(array $f = []): array
+{
+    require_inspect_view();
+    $p = array_merge(INSP_DONE_STATUSES, [SURE_CANCELLED], INSP_CATALOG_OUT_STOCK);
+    $in = function (array $a) { return implode(', ', array_fill(0, count($a), '?')); };
+    $where = 'i.status IN (' . $in(INSP_DONE_STATUSES) . ')
+        AND NOT EXISTS (SELECT 1 FROM sure_sales s WHERE s.dev = i.device_id AND s.status <> ?)
+        AND (d.stock IS NULL OR d.stock NOT IN (' . $in(INSP_CATALOG_OUT_STOCK) . '))';
+    if (($q = s($f['q'] ?? null)) !== null) {
+        $where .= ' AND (i.code LIKE ? OR i.device_name LIKE ? OR i.brand LIKE ? OR i.model LIKE ? OR i.year_made LIKE ?)';
+        $like = '%' . $q . '%';
+        array_push($p, $like, $like, $like, $like, $like);
+    }
+    return all('SELECT i.id, i.code, i.device_name, i.brand, i.model, i.year_made FROM sure_inspections i
+                LEFT JOIN sure_devices d ON d.id = i.device_id WHERE ' . $where . ' ORDER BY i.year DESC, i.seq DESC LIMIT 500', $p);
 }
 
 function insp_status_labels(): array
@@ -290,9 +312,9 @@ function insp_restore(int $id): void
 /** รายการงาน Inspect พร้อมตัวกรอง: status, q (รหัส/คลินิก/Serial/AMN), year */
 function insp_list(array $f): array
 {
+    require_inspect_edit(); // คนอื่นใช้ insp_catalog()
     $where = ['1 = 1'];
     $p = [];
-    if (!can_edit_inspect()) $where[] = "i.status IN ('" . implode("', '", INSP_DONE_STATUSES) . "')"; // ดูอย่างเดียว: เฉพาะเครื่องที่ตรวจเสร็จแล้ว
     if (($f['status'] ?? '') === 'open') {
         $where[] = "i.status NOT IN ('approved', 'cancelled')";
     } elseif (s($f['status'] ?? null) !== null) {

@@ -625,7 +625,7 @@ if (!$isGm) {
     ok(strpos($m->last['body'], 'name="insp_view"') === false && strpos($m->last['body'], 'ไม่ได้อยู่ในตำแหน่งผู้รับผิดชอบ') !== false, 'หน้าบัญชีผู้ใช้ไม่มีช่องสิทธิ์ Inspect แล้ว — บอกว่าอยู่ในตำแหน่งไหน');
     $m->post('users.save', ['id' => $sid, 'name' => 'ทดสอบ staff', 'email' => $su, 'role' => 'EMPLOYEE', 'active' => '1', 'can_view' => '1', 'can_edit' => '1', 'insp_view' => '1', 'insp_edit' => '1']);
     $e->get('inspect');
-    ok($e->last['status'] === 200 && strpos($e->last['body'], 'r=inspect"') !== false && strpos($e->last['body'], '+ รับแจ้ง Inspect') === false && strpos($e->last['body'], 'ดูอย่างเดียว') !== false, 'ไม่ได้อยู่ในตำแหน่ง → เห็นเมนูงาน Inspect แบบดูอย่างเดียว (ส่งค่าสิทธิ์ Inspect แบบเดิมมาก็แก้ไม่ได้)');
+    ok($e->last['status'] === 200 && strpos($e->last['body'], 'r=inspect"') !== false && strpos($e->last['body'], '+ รับแจ้ง Inspect') === false && strpos($e->last['body'], '<h1>แคตตาล็อกเครื่อง</h1>') !== false, 'ไม่ได้อยู่ในตำแหน่ง → เห็นแค่แคตตาล็อกเครื่อง (ส่งค่าสิทธิ์ Inspect แบบเดิมมาก็แก้ไม่ได้)');
     $m->get('cost.settings');
     ok(strpos($m->last['body'], 'name="roles[engineer][]"') !== false && strpos($m->last['body'], 'name="roles[salesco][]"') !== false && strpos($m->last['body'], 'name="roles[receiver][]"') !== false, 'GM เห็นฟอร์มผู้รับผิดชอบประจำตำแหน่ง 3 ตำแหน่ง');
     // เก็บคนที่อยู่ในตำแหน่งเดิมไว้ (ไม่ทับข้อมูลจริงของ server)
@@ -672,9 +672,12 @@ if (!$isGm) {
     // เอาออกจากตำแหน่ง → หายทันที
     $m->post('cost.insp_roles', ['roles' => $origRoles]);
     $e->get('inspect');
-    ok($e->last['status'] === 200 && strpos($e->last['body'], '+ รับแจ้ง Inspect') === false && strpos($e->last['body'], 'คลินิกทดสอบ ' . $suffix) !== false, 'GM เอาออกจากตำแหน่ง → เหลือดูอย่างเดียว · ยังเห็นเครื่องที่ตรวจเสร็จแล้ว');
+    ok($e->last['status'] === 200 && strpos($e->last['body'], '<h1>แคตตาล็อกเครื่อง</h1>') !== false && strpos($e->last['body'], 'GentleMax Pro') !== false, 'GM เอาออกจากตำแหน่ง → เหลือแคตตาล็อกเครื่อง · เห็นเครื่องที่ตรวจเสร็จแล้ว');
+    ok(strpos($e->last['body'], 'คลินิกทดสอบ') === false && strpos($e->last['body'], 'HTTP-SN-') === false && strpos($e->last['body'], 'r=inspect.view') === false, 'แคตตาล็อก: ไม่มีชื่อคลินิก Serial หรือลิงก์ไปรายละเอียดงาน');
+    $e->get('inspect', ['q' => 'คลินิกทดสอบ ' . $suffix]);
+    ok(strpos($e->last['body'], 'ไม่พบเครื่องที่ค้นหา') !== false, 'แคตตาล็อก: ค้นด้วยชื่อคลินิกไม่ได้');
     $e->get('inspect.view', ['id' => $iid]);
-    ok($e->last['status'] === 200 && strpos($e->last['body'], 'name="step"') === false && strpos($e->last['body'], 'ดูอย่างเดียว') !== false && strpos($e->last['body'], 'HTTP-SN-' . $suffix) !== false, 'ดูเครื่องที่ตรวจเสร็จแล้วได้ (ไม่มีฟอร์มแก้ไข)');
+    ok($e->last['status'] === 403 && strpos($e->last['body'], 'แคตตาล็อก') !== false, 'แคตตาล็อก: เปิดรายละเอียดงานไม่ได้ (ข้อมูลคลินิก สภาพ ประวัติซ่อม)');
     $e->post('inspect.step', ['id' => $iid, 'step' => 3, 'backend_condition' => 'x']);
     ok($e->last['status'] === 403, 'เอาออกแล้วบันทึกขั้นไม่ได้');
     // 2.2: ลบงานที่ลงผิด / ทดสอบ (Manager) — ลบงานล่าสุดของปี รหัสกลับมาใช้ได้
@@ -687,7 +690,7 @@ if (!$isGm) {
     $m->get('inspect.view', ['id' => $delId]);
     ok(strpos($m->last['body'], 'ลบงานนี้ (ลงผิด / ลงทดสอบ)') !== false && strpos($m->last['body'], 'งานที่รับแจ้งถัดไปจะใช้รหัส <b>' . $nextCode) !== false, 'Manager เห็นปุ่มลบงาน + บอกว่ารหัสจะกลับมาใช้');
     $e->get('inspect.view', ['id' => $delId]);
-    ok($e->last['status'] === 403 && strpos($e->last['body'], 'ยังตรวจไม่เสร็จ') !== false, 'ดูอย่างเดียว: เปิดงานที่ยังตรวจไม่เสร็จไม่ได้');
+    ok($e->last['status'] === 403, 'แคตตาล็อก: เปิดงานที่ยังตรวจไม่เสร็จไม่ได้');
     $e->get('inspect');
     ok(strpos($e->last['body'], 'ลงผิด ' . $suffix) === false, 'ดูอย่างเดียว: งานที่ยังตรวจไม่เสร็จไม่ขึ้นในรายการ');
     $e->post('inspect.delete', ['id' => $delId]);
