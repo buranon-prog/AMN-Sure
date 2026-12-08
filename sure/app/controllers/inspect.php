@@ -40,6 +40,15 @@ function c_inspect_post_step(): void
     redirect('inspect.view', ['id' => $id], 'step' . $step);
 }
 
+/** GM มอบหมาย / เปลี่ยนผู้รับผิดชอบงาน */
+function c_inspect_post_assign(): void
+{
+    $id = (int) post('id', 0);
+    insp_assign($id, $_POST);
+    flash('success', 'บันทึกผู้รับผิดชอบแล้ว — แจ้งเตือนคนที่ได้รับมอบหมายแล้ว');
+    redirect('inspect.view', ['id' => $id], 'people');
+}
+
 function c_inspect_post_cancel(): void
 {
     $id = (int) post('id', 0);

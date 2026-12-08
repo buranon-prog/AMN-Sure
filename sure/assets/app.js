@@ -138,14 +138,134 @@
     if (ev.target.matches && ev.target.matches('select[data-autosubmit], input[data-autosubmit]')) ev.target.form.submit();
   });
 
+  // โหลดหน้าใหม่แบบ "ไม่นับเป็นการใช้งาน" (&_live=1) — ไม่ยืดเวลาออกจากระบบเมื่อไม่ใช้งาน · คงตำแหน่งเลื่อนจอไว้
+  function passiveReload() {
+    try { window.sessionStorage.setItem('live-scroll', String(window.scrollY)); } catch (e) { /* ไม่มี storage ก็ไม่เป็นไร */ }
+    var u = new URL(window.location.href);
+    u.searchParams.set('_live', '1');
+    window.location.replace(u.toString());
+  }
+  if (/[?&]_live=1/.test(window.location.search)) {
+    var clean = new URL(window.location.href);
+    clean.searchParams.delete('_live');
+    window.history.replaceState(null, '', clean.toString());
+    try {
+      var y = window.sessionStorage.getItem('live-scroll');
+      if (y !== null) { window.sessionStorage.removeItem('live-scroll'); window.scrollTo(0, parseInt(y, 10) || 0); }
+    } catch (e) { /* ไม่มี storage */ }
+  }
+
   // รีเฟรชหน้าเอง (data-autorefresh="วินาที") — เว้นตอนแท็บไม่ได้เปิดดูอยู่ หรือกำลังกดยืนยันอะไรค้างไว้
   var auto = document.querySelector('[data-autorefresh]');
   if (auto) {
     var sec = parseInt(auto.getAttribute('data-autorefresh'), 10) || 30;
     window.setInterval(function () {
-      if (document.visibilityState === 'visible' && !document.querySelector('form[data-submitted="1"]')) window.location.reload();
+      if (document.visibilityState === 'visible' && !document.querySelector('form[data-submitted="1"]')) passiveReload();
     }, sec * 1000);
   }
+
+  // ---------------------------------------------------------------- อัปเดตอัตโนมัติ (2.1)
+  // ถามเซิร์ฟเวอร์ทุก data-live-every วินาที: แจ้งเตือนใหม่ → เด้งมุมจอ + ตัวเลขกระดิ่ง · ข้อมูลในหน้าเปลี่ยน → โหลดหน้าใหม่เอง
+  // ถ้ากำลังพิมพ์ฟอร์มค้างอยู่ จะไม่โหลดทับ แต่ขึ้นแถบให้กดโหลดเอง · หยุดถามตอนแท็บซ่อนอยู่
+  (function live() {
+    var body = document.body;
+    var base = body.getAttribute('data-live-url');
+    if (!base || !window.fetch) return;
+    var every = Math.max(5, parseInt(body.getAttribute('data-live-every'), 10) || 20) * 1000;
+    var last = parseInt(body.getAttribute('data-live-last'), 10) || 0;
+    var fp = body.getAttribute('data-live-fp') || '';
+    var page = new URLSearchParams(window.location.search).get('r') || 'home';
+    var dirty = false, timer = null, banner = null, baseTitle = document.title.replace(/^\(\d+\+?\) /, '');
+    var markDirty = function (ev) { var f = ev.target && ev.target.form; if (f && (f.getAttribute('method') || '').toLowerCase() === 'post') dirty = true; };
+    document.addEventListener('input', markDirty, true);
+    document.addEventListener('change', markDirty, true);
+    function busy() {
+      var a = document.activeElement;
+      if (dirty || document.querySelector('form[data-submitted="1"]')) return true;
+      return !!(a && a.form && (a.form.getAttribute('method') || '').toLowerCase() === 'post' && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    }
+    function setBell(n) {
+      var bell = document.querySelector('.bell');
+      if (bell) {
+        var c = bell.querySelector('.count');
+        if (n > 0) {
+          if (!c) { c = document.createElement('span'); c.className = 'count'; bell.appendChild(c); }
+          c.textContent = n > 99 ? '99+' : String(n);
+        } else if (c) { c.parentNode.removeChild(c); }
+        bell.setAttribute('aria-label', 'แจ้งเตือน ' + n + ' รายการ');
+      }
+      document.title = (n > 0 ? '(' + (n > 99 ? '99+' : n) + ') ' : '') + baseTitle;
+    }
+    function openNote(id) {
+      var token = document.querySelector('meta[name="csrf-token"]');
+      var f = document.createElement('form');
+      f.method = 'post';
+      f.action = body.getAttribute('data-notif-open');
+      [['_csrf', token ? token.getAttribute('content') : ''], ['id', String(id)]].forEach(function (kv) {
+        var i = document.createElement('input'); i.type = 'hidden'; i.name = kv[0]; i.value = kv[1]; f.appendChild(i);
+      });
+      document.body.appendChild(f);
+      f.submit();
+    }
+    function toast(n) {
+      var box = document.querySelector('.toasts');
+      if (!box) return;
+      var t = document.createElement('button');
+      t.type = 'button';
+      t.className = 'toast';
+      var b = document.createElement('b'); b.textContent = n.title; t.appendChild(b);
+      if (n.body) { var s = document.createElement('span'); s.textContent = n.body; t.appendChild(s); }
+      t.addEventListener('click', function () { openNote(n.id); });
+      box.appendChild(t);
+      window.setTimeout(function () { t.classList.add('out'); window.setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 400); }, 12000);
+    }
+    function showBanner() {
+      if (banner) return;
+      banner = document.createElement('button');
+      banner.type = 'button';
+      banner.className = 'live-banner';
+      banner.textContent = 'มีข้อมูลอัปเดต — กดเพื่อโหลดหน้าใหม่';
+      banner.addEventListener('click', function () { window.location.reload(); });
+      document.body.appendChild(banner);
+    }
+    function schedule() {
+      window.clearTimeout(timer);
+      if (document.visibilityState === 'visible') timer = window.setTimeout(poll, every);
+    }
+    function poll() {
+      window.fetch(base + '&page=' + encodeURIComponent(page) + '&since=' + last, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+        .then(function (r) {
+          if (r.status === 401) { window.location.reload(); throw new Error('auth'); }
+          if (!r.ok) throw new Error('http ' + r.status);
+          return r.json();
+        })
+        .then(function (d) {
+          setBell(d.unread || 0);
+          var fresh = d.last > last ? (d.notes || []) : [];
+          if (d.last > last) last = d.last;
+          if (d.fp && fp && d.fp !== fp && !busy()) {
+            // โหลดหน้าใหม่ — เก็บแจ้งเตือนไว้แสดงต่อหลังโหลดเสร็จ (ไม่ให้หายไปก่อนเห็น)
+            try { window.sessionStorage.setItem('live-toasts', JSON.stringify(fresh)); } catch (e) { /* ไม่มี storage */ }
+            passiveReload();
+            return;
+          }
+          fresh.forEach(toast);
+          if (d.fp && fp && d.fp !== fp) showBanner();
+          if (d.fp) fp = d.fp;
+        })
+        .catch(function () { /* เน็ตหลุดชั่วคราว — ลองใหม่รอบหน้า */ })
+        .then(schedule);
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') poll(); else window.clearTimeout(timer);
+    });
+    try {
+      var kept = JSON.parse(window.sessionStorage.getItem('live-toasts') || '[]');
+      window.sessionStorage.removeItem('live-toasts');
+      kept.forEach(toast);
+    } catch (e) { /* ไม่มี storage */ }
+    schedule();
+  })();
 
 
   // ---------------------------------------------------------------- Cost sheet: เพิ่มแถว + คำนวณยอดรวมระหว่างพิมพ์ (ตัวเลขจริงคำนวณที่ server ตอนบันทึก)

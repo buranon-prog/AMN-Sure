@@ -31,7 +31,8 @@ function insp_compute_status(array $r, ?string $costStatus): string
     if ($costStatus === 'submitted') return 'submitted';
     if ($costStatus === 'draft') return 'costing';
     if (s($r['drive_link'] ?? null) !== null) return 'ready';
-    if ($r['engineer_id'] || $r['visit_date'] || s($r['backend_condition'] ?? null) !== null) return 'visit';
+    // ผู้รับผิดชอบ (GM มอบหมายไว้ล่วงหน้าได้) ไม่ทำให้ขั้นเดินหน้า — ขั้น 3 เสร็จเมื่อช่างกรอกนัดวัน / สภาพจากข้อมูลหลังบ้าน
+    if ($r['visit_date'] || s($r['backend_condition'] ?? null) !== null) return 'visit';
     if (s($r['serial'] ?? null) !== null || s($r['device_name'] ?? null) !== null || s($r['amn_no'] ?? null) !== null) return 'device';
     return 'received';
 }
@@ -48,7 +49,8 @@ function insp_refresh_status(int $id): string
 
 function insp_find(int $id): ?array
 {
-    $r = one('SELECT i.*, u.name AS engineer_name FROM sure_inspections i LEFT JOIN users u ON u.id = i.engineer_id WHERE i.id = ?', [$id]);
+    $r = one('SELECT i.*, u.name AS engineer_name, rc.name AS receiver_name, sc.name AS salesco_name FROM sure_inspections i
+              LEFT JOIN users u ON u.id = i.engineer_id LEFT JOIN users rc ON rc.id = i.receiver_id LEFT JOIN users sc ON sc.id = i.salesco_id WHERE i.id = ?', [$id]);
     return $r ?: null;
 }
 
@@ -77,7 +79,63 @@ function insp_code(int $seq, int $year): string
     return 'SURE-INS' . str_pad((string) $seq, 3, '0', STR_PAD_LEFT) . '/' . $year;
 }
 
-/** ผู้ที่เลือกเป็นช่างผู้ตรวจได้: Manager + ผู้ที่มีสิทธิ์แก้งาน Inspect */
+/** ผู้รับผิดชอบงาน Inspect 3 บทบาท (GM มอบหมาย / เปลี่ยนได้) [คอลัมน์ => [ชื่อบทบาท, ขั้นที่รับผิดชอบ]] */
+function insp_roles(): array
+{
+    return ['receiver_id' => ['ผู้รับเรื่อง', 'ขั้น 1 รับแจ้ง'], 'salesco_id' => ['Sales Co', 'ขั้น 2 ข้อมูลเครื่อง'], 'engineer_id' => ['Service Engineer', 'ขั้น 3–4 ตรวจหลังบ้าน + หน้างาน']];
+}
+
+/** ผู้รับผิดชอบเริ่มต้นของงานใหม่ (GM ตั้งที่หน้า ตั้งค่าเครื่องมือสอง) */
+function insp_default_people(): array
+{
+    $opts = insp_engineer_options();
+    $out = [];
+    foreach (['salesco_id' => 'insp_default_salesco', 'engineer_id' => 'insp_default_engineer'] as $col => $key) {
+        $v = setting($key);
+        $out[$col] = ($v !== null && isset($opts[$v])) ? $v : null;
+    }
+    return $out;
+}
+
+function insp_set_defaults(array $d): void
+{
+    require_gm();
+    $opts = insp_engineer_options();
+    foreach (['salesco' => 'insp_default_salesco', 'engineer' => 'insp_default_engineer'] as $field => $key) {
+        $v = s($d[$field] ?? null);
+        if ($v !== null && !isset($opts[$v])) throw new AppError('เลือกผู้รับผิดชอบจากรายชื่อเท่านั้น');
+        setting_set($key, $v ?? '');
+    }
+}
+
+/** แจ้งคนที่เพิ่งได้รับมอบหมาย (ไม่แจ้งตัวเอง) */
+function insp_notify_assigned(array $i, array $before): void
+{
+    foreach (insp_roles() as $col => [$role, $stepLabel]) {
+        $uid = $i[$col] ?? null;
+        if (!$uid || $uid === ($before[$col] ?? null) || $uid === current_user_id()) continue;
+        notify($uid, 'inspect', 'คุณเป็น ' . $role . ' ของงาน ' . $i['code'], $i['clinic'] . ' — ' . $stepLabel, ['inspect.view', ['id' => $i['id']]]);
+    }
+}
+
+/** GM มอบหมาย / เปลี่ยนผู้รับผิดชอบ (ผู้รับเรื่อง · Sales Co · Service Engineer) */
+function insp_assign(int $id, array $d): void
+{
+    require_gm();
+    $before = insp_require($id);
+    if ($before['status'] === 'cancelled') throw new AppError('งานนี้ยกเลิกแล้ว');
+    $opts = insp_engineer_options();
+    $data = [];
+    foreach (insp_roles() as $col => [$role]) {
+        $v = s($d[$col] ?? null);
+        if ($v !== null && !isset($opts[$v]) && $v !== $before[$col]) throw new AppError('เลือก' . $role . 'จากรายชื่อเท่านั้น');
+        $data[$col] = $v;
+    }
+    db_update('sure_inspections', 'id', $id, $data);
+    insp_notify_assigned(insp_require($id), $before);
+}
+
+/** ผู้ที่เลือกเป็นผู้รับผิดชอบได้: Manager + ผู้ที่มีสิทธิ์แก้งาน Inspect */
 function insp_engineer_options(): array
 {
     $rows = all('SELECT u.id, u.name FROM users u LEFT JOIN user_permissions p ON p.user_id = u.id AND p.module = ?
@@ -105,18 +163,21 @@ function insp_create(array $d): int
     $received = v_date($d['received_date'] ?? null, 'วันที่รับแจ้ง') ?? sure_today();
     $cust = s($d['cust'] ?? null);
     if ($cust !== null && !val('SELECT id FROM sure_customers WHERE id = ?', [$cust])) throw new AppError('ไม่พบลูกค้า ' . $cust);
-    return tx(function () use ($d, $clinic, $phone, $received, $cust) {
+    $id = tx(function () use ($d, $clinic, $phone, $received, $cust) {
         $year = (int) substr($received, 0, 4);
         q('SELECT id FROM sure_inspections WHERE year = ? FOR UPDATE', [$year]);
         $seq = insp_next_seq($year);
         $id = (int) db_insert('sure_inspections', [
             'code' => insp_code($seq, $year), 'year' => $year, 'seq' => $seq, 'status' => 'received', 'received_date' => $received,
             'clinic' => $clinic, 'contact_name' => v_maxlen(s($d['contact_name'] ?? null), 190, 'ผู้ติดต่อ'), 'phone' => $phone,
-            'cust' => $cust, 'note' => s($d['note'] ?? null),
-        ]);
+            'cust' => $cust, 'note' => s($d['note'] ?? null), 'receiver_id' => current_user_id(),
+        ] + insp_default_people());
         insp_refresh_status($id);
         return $id;
     });
+    $new = insp_require($id);
+    insp_notify_assigned($new, []);
+    return $id;
 }
 
 /**
@@ -148,9 +209,7 @@ function insp_save_step(int $id, int $step, array $d): void
             }
             break;
         case 3:
-            $eng = s($d['engineer_id'] ?? null);
-            if ($eng !== null && !array_key_exists($eng, insp_engineer_options())) throw new AppError('เลือกช่างผู้ตรวจจากรายชื่อเท่านั้น');
-            $data['engineer_id'] = $eng;
+            // ช่างผู้ตรวจ (Service Engineer) GM มอบหมายในกล่อง "ผู้รับผิดชอบ"
             $data['backend_condition'] = s($d['backend_condition'] ?? null);
             $data['backend_history'] = s($d['backend_history'] ?? null);
             $data['visit_date'] = v_date($d['visit_date'] ?? null, 'วันที่เข้าตรวจหน้างาน');
@@ -170,11 +229,13 @@ function insp_save_step(int $id, int $step, array $d): void
     });
     $after = insp_require($id);
     $link = ['inspect.view', ['id' => $id]];
-    // แจ้งช่างเมื่อถูกมอบหมาย หรือเปลี่ยนวันนัด
-    if ($after['engineer_id'] && $after['engineer_id'] !== current_user_id()
-        && ($after['engineer_id'] !== $before['engineer_id'] || $after['visit_date'] !== $before['visit_date'])) {
-        notify($after['engineer_id'], 'inspect', 'งาน Inspect ' . $after['code'] . ' — ' . $after['clinic'],
-            'มอบหมายให้ตรวจเครื่อง' . ($after['visit_date'] ? ' นัดเข้าตรวจหน้างาน ' . d($after['visit_date']) : ''), $link);
+    // ส่งต่อให้ผู้รับผิดชอบขั้นถัดไป: ข้อมูลเครื่องครบ → Service Engineer · เปลี่ยนวันนัด → แจ้งช่าง
+    if ($after['engineer_id'] && $after['engineer_id'] !== current_user_id()) {
+        if ($before['status'] === 'received' && $after['status'] === 'device') {
+            notify($after['engineer_id'], 'inspect', 'ข้อมูลเครื่องครบแล้ว: ' . $after['code'], $after['clinic'] . ' — รอตรวจข้อมูลหลังบ้าน + นัดวันตรวจ', $link);
+        } elseif ($after['visit_date'] && $after['visit_date'] !== $before['visit_date']) {
+            notify($after['engineer_id'], 'inspect', 'นัดตรวจเครื่อง ' . $after['code'] . ' วันที่ ' . d($after['visit_date']), $after['clinic'], $link);
+        }
     }
     if ($after['status'] === 'ready' && $before['status'] !== 'ready') {
         notify_managers('inspect', 'พร้อมทำ Cost sheet: ' . $after['code'], $after['clinic'] . ' — ช่างตรวจหน้างานและแนบลิงก์แล้ว', ['cost.edit', ['id' => $id]]);
@@ -214,15 +275,23 @@ function insp_list(array $f): array
         $p[] = (int) $f['year'];
     }
     if (s($f['mine'] ?? null) !== null && current_user_id()) {
-        $where[] = 'i.engineer_id = ?';
-        $p[] = current_user_id();
+        $where[] = '(i.engineer_id = ? OR i.salesco_id = ? OR i.receiver_id = ?)';
+        array_push($p, current_user_id(), current_user_id(), current_user_id());
     }
     if (($q = s($f['q'] ?? null)) !== null) {
         $where[] = '(i.code LIKE ? OR i.clinic LIKE ? OR i.serial LIKE ? OR i.amn_no LIKE ? OR i.site LIKE ? OR i.device_name LIKE ? OR i.model LIKE ?)';
         for ($n = 0; $n < 7; $n++) $p[] = '%' . $q . '%';
     }
-    return all('SELECT i.*, u.name AS engineer_name FROM sure_inspections i LEFT JOIN users u ON u.id = i.engineer_id
+    return all('SELECT i.*, u.name AS engineer_name, sc.name AS salesco_name, rc.name AS receiver_name FROM sure_inspections i
+                LEFT JOIN users u ON u.id = i.engineer_id LEFT JOIN users sc ON sc.id = i.salesco_id LEFT JOIN users rc ON rc.id = i.receiver_id
                 WHERE ' . implode(' AND ', $where) . ' ORDER BY i.year DESC, i.seq DESC LIMIT 500', $p);
+}
+
+/** จำนวนงาน Inspect ที่รอขั้นของฉัน: Sales Co → รอข้อมูลเครื่อง · Service Engineer → รอตรวจหลังบ้าน / หน้างาน */
+function insp_waiting_for(string $uid): int
+{
+    return (int) val("SELECT COUNT(*) FROM sure_inspections WHERE cancelled_at IS NULL AND
+        ((salesco_id = ? AND status = 'received') OR (engineer_id = ? AND status IN ('device', 'visit')))", [$uid, $uid]);
 }
 
 /** ความคืบหน้า 4 ขั้นของงาน (ใช้แสดงแถบขั้นตอน) */
@@ -231,7 +300,7 @@ function insp_steps(array $r): array
     return [
         1 => ['รับแจ้ง', true],
         2 => ['ข้อมูลเครื่อง', s($r['serial']) !== null || s($r['device_name']) !== null || s($r['amn_no']) !== null],
-        3 => ['ตรวจหลังบ้าน + นัดวัน', (bool) $r['engineer_id'] || (bool) $r['visit_date'] || s($r['backend_condition']) !== null],
+        3 => ['ตรวจหลังบ้าน + นัดวัน', (bool) $r['visit_date'] || s($r['backend_condition']) !== null],
         4 => ['ตรวจหน้างาน + ลิงก์', s($r['drive_link']) !== null],
     ];
 }

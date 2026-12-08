@@ -10,6 +10,9 @@
 - **HR**: ข้อมูลพนักงาน ตำแหน่ง ประวัติ เอกสาร · การลา (GM อนุมัติ) · งาน & ปฏิทินรายคน · Dashboard รายเดือน/ปี + Goal/KPI · ทุกคนเห็นของตัวเอง GM เห็นทุกคน
 - **แจ้งเตือน**: ตาราง `notifications` (หน้าแรก + กระดิ่ง) + `cron.php` รายวัน + LINE Messaging API ของ OA บริษัท (`line-webhook.php` ผูกบัญชีด้วยรหัส)
   — **LINE พักไว้**: เปิดด้วย `'line_oa' => true` ใน `app/config.php` (`line_feature()`) · ปิด = ไม่มีเมนู/การ์ด, webhook 404, ไม่ส่งออก
+- **2.1 (schema รุ่น 5 — `app/sql/schema_v5.sql` + `schema_v5_apply()`)**: ผู้รับผิดชอบงาน Inspect 3 บทบาท (`receiver_id` / `salesco_id` / `engineer_id`, GM มอบหมาย `insp_assign()`) ·
+  โควตาวันลา (`hr_leave_quotas` + `leave_quota_default` ใน `sure_settings`, `hr_leave_balance()`) · ผู้รับผิดชอบร่วม (`hr_task_members`) ·
+  อัปเดตอัตโนมัติ `?r=live` (`app/lib/live.php`: แจ้งเตือนใหม่ + รหัสความเปลี่ยนแปลงของหน้า) — คำขอแบบนี้และการโหลดหน้าใหม่อัตโนมัติ (`&_live=1`) ตั้ง `$GLOBALS['__PASSIVE']` จึงไม่ยืดเวลา idle
 - session ไม่ใช้งาน 2 ชั่วโมงหลุด (เก็บไฟล์ session ใน `storage/sessions` ไม่ให้ GC กลางของ cPanel ลบก่อนเวลา)
 
 ## โครงสร้าง

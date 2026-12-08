@@ -26,12 +26,12 @@ function session_record_start(string $userId): string
 }
 
 /** ทุก request: เครื่องนี้ยังไม่ถูกสั่งออก → อัปเดตเวลาใช้งานล่าสุด · คืน false = ต้องออกจากระบบ */
-function session_record_touch(string $sid, string $userId): bool
+function session_record_touch(string $sid, string $userId, bool $touch = true): bool
 {
     if ($sid === '') return false;
     $row = one('SELECT ended_at, last_seen_at FROM user_sessions WHERE id = ? AND user_id = ?', [$sid, $userId]);
     if (!$row || $row['ended_at'] !== null) return false;
-    if (strtotime($row['last_seen_at']) < time() - SESSION_TOUCH_SECONDS) {
+    if ($touch && strtotime($row['last_seen_at']) < time() - SESSION_TOUCH_SECONDS) {
         q('UPDATE user_sessions SET last_seen_at = ?, ip = ? WHERE id = ?', [now(), client_ip(), $sid]);
     }
     return true;

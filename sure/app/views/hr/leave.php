@@ -8,7 +8,9 @@
   <h2>ขอลา<?= $gm ? ' / บันทึกการลาของฉัน' : '' ?></h2>
   <form method="post" action="<?= e(url('hr.leave')) ?>"><?= csrf_field() ?>
     <div class="form-grid">
-      <?= f_select('type', 'ประเภทการลา', array_combine($types, $types), null, ['required' => true, 'blank' => '— เลือก —']) ?>
+      <?php $typeOpts = [];
+        foreach ($types as $t) { $b = $balance[$t] ?? null; $typeOpts[$t] = $t . ($b && $b['remaining'] !== null ? ' (เหลือ ' . rtrim(rtrim(number_format($b['remaining'], 1), '0'), '.') . ' วัน)' : ''); } ?>
+      <?= f_select('type', 'ประเภทการลา', $typeOpts, null, ['required' => true, 'blank' => '— เลือก —']) ?>
       <?= f_input('days', 'จำนวนวัน', null, ['placeholder' => 'ว่าง = นับ จ.–ศ. ให้อัตโนมัติ', 'hint' => 'ลาครึ่งวันใส่ 0.5']) ?>
       <?= f_input('start_date', 'ตั้งแต่วันที่', null, ['type' => 'date', 'required' => true]) ?>
       <?= f_input('end_date', 'ถึงวันที่', null, ['type' => 'date', 'hint' => 'ว่าง = วันเดียว']) ?>
@@ -18,13 +20,26 @@
   </form>
 </section>
 <section class="card">
-  <h2>วันลาของฉัน ปี <?= (int) $year ?> (อนุมัติแล้ว)</h2>
-  <?php if (!$mine): ?><p class="muted">ยังไม่มีวันลา</p><?php else: ?>
-  <dl class="kv"><?php foreach ($mine as $type => $days): ?><dt><?= e($type) ?></dt><dd><?= e(rtrim(rtrim(number_format($days, 1), '0'), '.')) ?> วัน</dd><?php endforeach; ?></dl>
-  <?php endif; ?>
-  <p class="hint">โควตาวันลาแต่ละประเภทจะเพิ่มภายหลัง</p>
+  <h2>สิทธิ์วันลาของฉัน ปี <?= (int) $year ?></h2>
+  <?php partial_hr('_leave_balance', ['balance' => $balance, 'year' => $year]); ?>
 </section>
 </div>
+
+<?php if ($gm): ?>
+<details class="card" id="quota"<?= $quotaDefaults ? '' : ' open' ?>>
+  <summary><b>โควตาวันลาเริ่มต้น (ทุกคน ต่อปี)</b> <span class="muted small">— GM ตั้งเฉพาะคนได้ที่หน้า ข้อมูลพนักงาน</span></summary>
+  <form method="post" action="<?= e(url('hr.leave_defaults')) ?>" class="mt"><?= csrf_field() ?>
+    <div class="form-grid three">
+      <?php foreach ($types as $i => $t): ?>
+        <input type="hidden" name="qt[<?= (int) $i ?>]" value="<?= e($t) ?>">
+        <?= f_input('qd[' . (int) $i . ']', $t . ' (วัน/ปี)', isset($quotaDefaults[$t]) ? rtrim(rtrim(number_format($quotaDefaults[$t], 1), '0'), '.') : null, ['placeholder' => 'ว่าง = ไม่กำหนด']) ?>
+      <?php endforeach; ?>
+    </div>
+    <p class="hint">ค่าเริ่มต้นตั้งตามขั้นต่ำของกฎหมายแรงงาน (ลากิจ 3 · ลาป่วย 30 · ลาพักร้อน 6) — แก้ให้ตรงกับระเบียบบริษัท · ประเภทการลาแก้ได้ที่ รายการตัวเลือก &amp; ค่าตั้งต้น</p>
+    <div class="form-actions"><button class="btn primary" type="submit">บันทึกโควตาเริ่มต้น</button></div>
+  </form>
+</details>
+<?php endif; ?>
 
 <form class="filters card" method="get" action="">
   <input type="hidden" name="r" value="hr.leave">
@@ -44,7 +59,11 @@
     <?php foreach ($rows as $l): [$sl, $sc] = LEAVE_STATUS[$l['status']]; ?>
       <tr>
         <?php if ($gm): ?><td><b><?= e($l['name']) ?></b></td><?php endif; ?>
-        <td><?= e($l['type']) ?></td>
+        <td><?= e($l['type']) ?><?php
+          $pb = $pendingBalance[$l['user_id'] . '|' . substr($l['start_date'], 0, 4)][$l['type']] ?? null;
+          if ($pb && $pb['quota'] !== null): $after = $pb['quota'] - $pb['used'] - (float) $l['days']; ?>
+            <div class="small <?= $after < 0 ? 'neg' : 'muted' ?>">ใช้แล้ว <?= e(rtrim(rtrim(number_format($pb['used'], 1), '0'), '.')) ?>/<?= e(rtrim(rtrim(number_format($pb['quota'], 1), '0'), '.')) ?> วัน · <?= $after < 0 ? 'อนุมัติแล้วเกินโควตา ' . e(rtrim(rtrim(number_format(-$after, 1), '0'), '.')) . ' วัน' : 'อนุมัติแล้วเหลือ ' . e(rtrim(rtrim(number_format($after, 1), '0'), '.')) . ' วัน' ?></div>
+          <?php endif; ?></td>
         <td class="nowrap"><?= e(d($l['start_date'])) ?><?= $l['end_date'] !== $l['start_date'] ? ' – ' . e(d($l['end_date'])) : '' ?></td>
         <td class="num"><?= e(rtrim(rtrim($l['days'], '0'), '.')) ?></td>
         <td><?= nl2br(e($l['reason'])) ?></td>

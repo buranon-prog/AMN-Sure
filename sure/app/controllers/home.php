@@ -23,8 +23,8 @@ function c_home_index(): void
         if ($n) $waiting[] = ['งาน Inspect พร้อมทำ Cost sheet', $n, url('cost', ['status' => 'ready'])];
     }
     if (can_view_inspect()) {
-        $n = (int) val("SELECT COUNT(*) FROM sure_inspections WHERE engineer_id = ? AND status = 'visit'", [$uid]);
-        if ($n) $waiting[] = ['งานตรวจเครื่องที่มอบหมายให้ฉัน', $n, url('inspect', ['mine' => 1])];
+        $n = insp_waiting_for($uid);
+        if ($n) $waiting[] = ['งาน Inspect ที่รอขั้นของฉัน', $n, url('inspect', ['mine' => 1])];
     }
     render('home/index', [
         'title' => 'หน้าแรก',

@@ -60,8 +60,11 @@ $unread = unread_count();
 <title><?= e(($title ?? '') ? $title . ' · ' : '') ?><?= e(APP_NAME) ?></title>
 <link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
 <link rel="icon" href="<?= e(asset('favicon.svg')) ?>" type="image/svg+xml">
+<meta name="csrf-token" content="<?= e(csrf_token()) ?>">
 </head>
-<body>
+<body data-live-url="<?= e(url('live')) ?>" data-live-every="<?= (int) max(5, (int) config('live_poll_seconds', 20)) ?>" data-live-last="<?= live_last_notification() ?>"
+      data-live-fp="<?= e((string) live_fingerprint($r)) ?>" data-notif-open="<?= e(url('notifications.open')) ?>">
+<div class="toasts" aria-live="polite"></div>
 <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-hidden="true">
 <div class="app">
   <aside class="sidebar">

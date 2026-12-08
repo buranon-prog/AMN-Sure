@@ -63,11 +63,12 @@ function current_user(): ?array
         logout('revoked');
         return null;
     }
-    if (!session_record_touch((string) ($_SESSION['sid'] ?? ''), $user['id'])) {
+    $passive = !empty($GLOBALS['__PASSIVE']); // อัปเดตอัตโนมัติ: ตรวจสิทธิ์ตามปกติ แต่ไม่นับเป็นการใช้งาน
+    if (!session_record_touch((string) ($_SESSION['sid'] ?? ''), $user['id'], !$passive)) {
         logout('kicked');
         return null;
     }
-    $_SESSION['last_seen'] = time();
+    if (!$passive) $_SESSION['last_seen'] = time();
     $GLOBALS['__USER'] = $user;
     return $user;
 }

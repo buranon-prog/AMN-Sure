@@ -20,7 +20,7 @@
 <div class="card flush">
   <?php if (!$rows): ?><div class="empty-state">ไม่พบงาน Inspect<?php if (can_edit_inspect()): ?> — กด "+ รับแจ้ง Inspect" เพื่อเริ่มงานแรก<?php endif; ?></div><?php else: ?>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>รหัส</th><th>วันที่รับแจ้ง</th><th>คลินิก / ลูกค้า</th><th>เครื่อง</th><th>Serial / AMN</th><th>ช่างผู้ตรวจ</th><th>นัดตรวจ</th><th>สถานะ</th></tr></thead>
+    <thead><tr><th>รหัส</th><th>วันที่รับแจ้ง</th><th>คลินิก / ลูกค้า</th><th>เครื่อง</th><th>Serial / AMN</th><th>ผู้รับผิดชอบ</th><th>นัดตรวจ</th><th>สถานะ</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
@@ -29,7 +29,7 @@
         <td><?= e($r['clinic']) ?><div class="muted small"><?= e($r['phone']) ?></div></td>
         <td><?= e(trim(($r['brand'] ?? '') . ' ' . ($r['model'] ?? '')) ?: ($r['device_name'] ?? '—')) ?></td>
         <td class="nowrap"><?= e($r['serial'] ?? '—') ?><?= $r['amn_no'] ? '<div class="muted small">AMN ' . e($r['amn_no']) . '</div>' : '' ?></td>
-        <td><?= e($r['engineer_name'] ?? '—') ?></td>
+        <td><span class="muted small">SC</span> <?= e($r['salesco_name'] ?? '—') ?><div><span class="muted small">ช่าง</span> <?= e($r['engineer_name'] ?? '—') ?></div></td>
         <td class="nowrap"><?= e(d($r['visit_date'])) ?></td>
         <td><?= insp_status_badge($r['status']) ?><?= $r['device_id'] ? ' <span class="badge gray">' . e($r['device_id']) . '</span>' : '' ?></td>
       </tr>

@@ -59,12 +59,25 @@ $positions = option_values('staffrole');
 </section>
 <?php endif; ?>
 
-<section class="card">
-  <h2>วันลาปี <?= e(date('Y')) ?> (อนุมัติแล้ว)</h2>
-  <?php if (!$leaveYear): ?><p class="muted">ยังไม่มีวันลา</p><?php else: ?>
-  <dl class="kv"><?php foreach ($leaveYear as $type => $days): ?><dt><?= e($type) ?></dt><dd><?= e(rtrim(rtrim(number_format($days, 1), '0'), '.')) ?> วัน</dd><?php endforeach; ?></dl>
+<section class="card" id="leave">
+  <h2>สิทธิ์วันลา ปี <?= e(date('Y')) ?></h2>
+  <?php partial_hr('_leave_balance', ['balance' => $balance, 'year' => (int) date('Y')]); ?>
+  <?php if (is_gm()): ?>
+  <details class="mt"<?= $quotaOwn ? ' open' : '' ?>><summary>ตั้งโควตาเฉพาะคนนี้ ปี <?= e(date('Y')) ?> (GM)</summary>
+    <form method="post" action="<?= e(url('hr.leave_quota')) ?>" class="mt"><?= csrf_field() ?><input type="hidden" name="user" value="<?= e($uid) ?>"><input type="hidden" name="year" value="<?= e(date('Y')) ?>">
+      <div class="form-grid">
+        <?php foreach ($leaveTypes as $i => $t): ?>
+          <input type="hidden" name="qt[<?= (int) $i ?>]" value="<?= e($t) ?>">
+          <?= f_input('qd[' . (int) $i . ']', $t . ' (วัน)', isset($quotaOwn[$t]) ? rtrim(rtrim(number_format($quotaOwn[$t], 1), '0'), '.') : null,
+              ['placeholder' => isset($quotaDefaults[$t]) ? 'ค่าเริ่มต้น ' . rtrim(rtrim(number_format($quotaDefaults[$t], 1), '0'), '.') : 'ไม่กำหนด']) ?>
+        <?php endforeach; ?>
+      </div>
+      <p class="hint">ว่าง = ใช้โควตาเริ่มต้นของบริษัท (ตั้งที่หน้า การลา)</p>
+      <div class="form-actions"><button class="btn primary sm" type="submit">บันทึกโควตา</button></div>
+    </form>
+  </details>
   <?php endif; ?>
-  <p class="mb-0"><a href="<?= e(url('hr.leave', $gm && !$me ? ['user' => $uid] : [])) ?>">ดูใบลาทั้งหมด</a></p>
+  <p class="mb-0 mt"><a href="<?= e(url('hr.leave', $gm && !$me ? ['user' => $uid] : [])) ?>">ดูใบลาทั้งหมด</a></p>
 </section>
 </div>
 </div>

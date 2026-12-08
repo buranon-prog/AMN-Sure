@@ -64,7 +64,8 @@ function c_hr_employee(): void
     $uid = hr_target_user();
     render('hr/profile', ['title' => 'ข้อมูลพนักงาน', 'uid' => $uid, 'person' => hr_require_see($uid), 'p' => hr_profile($uid),
         'history' => hr_history($uid), 'docs' => hr_docs($uid), 'people' => is_gm() ? hr_people() : [],
-        'line' => line_link_row($uid), 'leaveYear' => hr_leave_days($uid, date('Y') . '-01-01', date('Y') . '-12-31')]);
+        'line' => line_link_row($uid), 'balance' => hr_leave_balance($uid, (int) date('Y')), 'quotaOwn' => hr_leave_quota_overrides($uid, (int) date('Y')),
+        'quotaDefaults' => leave_quota_defaults(), 'leaveTypes' => option_values('leavetype')]);
 }
 
 function c_hr_post_employee(): void
@@ -145,15 +146,47 @@ function c_hr_leave(): void
         $uid = (string) current_user_id();
         $rows = hr_leaves($uid, $status, $year);
     }
+    // GM: สิทธิ์วันลาของเจ้าของใบลาที่รออนุมัติ (ดูว่าเกินโควตาไหม)
+    $pendingBalance = [];
+    if (is_gm()) {
+        foreach ($rows as $l) {
+            $k = $l['user_id'] . '|' . substr($l['start_date'], 0, 4);
+            if ($l['status'] === 'pending' && !isset($pendingBalance[$k])) $pendingBalance[$k] = hr_leave_balance($l['user_id'], (int) substr($l['start_date'], 0, 4));
+        }
+    }
     render('hr/leave', ['title' => 'การลา', 'rows' => $rows, 'status' => $status, 'year' => $year, 'people' => is_gm() ? hr_people() : [],
-        'mine' => hr_leave_days((string) current_user_id(), $year . '-01-01', $year . '-12-31'), 'types' => option_values('leavetype')]);
+        'balance' => hr_leave_balance((string) current_user_id(), $year), 'types' => option_values('leavetype'),
+        'quotaDefaults' => leave_quota_defaults(), 'pendingBalance' => $pendingBalance]);
 }
 
 function c_hr_post_leave(): void
 {
-    hr_leave_request($_POST);
+    $id = hr_leave_request($_POST);
+    $l = hr_leave_find($id);
     flash('success', is_gm() ? 'บันทึกการลาแล้ว' : 'ส่งใบลาแล้ว — รอ GM อนุมัติ');
+    $b = hr_leave_balance($l['user_id'], (int) substr($l['start_date'], 0, 4))[$l['type']] ?? null;
+    if ($b && $b['quota'] !== null && $b['used'] + $b['pending'] > $b['quota']) {
+        flash('warning', $l['type'] . ' เกินโควตาปีนี้ ' . rtrim(rtrim(number_format($b['used'] + $b['pending'] - $b['quota'], 1), '0'), '.') . ' วัน (โควตา '
+            . rtrim(rtrim(number_format($b['quota'], 1), '0'), '.') . ' วัน) — GM จะเห็นตอนพิจารณาอนุมัติ');
+    }
     redirect('hr.leave');
+}
+
+/** GM: โควตาวันลาเริ่มต้นของทุกคน (ต่อปี) */
+function c_hr_post_leave_defaults(): void
+{
+    leave_quota_set_defaults((array) ($_POST['qt'] ?? []), (array) ($_POST['qd'] ?? []));
+    flash('success', 'บันทึกโควตาวันลาเริ่มต้นแล้ว');
+    redirect('hr.leave', [], 'quota');
+}
+
+/** GM: โควตาวันลาเฉพาะคน (ว่าง = ใช้ค่าเริ่มต้น) */
+function c_hr_post_leave_quota(): void
+{
+    $uid = (string) post('user', '');
+    hr_leave_quota_save($uid, (int) post('year', date('Y')), (array) ($_POST['qt'] ?? []), (array) ($_POST['qd'] ?? []));
+    flash('success', 'บันทึกโควตาวันลาของ ' . user_name($uid) . ' แล้ว');
+    redirect('hr.employee', ['user' => $uid === current_user_id() ? null : $uid], 'leave');
 }
 
 function c_hr_post_leave_cancel(): void
@@ -185,10 +218,12 @@ function c_hr_tasks(): void
         $edit = hr_task_find($id);
         $month = substr($edit['due_date'], 0, 7);
         [$from, $to] = hr_period_range($month);
-        if (!$all && $edit['user_id'] !== $uid) $uid = $edit['user_id'];
+        // งานที่ร่วมรับผิดชอบ: เปิดในปฏิทินของตัวเอง · งานของคนอื่น (GM): เปิดในปฏิทินของเจ้าของงาน
+        if (!$all && $edit['user_id'] !== $uid && !isset($edit['members'][$uid])) $uid = $edit['user_id'];
     }
     render('hr/tasks', ['title' => 'งาน & ปฏิทิน', 'uid' => $uid, 'all' => $all, 'month' => $month, 'events' => hr_calendar($uid, $month),
-        'tasks' => hr_tasks($uid, $from, $to), 'edit' => $edit, 'showForm' => $edit !== null || get('new') === '1', 'people' => is_gm() ? hr_people() : []]);
+        'tasks' => hr_tasks($uid, $from, $to), 'edit' => $edit, 'showForm' => $edit !== null || get('new') === '1', 'people' => is_gm() ? hr_people() : [],
+        'memberOptions' => hr_member_options()]);
 }
 
 function c_hr_post_task(): void

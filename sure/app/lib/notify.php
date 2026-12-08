@@ -87,11 +87,21 @@ function cron_daily(?string $today = null): array
     $today = $today ?? today();
     $tomorrow = add_days($today, 1);
     $n = ['due_tomorrow' => 0, 'overdue' => 0, 'visit_tomorrow' => 0, 'pruned' => 0];
+    // เจ้าของงาน + ผู้รับผิดชอบร่วม (คีย์กันแจ้งซ้ำแยกต่อคน)
+    $people = function (array $t): array {
+        $out = [$t['user_id'] => ''];
+        foreach (all('SELECT user_id FROM hr_task_members WHERE task_id = ?', [$t['id']]) as $m) $out[$m['user_id']] = ':m:' . $m['user_id'];
+        return $out;
+    };
     foreach (all("SELECT * FROM hr_tasks WHERE status <> 'done' AND due_date = ?", [$tomorrow]) as $t) {
-        if (notify($t['user_id'], 'task', 'งานครบกำหนดพรุ่งนี้: ' . $t['title'], 'ต้องเสร็จ ' . d($t['due_date']), ['hr.tasks', ['id' => $t['id']]], 'task_due:' . $t['id'] . ':' . $t['due_date'])) $n['due_tomorrow']++;
+        foreach ($people($t) as $uid => $sfx) {
+            if (notify($uid, 'task', 'งานครบกำหนดพรุ่งนี้: ' . $t['title'], 'ต้องเสร็จ ' . d($t['due_date']), ['hr.tasks', ['id' => $t['id']]], 'task_due:' . $t['id'] . ':' . $t['due_date'] . $sfx)) $n['due_tomorrow']++;
+        }
     }
     foreach (all("SELECT * FROM hr_tasks WHERE status <> 'done' AND due_date < ?", [$today]) as $t) {
-        if (notify($t['user_id'], 'task', 'งานเลยกำหนด: ' . $t['title'], 'ครบกำหนด ' . d($t['due_date']), ['hr.tasks', ['id' => $t['id']]], 'task_overdue:' . $t['id'] . ':' . $t['due_date'])) $n['overdue']++;
+        foreach ($people($t) as $uid => $sfx) {
+            if (notify($uid, 'task', 'งานเลยกำหนด: ' . $t['title'], 'ครบกำหนด ' . d($t['due_date']), ['hr.tasks', ['id' => $t['id']]], 'task_overdue:' . $t['id'] . ':' . $t['due_date'] . $sfx)) $n['overdue']++;
+        }
     }
     foreach (all('SELECT * FROM sure_inspections WHERE visit_date = ? AND engineer_id IS NOT NULL AND cancelled_at IS NULL AND drive_link IS NULL', [$tomorrow]) as $i) {
         if (notify($i['engineer_id'], 'inspect', 'พรุ่งนี้นัดตรวจเครื่อง ' . $i['code'], $i['clinic'] . ' · โทร ' . $i['phone'], ['inspect.view', ['id' => $i['id']]], 'visit:' . $i['id'] . ':' . $i['visit_date'])) $n['visit_tomorrow']++;

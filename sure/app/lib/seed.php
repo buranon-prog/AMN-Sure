@@ -1,11 +1,44 @@
 <?php
 // สร้างตาราง + ข้อมูลตั้งต้น (รายการตัวเลือกหัวข้อ 10, VAT 7%) + บัญชีผู้ใช้
 
-/** สร้างตารางทั้งหมดจาก app/sql/schema.sql + schema_v4.sql (ระบบภายในองค์กร) */
+/** สร้างตารางทั้งหมดจาก app/sql/schema.sql + schema_v4.sql (ระบบภายในองค์กร) + รุ่น 5 */
 function install_schema(PDO $pdo): void
 {
     run_sql_file($pdo, APP_DIR . '/sql/schema.sql');
     run_sql_file($pdo, APP_DIR . '/sql/schema_v4.sql');
+    schema_v5_apply($pdo);
+}
+
+/** รุ่น 5 (2.1): ผู้รับเรื่อง + Sales Co ของงาน Inspect (เพิ่มคอลัมน์ ไม่แก้ข้อมูลเดิม) + ตารางโควตาวันลา / ผู้รับผิดชอบร่วม */
+function schema_v5_apply(PDO $pdo): void
+{
+    $has = function (string $col) use ($pdo): bool {
+        $st = $pdo->prepare("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name = ?");
+        $st->execute([$col]);
+        return (int) $st->fetchColumn() > 0;
+    };
+    if (!$has('receiver_id')) {
+        $pdo->exec('ALTER TABLE sure_inspections ADD COLUMN receiver_id CHAR(36) NULL AFTER note,
+            ADD KEY ix_insp_receiver (receiver_id), ADD CONSTRAINT fk_insp_receiver FOREIGN KEY (receiver_id) REFERENCES users (id) ON DELETE SET NULL');
+        // งานเดิม: ผู้รับเรื่อง = ผู้บันทึกรับแจ้ง
+        $pdo->exec('UPDATE sure_inspections i JOIN users u ON u.id = i.created_by SET i.receiver_id = i.created_by WHERE i.receiver_id IS NULL');
+    }
+    if (!$has('salesco_id')) {
+        $pdo->exec('ALTER TABLE sure_inspections ADD COLUMN salesco_id CHAR(36) NULL AFTER receiver_id,
+            ADD KEY ix_insp_salesco (salesco_id), ADD CONSTRAINT fk_insp_salesco FOREIGN KEY (salesco_id) REFERENCES users (id) ON DELETE SET NULL');
+    }
+    run_sql_file($pdo, APP_DIR . '/sql/schema_v5.sql');
+}
+
+/** โควตาวันลาเริ่มต้น (ต่อปี) ตามขั้นต่ำของกฎหมายแรงงาน — GM แก้ได้ที่หน้า การลา */
+function leave_quota_seed(): array
+{
+    return ['ลากิจ' => 3, 'ลาป่วย' => 30, 'ลาพักร้อน (Holiday)' => 6];
+}
+
+function seed_v5_data(): void
+{
+    if (setting('leave_quota_default') === null) setting_set('leave_quota_default', json_encode(leave_quota_seed(), JSON_UNESCAPED_UNICODE));
 }
 
 function run_sql_file(PDO $pdo, string $file): void
@@ -50,6 +83,7 @@ function seed_base_data(): void
     if (setting('app_id') === null) setting_set('app_id', APP_DB_ID);
     options_reset();
     seed_v4_data();
+    seed_v5_data();
 }
 
 // ---------------------------------------------------------------- ฐานข้อมูลแยกของ AMN SURE (ไม่ปนกับเว็บหลัก / ระบบอื่นบนโฮสต์เดียวกัน)
@@ -112,7 +146,7 @@ function db_assert_ours(): void
 }
 
 /** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
@@ -167,6 +201,12 @@ function schema_upgrade(): void
     if ($v < 4) {
         run_sql_file(db(), APP_DIR . '/sql/schema_v4.sql');
         seed_v4_data();
+    }
+    if ($v < 5) {
+        schema_v5_apply(db());
+        seed_v5_data();
+        // สถานะงาน Inspect: การมีชื่อช่างไม่นับเป็นขั้น 3 แล้ว (ช่างกรอกนัดวัน / สภาพ = ขั้น 3) — คำนวณสถานะใหม่จากข้อมูลเดิม
+        foreach (all('SELECT id FROM sure_inspections') as $r) insp_refresh_status((int) $r['id']);
     }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }

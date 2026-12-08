@@ -19,6 +19,27 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
   <li class="<?= $i['status'] === 'approved' ? 'done' : '' ?>"><span>6</span>อนุมัติราคา</li>
 </ol>
 
+<section class="card" id="people">
+  <h2>ผู้รับผิดชอบ</h2>
+  <?php if (is_gm() && $i['status'] !== 'cancelled'): ?>
+  <form method="post" action="<?= e(url('inspect.assign')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+    <div class="form-grid three">
+      <?php foreach (insp_roles() as $col => [$role, $stepLabel]): $opts = $engineers; if ($i[$col] && !isset($opts[$i[$col]])) $opts[$i[$col]] = user_name($i[$col]); ?>
+        <?= f_select($col, $role, $opts, $i[$col], ['blank' => '— ยังไม่มอบหมาย —', 'hint' => $stepLabel]) ?>
+      <?php endforeach; ?>
+    </div>
+    <div class="form-actions"><button class="btn primary" type="submit">บันทึกผู้รับผิดชอบ</button><span class="hint">GM เท่านั้น · คนที่ได้รับมอบหมายจะได้รับแจ้งเตือน · เปลี่ยนคนได้ตลอด</span></div>
+  </form>
+  <?php else: ?>
+  <dl class="kv">
+    <?php foreach (insp_roles() as $col => [$role, $stepLabel]): $nm = $i[str_replace('_id', '_name', $col)] ?? null; ?>
+      <dt><?= e($role) ?></dt><dd><?= $nm ? e($nm) : '<span class="muted">ยังไม่มอบหมาย</span>' ?> <span class="muted small">· <?= e($stepLabel) ?></span></dd>
+    <?php endforeach; ?>
+  </dl>
+  <p class="hint mb-0">GM เป็นผู้มอบหมายและเปลี่ยนผู้รับผิดชอบ</p>
+  <?php endif; ?>
+</section>
+
 <?php if ($lockMsg && $i['status'] !== 'cancelled'): ?><div class="flash info"><?= e($lockMsg) ?></div><?php endif; ?>
 <?php if ($i['status'] === 'cancelled'): ?>
   <div class="card danger"><b>ยกเลิกแล้ว</b> <?= e(dt($i['cancelled_at'])) ?><?= $i['cancel_reason'] ? ' — ' . e($i['cancel_reason']) : '' ?>
@@ -26,7 +47,7 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 <?php endif; ?>
 
 <section class="card" id="step1">
-  <h2>1) รับแจ้ง</h2>
+  <h2>1) รับแจ้ง <span class="muted small">(ผู้รับเรื่อง<?= $i['receiver_name'] ? ': ' . e($i['receiver_name']) : '' ?>)</span></h2>
   <?php if ($edit): ?>
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="1">
     <div class="form-grid">
@@ -46,7 +67,7 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 </section>
 
 <section class="card" id="step2">
-  <h2>2) ข้อมูลเครื่อง <span class="muted small">(Sales Co)</span></h2>
+  <h2>2) ข้อมูลเครื่อง <span class="muted small">(Sales Co<?= $i['salesco_name'] ? ': ' . e($i['salesco_name']) : '' ?>)</span></h2>
   <?php if ($edit): ?>
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="2">
     <div class="form-grid three">
@@ -67,11 +88,11 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 </section>
 
 <section class="card" id="step3">
-  <h2>3) ตรวจข้อมูลหลังบ้าน + นัดวันตรวจ <span class="muted small">(Service Engineer)</span></h2>
+  <h2>3) ตรวจข้อมูลหลังบ้าน + นัดวันตรวจ <span class="muted small">(Service Engineer<?= $i['engineer_name'] ? ': ' . e($i['engineer_name']) : '' ?>)</span></h2>
   <?php if ($edit): ?>
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="3">
     <div class="form-grid">
-      <?= f_select('engineer_id', 'ช่างผู้ตรวจ', $engineers, $i['engineer_id'], ['blank' => '— ยังไม่มอบหมาย —', 'hint' => 'ช่างได้รับแจ้งเตือน และวันนัดขึ้นในปฏิทินของช่าง']) ?>
+      <div class="field"><label>ช่างผู้ตรวจ (Service Engineer)</label><div class="static"><?= $i['engineer_name'] ? e($i['engineer_name']) : '<span class="muted">ยังไม่มอบหมาย — GM มอบหมายในกล่อง "ผู้รับผิดชอบ"</span>' ?></div></div>
       <?= f_input('visit_date', 'วันที่จะเข้าไปตรวจเช็คเครื่องหน้างาน', $i['visit_date'], ['type' => 'date']) ?>
       <?= f_textarea('backend_condition', 'สภาพ (จากข้อมูลหลังบ้าน)', $i['backend_condition']) ?>
       <?= f_textarea('backend_history', 'ประวัติการซ่อม (จากข้อมูลหลังบ้าน)', $i['backend_history']) ?>
@@ -85,7 +106,7 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 </section>
 
 <section class="card" id="step4">
-  <h2>4) ตรวจหน้างาน <span class="muted small">(Service Engineer)</span></h2>
+  <h2>4) ตรวจหน้างาน <span class="muted small">(Service Engineer<?= $i['engineer_name'] ? ': ' . e($i['engineer_name']) : '' ?>)</span></h2>
   <?php if ($edit): ?>
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="4">
     <div class="form-grid">

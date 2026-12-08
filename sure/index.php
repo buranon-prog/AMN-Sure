@@ -56,6 +56,8 @@ $parts = explode('.', $route, 2);
 $module = $parts[0];
 $action = $parts[1] ?? 'index';
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+// ดึงข้อมูลอัปเดตอัตโนมัติ (?r=live) และโหลดหน้าใหม่อัตโนมัติ (&_live=1) ไม่นับเป็นการใช้งาน — ไม่ยืดเวลาออกจากระบบเมื่อไม่ใช้งาน
+$GLOBALS['__PASSIVE'] = !$isPost && ($module === 'live' || ($_GET['_live'] ?? '') === '1');
 $publicRoutes = ['auth.login', 'auth.verify', 'auth.resend', 'auth.first', 'auth.activate'];
 
 try {
@@ -63,6 +65,12 @@ try {
         schema_upgrade();
         $user = current_user();
         if ($isPost) csrf_check();
+        if (!$user && $module === 'live') {
+            http_response_code(401);
+            header('Content-Type: application/json; charset=utf-8');
+            echo '{"auth":false}';
+            throw new RedirectSignal();
+        }
         if (!$user && !in_array("$module.$action", $publicRoutes, true)) {
             if ($isPost) throw new ForbiddenError('หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่');
             redirect('auth.login');

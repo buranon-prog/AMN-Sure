@@ -626,7 +626,10 @@ eq((int) val('SELECT COUNT(*) FROM users WHERE is_gm = 1'), 1, 'มี GM คน
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'activated_at'") === 1, 'เพิ่มคอลัมน์ activated_at');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'auth_tokens'") === 1, 'สร้างตาราง auth_tokens');
 eq((int) val('SELECT COUNT(*) FROM users WHERE activated_at IS NULL'), 0, 'บัญชีเดิมถือว่าเปิดใช้งานแล้ว');
-eq(setting('schema_version'), '4', 'schema_version = 4');
+eq(setting('schema_version'), '5', 'schema_version = 5');
+ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('hr_leave_quotas', 'hr_task_members')") === 2, 'รุ่น 5: ตารางโควตาวันลา + ผู้รับผิดชอบร่วม');
+ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name IN ('receiver_id', 'salesco_id')") === 2, 'รุ่น 5: งาน Inspect มีผู้รับเรื่อง + Sales Co');
+ok(leave_quota_defaults() === array_map('floatval', leave_quota_seed()), 'รุ่น 5: โควตาวันลาเริ่มต้น');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('sure_inspections', 'sure_cost_sheets', 'hr_tasks', 'hr_leaves', 'notifications', 'line_links')") === 6, 'ตารางเวอร์ชัน 2.0 ครบหลังอัปเกรด');
 schema_upgrade();
 ok(true, 'รันซ้ำได้ไม่ error');
@@ -753,15 +756,40 @@ eq(val('SELECT code FROM sure_inspections WHERE id = ?', [$ins3]), 'SURE-INS001/
 eq(insp_find($ins1)['status'], 'received', 'สถานะ: รอข้อมูลเครื่อง');
 insp_save_step($ins1, 2, ['site' => 'Supranee Clinic สาขา 1', 'amn_no' => '4892B', 'serial' => '9914-9035-0979', 'device_name' => 'Long Pulse Nd Yag / 755', 'brand' => 'Candela', 'model' => 'GentleMax Pro', 'year_made' => '2013']);
 eq(insp_find($ins1)['status'], 'device', 'กรอกข้อมูลเครื่อง → รอช่างตรวจหลังบ้าน');
-throws(function () use ($ins1, $gm) { insp_save_step($ins1, 3, ['engineer_id' => 'not-a-user']); }, AppError::class, 'ช่างต้องเลือกจากรายชื่อ');
-insp_save_step($ins1, 3, ['engineer_id' => $staff, 'visit_date' => '2026-09-29', 'backend_condition' => 'เปิดติด ใช้งานได้ 80%']);
-eq(insp_find($ins1)['status'], 'visit', 'มอบหมายช่าง + นัดวัน → รอตรวจหน้างาน');
+// ผู้รับผิดชอบ: ผู้รับเรื่อง = คนที่บันทึกรับแจ้ง · GM มอบหมาย / เปลี่ยน Sales Co, Service Engineer
+eq(insp_find($ins1)['receiver_id'], $staff, 'ผู้รับเรื่อง = คนที่บันทึกรับแจ้ง');
+throws(function () use ($ins1, $manager) { insp_assign($ins1, ['engineer_id' => $manager]); }, ForbiddenError::class, 'มอบหมายผู้รับผิดชอบได้เฉพาะ GM');
+as_user($gm);
+throws(function () use ($ins1) { insp_assign($ins1, ['engineer_id' => 'not-a-user']); }, AppError::class, 'ผู้รับผิดชอบต้องเลือกจากรายชื่อ', 'รายชื่อ');
+throws(function () use ($ins1, $viewer, $staff) { insp_assign($ins1, ['receiver_id' => $staff, 'engineer_id' => $viewer]); }, AppError::class, 'คนที่ไม่มีสิทธิ์แก้ Inspect เลือกไม่ได้', 'รายชื่อ');
+$insNote = function ($uid, $like) { return (int) val('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE ?', [$uid, $like]); };
+insp_assign($ins1, ['receiver_id' => $staff, 'salesco_id' => $staff, 'engineer_id' => $manager]);
+ok($insNote($manager, 'คุณเป็น Service Engineer ของงาน SURE-INS001%') === 1 && $insNote($staff, 'คุณเป็น Sales Co ของงาน SURE-INS001%') === 1, 'GM มอบหมาย → Service Engineer และ Sales Co ได้รับแจ้งเตือน');
+insp_assign($ins1, ['receiver_id' => $staff, 'salesco_id' => $staff, 'engineer_id' => $manager]);
+ok($insNote($manager, 'คุณเป็น Service Engineer ของงาน SURE-INS001%') === 1, 'บันทึกคนเดิมซ้ำ → ไม่แจ้งซ้ำ');
+insp_assign($ins1, ['receiver_id' => $staff, 'salesco_id' => $staff, 'engineer_id' => $staff]);
+ok(insp_find($ins1)['engineer_id'] === $staff && $insNote($staff, 'คุณเป็น Service Engineer ของงาน SURE-INS001%') === 1, 'GM เปลี่ยนช่าง → คนใหม่ได้รับแจ้ง');
+eq(insp_find($ins1)['status'], 'device', 'มอบหมายช่างอย่างเดียวไม่ทำให้ขั้นเดินหน้า');
+eq(insp_waiting_for($staff), 1, 'งานที่รอขั้นของช่าง (หน้าแรก)');
 as_user($staff);
-ok(!(int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'งาน Inspect SURE-INS001%'", [$staff]), 'มอบหมายให้ตัวเอง → ไม่แจ้งตัวเอง');
-insp_save_step($ins1, 3, ['engineer_id' => $manager, 'visit_date' => '2026-09-29']);
-ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'งาน Inspect SURE-INS001%'", [$manager]) === 1, 'ช่างได้รับแจ้งเตือนเมื่อถูกมอบหมาย');
-throws(function () use ($ins1, $viewer) { insp_save_step($ins1, 3, ['engineer_id' => $viewer]); }, AppError::class, 'ช่างที่ไม่มีสิทธิ์แก้ Inspect เลือกไม่ได้', 'รายชื่อ');
-insp_save_step($ins1, 3, ['engineer_id' => $staff, 'visit_date' => '2026-09-29', 'backend_condition' => 'เปิดติด ใช้งานได้ 80%']);
+insp_save_step($ins1, 3, ['visit_date' => '2026-09-29', 'backend_condition' => 'เปิดติด ใช้งานได้ 80%']);
+eq(insp_find($ins1)['status'], 'visit', 'ช่างนัดวัน + บันทึกสภาพหลังบ้าน → รอตรวจหน้างาน');
+// ผู้รับผิดชอบเริ่มต้นของงานใหม่ (GM ตั้งที่หน้า ตั้งค่าเครื่องมือสอง)
+throws(function () use ($staff) { insp_set_defaults(['salesco' => $staff]); }, ForbiddenError::class, 'ตั้งผู้รับผิดชอบเริ่มต้นได้เฉพาะ GM');
+as_user($gm);
+insp_set_defaults(['salesco' => $staff, 'engineer' => $manager]);
+as_user($staff);
+$ins4 = insp_create(['clinic' => 'คลินิกค่าเริ่มต้น', 'phone' => '02-222-2222', 'received_date' => '2026-09-27']);
+$i4 = insp_find($ins4);
+ok($i4['receiver_id'] === $staff && $i4['salesco_id'] === $staff && $i4['engineer_id'] === $manager && $i4['status'] === 'received', 'งานใหม่ได้ผู้รับผิดชอบเริ่มต้น และยังอยู่ขั้นรอข้อมูลเครื่อง');
+ok($insNote($manager, 'คุณเป็น Service Engineer ของงาน ' . $i4['code'] . '%') === 1 && $insNote($staff, 'คุณเป็น Sales Co ของงาน ' . $i4['code'] . '%') === 0, 'แจ้งช่างที่ได้รับมอบหมาย (ไม่แจ้งตัวเอง)');
+insp_save_step($ins4, 2, ['serial' => 'DEF-001']);
+ok($insNote($manager, 'ข้อมูลเครื่องครบแล้ว: ' . $i4['code']) === 1, 'Sales Co กรอกข้อมูลเครื่อง → ส่งต่อให้ช่าง');
+insp_cancel($ins4, 'ทดสอบ');
+as_user($gm);
+insp_set_defaults(['salesco' => '', 'engineer' => '']);
+ok(insp_default_people() === ['salesco_id' => null, 'engineer_id' => null], 'ล้างผู้รับผิดชอบเริ่มต้น');
+as_user($staff);
 throws(function () use ($ins1) { insp_save_step($ins1, 4, ['drive_link' => 'drive.google.com/abc']); }, AppError::class, 'ลิงก์ Drive ต้องเป็น https://', 'https://');
 $mgrNotesBefore = (int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]);
 insp_save_step($ins1, 4, ['onsite_date' => '2026-09-30', 'onsite_condition' => 'สภาพ 80% Laser head อ่อน', 'drive_link' => 'https://drive.google.com/drive/folders/abc123']);
@@ -979,6 +1007,32 @@ throws(function () use ($lv) { hr_leave_cancel($lv); }, AppError::class, 'ใบ
 eq(hr_leave_days($staff, '2026-09-01', '2026-09-30'), ['ลาป่วย' => 3.0], 'วันลาที่อนุมัติแล้ว (ไม่นับใบที่ไม่อนุมัติ/ยกเลิก)');
 eq(count(hr_leaves($staff, null, 2026)), 3, 'พนักงานเห็นใบลาของตัวเอง');
 
+section('HR: โควตาวันลา');
+$bal = hr_leave_balance($staff, 2026);
+ok($bal['ลาป่วย']['quota'] === 30.0 && $bal['ลาป่วย']['used'] === 3.0 && $bal['ลาป่วย']['remaining'] === 27.0, 'ลาป่วย: โควตาเริ่มต้น 30 ใช้ไป 3 เหลือ 27');
+ok($bal['ลากิจ']['quota'] === 3.0 && $bal['ลากิจ']['used'] === 0.0 && $bal['ลากิจ']['pending'] === 0.0, 'ใบลาที่ไม่อนุมัติ / ยกเลิก ไม่นับ');
+ok($bal['ลาพิเศษ']['quota'] === null && $bal['ลาพิเศษ']['remaining'] === null, 'ประเภทที่ยังไม่กำหนดโควตา');
+as_user($staff);
+throws(function () { leave_quota_set_defaults(['ลากิจ'], ['5']); }, ForbiddenError::class, 'พนักงานตั้งโควตาเริ่มต้นไม่ได้');
+throws(function () use ($staff) { hr_leave_quota_save($staff, 2026, ['ลากิจ'], ['30']); }, ForbiddenError::class, 'พนักงานตั้งโควตาของตัวเองไม่ได้');
+$lvq = hr_leave_request(['type' => 'ลากิจ', 'start_date' => '2026-11-02', 'end_date' => '2026-11-05']);
+$bq = hr_leave_balance($staff, 2026)['ลากิจ'];
+ok($bq['pending'] === 4.0 && $bq['used'] + $bq['pending'] > $bq['quota'], 'ขอลาเกินโควตาได้ แต่ระบบรู้ว่าเกิน (เตือนตอนส่ง + GM เห็นตอนอนุมัติ)');
+as_user($gm);
+leave_quota_set_defaults(['ลากิจ', 'ลาป่วย', 'ลาพักร้อน (Holiday)', 'ลาพิเศษ', 'ไม่มีประเภทนี้'], ['5', '30', '', '', '9']);
+eq(leave_quota_defaults(), ['ลากิจ' => 5.0, 'ลาป่วย' => 30.0], 'GM แก้โควตาเริ่มต้น (ว่าง = ไม่กำหนด · ประเภทที่ไม่มีถูกข้าม)');
+throws(function () { leave_quota_set_defaults(['ลากิจ'], ['-1']); }, AppError::class, 'โควตาต้องเป็นจำนวนวัน 0–366', 'จำนวนวัน');
+throws(function () { leave_quota_set_defaults(['ลากิจ'], ['2.3']); }, AppError::class, 'โควตาทีละครึ่งวัน', 'ครึ่งวัน');
+hr_leave_quota_save($staff, 2026, ['ลาพักร้อน (Holiday)', 'ลากิจ'], ['10', '']);
+$b3 = hr_leave_balance($staff, 2026);
+ok($b3['ลาพักร้อน (Holiday)']['quota'] === 10.0 && $b3['ลาพักร้อน (Holiday)']['custom'] && $b3['ลากิจ']['quota'] === 5.0 && !$b3['ลากิจ']['custom'], 'GM ตั้งโควตาเฉพาะคน · ประเภทที่ว่างใช้ค่าเริ่มต้น');
+ok(hr_leave_balance($manager, 2026)['ลาพักร้อน (Holiday)']['quota'] === null, 'โควตาเฉพาะคนไม่กระทบคนอื่น');
+ok(hr_leave_balance($staff, 2027)['ลาพักร้อน (Holiday)']['quota'] === null, 'โควตาเฉพาะคนแยกรายปี');
+hr_leave_quota_save($staff, 2026, ['ลาพักร้อน (Holiday)'], ['']);
+ok(!hr_leave_quota_overrides($staff, 2026), 'ล้างโควตาเฉพาะคน → กลับไปใช้ค่าเริ่มต้น');
+hr_leave_cancel($lvq);
+leave_quota_set_defaults(array_keys(leave_quota_seed()), array_values(leave_quota_seed()));
+
 section('HR: งาน + ปฏิทิน + Dashboard + KPI');
 as_user($gm);
 $t1 = hr_task_save(null, ['user_id' => $staff, 'title' => 'ส่งใบเสนอราคา Supranee', 'due_date' => '2026-09-10', 'detail' => 'GentleMax Pro']);
@@ -1019,15 +1073,74 @@ as_user($gm);
 $gmCal = hr_calendar(null, '2026-09');
 ok(count(array_merge(...array_values($gmCal))) > count(array_merge(...array_values($cal))), 'GM เห็นปฏิทินรวมของทุกคน');
 
+section('HR: ผู้รับผิดชอบร่วมในงาน');
+as_user($staff);
+$tc = hr_task_save(null, ['title' => 'ติดตั้งเครื่องร่วมกัน', 'due_date' => '2026-09-24', 'members' => [$viewer, $manager, $staff]]);
+$mem = array_keys(hr_task_find($tc)['members']);
+sort($mem);
+$want = [$manager, $viewer];
+sort($want);
+eq($mem, $want, 'พนักงานเพิ่มงานเองแล้วเลือกผู้รับผิดชอบร่วมได้ (ไม่นับตัวเอง)');
+$taskNote = function ($uid, $title) { return (int) val('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = ?', [$uid, $title]); };
+ok($taskNote($viewer, 'งานร่วม: ติดตั้งเครื่องร่วมกัน') === 1 && $taskNote($manager, 'งานร่วม: ติดตั้งเครื่องร่วมกัน') === 1, 'ผู้รับผิดชอบร่วมได้รับแจ้งเตือน');
+throws(function () { hr_task_save(null, ['title' => 'x', 'due_date' => '2026-09-24', 'members' => ['not-a-user']]); }, AppError::class, 'ผู้รับผิดชอบร่วมต้องเลือกจากรายชื่อ', 'รายชื่อ');
+as_user($viewer);
+ok(in_array($tc, array_map('intval', array_column(hr_tasks($viewer, '2026-09-01', '2026-09-30'), 'id')), true), 'งานร่วมขึ้นในตารางงานของผู้ร่วม');
+$vcal = hr_calendar($viewer, '2026-09');
+ok(isset($vcal['2026-09-24']) && strpos($vcal['2026-09-24'][0][1], '(ร่วม) ') === 0, 'งานร่วมขึ้นในปฏิทินของผู้ร่วม');
+eq(hr_task_find($tc)['title'], 'ติดตั้งเครื่องร่วมกัน', 'ผู้ร่วมเปิดดูงานได้');
+throws(function () use ($tc) { hr_task_save($tc, ['title' => 'แก้', 'due_date' => '2026-09-25']); }, ForbiddenError::class, 'ผู้ร่วมแก้รายละเอียดงานไม่ได้ (เจ้าของ / GM เท่านั้น)');
+hr_task_status($tc, 'done');
+ok($taskNote($staff, 'งานเสร็จแล้ว: ติดตั้งเครื่องร่วมกัน') === 1 && $taskNote($manager, 'งานเสร็จแล้ว: ติดตั้งเครื่องร่วมกัน') === 1
+    && $taskNote($viewer, 'งานเสร็จแล้ว: ติดตั้งเครื่องร่วมกัน') === 0, 'ผู้ร่วมกดเสร็จ → แจ้งเจ้าของงานและผู้ร่วมคนอื่น');
+ok(hr_metrics($viewer, '2026-09-01', '2026-09-30')['tasks_done'] === 1, 'งานร่วมนับใน Dashboard ของผู้ร่วม');
+as_user($staff);
+hr_task_save($tc, ['title' => 'ติดตั้งเครื่องร่วมกัน', 'due_date' => '2026-09-24', 'members' => [$viewer]]);
+eq(array_keys(hr_task_find($tc)['members']), [$viewer], 'แก้รายชื่อผู้ร่วม (เอาออกได้)');
+as_user($manager);
+throws(function () use ($tc) { hr_task_find($tc); }, ForbiddenError::class, 'คนที่ถูกเอาออกเปิดงานนั้นไม่ได้แล้ว');
+
 section('งานประจำวัน (cron)');
-$tTomorrow = hr_task_save(null, ['user_id' => $staff, 'title' => 'งานพรุ่งนี้', 'due_date' => '2026-10-22']);
+as_user($gm);
+$tTomorrow = hr_task_save(null, ['user_id' => $staff, 'title' => 'งานพรุ่งนี้', 'due_date' => '2026-10-22', 'members' => [$viewer]]);
 $r1 = cron_daily('2026-10-21');
 ok($r1['due_tomorrow'] >= 1 && $r1['overdue'] >= 1, 'เตือนงานครบกำหนดพรุ่งนี้ และงานเลยกำหนด');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = 'งานครบกำหนดพรุ่งนี้: งานพรุ่งนี้'", [$viewer]) === 1, 'ผู้รับผิดชอบร่วมได้รับเตือนด้วย');
 $r2 = cron_daily('2026-10-21');
 ok($r2['due_tomorrow'] === 0 && $r2['overdue'] === 0, 'รันซ้ำวันเดียวกัน ไม่แจ้งซ้ำ');
 as_user($manager);
 foreach ([$lineProc] as $pr) { proc_terminate($pr); proc_close($pr); }
 @unlink($lineLog);
+
+section('อัปเดตอัตโนมัติ (live) — แจ้งเตือนเด้ง + หน้าโหลดใหม่เมื่อข้อมูลเปลี่ยน');
+as_user($staff);
+$fp1 = live_fingerprint('hr.tasks');
+ok(is_string($fp1) && strlen($fp1) === 16, 'หน้า HR มีรหัสความเปลี่ยนแปลง');
+eq(live_fingerprint('hr.tasks'), $fp1, 'ข้อมูลไม่เปลี่ยน → รหัสเดิม (ไม่โหลดใหม่)');
+hr_task_save(null, ['title' => 'งานใหม่ทดสอบ live', 'due_date' => '2026-12-01']);
+ok(live_fingerprint('hr.tasks') !== $fp1, 'มีงานใหม่ → รหัสเปลี่ยน (หน้าโหลดใหม่เอง)');
+$lastN = live_last_notification();
+as_user($gm);
+hr_task_save(null, ['user_id' => $staff, 'title' => 'งานด่วนจาก GM', 'due_date' => '2026-12-02']);
+as_user($staff);
+ok(live_last_notification() > $lastN, 'แจ้งเตือนใหม่ → หน้าเว็บรู้ว่ามีแจ้งเตือนใหม่ (เด้งมุมจอ)');
+eq(live_fingerprint('cost'), null, 'พนักงาน: หน้า Cost sheet ไม่ติดตาม');
+ok(!in_array('sure_costs', live_tables('customers'), true) && !in_array('sure_costs', live_tables('home'), true), 'พนักงาน: ไม่แตะตารางต้นทุนเลย');
+as_user($manager);
+ok(in_array('sure_costs', live_tables('customers'), true), 'Manager: ติดตามตารางต้นทุนด้วย');
+as_user($gm);
+$liveOk = true;
+foreach (['home', 'notifications', 'inspect', 'inspect.view', 'cost', 'cost.edit', 'hr', 'hr.tasks', 'hr.leave', 'hr.employee', 'customers', 'devices', 'costs', 'dashboard', 'profit', 'settings', 'users', 'gm', 'search'] as $rt) {
+    try { live_fingerprint($rt); } catch (Throwable $e) { $liveOk = false; echo '    ' . $rt . ': ' . $e->getMessage() . "\n"; }
+}
+ok($liveOk, 'ทุกหน้าคำนวณรหัสความเปลี่ยนแปลงได้ ไม่ error');
+// การถามอัปเดตอัตโนมัติไม่นับเป็นการใช้งาน (ไม่ยืดเวลาออกจากระบบเมื่อไม่ใช้งาน)
+$sidT = session_record_start($staff);
+q('UPDATE user_sessions SET last_seen_at = ? WHERE id = ?', ['2026-01-01 08:00:00', $sidT]);
+ok(session_record_touch($sidT, $staff, false) && val('SELECT last_seen_at FROM user_sessions WHERE id = ?', [$sidT]) === '2026-01-01 08:00:00', 'ถามอัปเดตอัตโนมัติ → ไม่อัปเดตเวลาใช้งานล่าสุด');
+ok(session_record_touch($sidT, $staff, true) && val('SELECT last_seen_at FROM user_sessions WHERE id = ?', [$sidT]) !== '2026-01-01 08:00:00', 'ใช้งานจริง → อัปเดตเวลาใช้งานล่าสุด');
+session_record_end($sidT, 'logout');
+ok(!session_record_touch($sidT, $staff, false), 'เครื่องที่ถูกสั่งออกแล้ว → การถามอัปเดตก็หลุดด้วย');
 
 section('log ไม่มีรหัสผ่าน');
 $badDb = ['pass' => 'Secret-Pass-123456'] + config('db');

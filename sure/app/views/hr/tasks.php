@@ -30,11 +30,17 @@ $canEdit = $edit ? hr_task_can_edit($edit) : true;
       <?= f_input('due_date', 'วันที่ต้องเสร็จ', $edit['due_date'] ?? null, ['type' => 'date', 'required' => true]) ?>
       <?= f_select('user_id', 'ผู้รับผิดชอบ', $assignOptions, $edit['user_id'] ?? ($all ? current_user_id() : $uid), ['required' => true, 'hint' => $gm ? 'งานจะเด้งลงปฏิทินและแจ้งเตือนผู้รับผิดชอบ' : null]) ?>
       <?= f_textarea('detail', 'รายละเอียดงาน', $edit['detail'] ?? null, ['class' => 'full']) ?>
+      <fieldset class="full check-list"><legend>ผู้รับผิดชอบร่วม <span class="muted small">(ถ้ามี — งานจะขึ้นในตารางและปฏิทินของทุกคนที่เลือก และแจ้งเตือนให้ทราบ)</span></legend>
+        <?php $chosen = $edit['members'] ?? []; foreach ($memberOptions as $mid => $mname): if (!$gm && $mid === current_user_id()) continue; ?>
+          <label><input type="checkbox" name="members[]" value="<?= e($mid) ?>"<?= isset($chosen[$mid]) ? ' checked' : '' ?>> <?= e($mname) ?></label>
+        <?php endforeach; ?>
+      </fieldset>
     </div>
     <div class="form-actions"><button class="btn primary" type="submit"><?= $edit ? 'บันทึกงาน' : ($gm ? 'สั่งงาน' : 'เพิ่มงาน') ?></button><a class="btn" href="<?= e(url('hr.tasks', $extra + ['month' => $month])) ?>">ปิด</a></div>
   </form>
   <?php else: ?>
-    <dl class="kv"><dt>วันที่ต้องเสร็จ</dt><dd><?= e(d($edit['due_date'])) ?></dd><dt>รายละเอียด</dt><dd><?= nl2br(e($edit['detail'] ?? '—')) ?></dd></dl>
+    <dl class="kv"><dt>วันที่ต้องเสร็จ</dt><dd><?= e(d($edit['due_date'])) ?></dd><dt>รายละเอียด</dt><dd><?= nl2br(e($edit['detail'] ?? '—')) ?></dd>
+      <dt>ผู้รับผิดชอบร่วม</dt><dd><?= $edit['members'] ? e(implode(', ', $edit['members'])) : '<span class="muted">—</span>' ?></dd></dl>
   <?php endif; ?>
   <?php if ($edit): ?>
   <div class="row-actions mt">
@@ -80,7 +86,7 @@ $canEdit = $edit ? hr_task_can_edit($edit) : true;
     <tbody>
     <?php foreach ($tasks as $t): [$sl, $sc] = TASK_STATUS[$t['status']]; $late = $t['status'] !== 'done' && $t['due_date'] < today(); ?>
       <tr><td class="nowrap<?= $late ? ' neg' : '' ?>"><?= e(d($t['due_date'])) ?></td><?php if ($all): ?><td><?= e($t['name']) ?></td><?php endif; ?>
-        <td><a href="<?= e(url('hr.tasks', ['id' => $t['id'], 'user' => $all ? 'all' : ($me ? null : $uid)])) ?>#taskform"><b><?= e($t['title']) ?></b></a><?php if ($t['detail']): ?><div class="muted small clamp"><?= e($t['detail']) ?></div><?php endif; ?></td>
+        <td><a href="<?= e(url('hr.tasks', ['id' => $t['id'], 'user' => $all ? 'all' : ($me ? null : $uid)])) ?>#taskform"><b><?= e($t['title']) ?></b></a><?php if ($t['detail']): ?><div class="muted small clamp"><?= e($t['detail']) ?></div><?php endif; ?><?php if (!$all && $t['user_id'] !== $uid): ?><div class="small"><span class="badge purple">งานร่วม</span> เจ้าของงาน <?= e($t['name']) ?></div><?php endif; ?><?php if ($t['member_names']): ?><div class="muted small">👥 ร่วมกับ <?= e($t['member_names']) ?></div><?php endif; ?></td>
         <td><?= e($t['creator_name'] ?? '—') ?></td><td><span class="badge <?= e($late ? 'red' : $sc) ?>"><?= e($late ? 'เลยกำหนด' : $sl) ?></span></td></tr>
     <?php endforeach; ?>
     </tbody>
