@@ -146,6 +146,8 @@ if (app_installed()) {
             @chmod(APP_DIR . '/config.php', 0640);
         }
         $done = 'installed';
+        $ht = root_htaccess_ensure(ROOT_DIR . '/.htaccess', APP_DIR . '/htaccess-root.txt', true);
+        if ($ht === 'failed') app_log('INSTALL: เขียน .htaccess ของโฟลเดอร์หลักไม่ได้ — คัดลอก app/htaccess-root.txt ไปเป็น .htaccess เอง');
         // ส่งลิงก์ตั้งรหัสผ่านให้ Manager แต่ละคน (ส่งไม่สำเร็จ → ขอใหม่ได้ที่หน้า "เข้าใช้ครั้งแรก" หลังแก้การตั้งค่าอีเมล)
         foreach ($ids as $uid) {
             $u = one('SELECT * FROM users WHERE id = ?', [$uid]);

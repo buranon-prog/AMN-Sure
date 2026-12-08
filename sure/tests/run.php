@@ -1103,6 +1103,24 @@ foreach ($wafStrings as $s => $kind) {
 ok(count($wafStrings) > 150 && count($wafList) > 1000, 'ตรวจ ' . count($wafStrings) . ' ชื่อ กับ ' . count($wafList) . ' คำต้องห้าม');
 ok(!$wafHits, $wafHits ? 'ชนคำต้องห้าม: ' . implode(', ', $wafHits) : 'ไม่มีชื่อหน้า/ช่องฟอร์มที่ไฟร์วอลล์ของโฮสต์จะบล็อก');
 ok(!isset($wafStrings['hr.profile']) && isset($wafStrings['hr.employee']), 'หน้าข้อมูลพนักงานใช้ชื่อ hr.employee');
+
+section('.htaccess ของโฟลเดอร์หลัก: ไม่ทับค่าเวอร์ชัน PHP ที่ cPanel MultiPHP เขียนไว้');
+$htDir = sys_get_temp_dir() . '/sure-ht-' . getmypid();
+@mkdir($htDir);
+$htTpl = $htDir . '/htaccess-root.txt';
+$htFile = $htDir . '/.htaccess';
+copy(dirname(__DIR__) . '/.htaccess', $htTpl);
+eq(root_htaccess_ensure($htFile, $htDir . '/missing.txt', true), 'none', 'ไม่มีแม่แบบ (โค้ดจาก git) → ไม่ทำอะไร');
+eq(root_htaccess_ensure($htFile, $htTpl, false), 'created', 'ไม่มี .htaccess → สร้างจากแม่แบบ');
+ok(strpos((string) file_get_contents($htFile), 'Options -Indexes') !== false, 'ไฟล์ที่สร้างมีกฎของระบบ');
+$cpanel = "# php -- BEGIN cPanel-generated handler, do not edit\n<IfModule mime_module>\n  AddHandler application/x-httpd-ea-php81 .php .php8 .phtml\n</IfModule>\n# php -- END cPanel-generated handler, do not edit\n";
+file_put_contents($htFile, $cpanel);
+eq(root_htaccess_ensure($htFile, $htTpl, false), 'kept', 'มี .htaccess ของ cPanel อยู่ (ระหว่างใช้งาน) → ไม่แตะ');
+eq(root_htaccess_ensure($htFile, $htTpl, true), 'appended', 'ตอนติดตั้ง: มีแค่ของ cPanel → ต่อท้ายกฎของระบบ');
+$htNow = (string) file_get_contents($htFile);
+ok(strpos($htNow, 'ea-php81') !== false && strpos($htNow, '# AMN SURE') !== false, 'ค่าเวอร์ชัน PHP ของ cPanel ยังอยู่ + มีกฎของระบบ');
+eq(root_htaccess_ensure($htFile, $htTpl, true), 'kept', 'มีกฎของระบบแล้ว → ไม่ต่อซ้ำ');
+@unlink($htFile); @unlink($htTpl); @rmdir($htDir);
 eq(notify_link_fix('?r=hr.profile&user=abc#docs'), '?r=hr.employee&user=abc#docs', 'ลิงก์แจ้งเตือนเก่า (hr.profile) เปิดไปหน้าใหม่ได้');
 eq(notify_link_fix('?r=hr.profile'), '?r=hr.employee', 'ลิงก์แจ้งเตือนเก่า ไม่มีพารามิเตอร์');
 eq(notify_link_fix('?r=hr.tasks&id=5'), '?r=hr.tasks&id=5', 'ลิงก์อื่นไม่ถูกแก้');

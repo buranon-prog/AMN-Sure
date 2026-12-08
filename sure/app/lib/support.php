@@ -13,6 +13,21 @@ if (!function_exists('str_starts_with')) {
     function str_starts_with($haystack, $needle) { return strncmp($haystack, $needle, strlen($needle)) === 0; }
 }
 
+/**
+ * .htaccess ของโฟลเดอร์หลัก: ไฟล์ zip ไม่มีไฟล์นี้ (ไม่ทับค่าเวอร์ชัน PHP ที่ cPanel MultiPHP เขียนไว้ในไฟล์เดียวกัน)
+ * แม่แบบอยู่ที่ app/htaccess-root.txt — ไม่มีไฟล์ → สร้างใหม่ · มีอยู่แต่ไม่มีกฎของระบบ (เช่นมีแค่ของ cPanel) → ต่อท้ายถ้า $appendIfForeign
+ * คืน created | appended | kept | failed | none (ไม่มีแม่แบบ = รันจากโค้ดใน git ซึ่งมี .htaccess อยู่แล้ว)
+ */
+function root_htaccess_ensure(string $dest, string $tpl, bool $appendIfForeign): string
+{
+    if (!is_file($tpl)) return 'none';
+    $rules = rtrim((string) file_get_contents($tpl)) . "\n";
+    if (!is_file($dest)) return @file_put_contents($dest, $rules, LOCK_EX) !== false ? 'created' : 'failed';
+    $cur = (string) file_get_contents($dest);
+    if (strpos($cur, '# AMN SURE') !== false || !$appendIfForeign) return 'kept';
+    return @file_put_contents($dest, rtrim($cur) . "\n\n" . $rules, LOCK_EX) !== false ? 'appended' : 'failed';
+}
+
 function config(string $key, $default = null)
 {
     $cfg = $GLOBALS['APP_CONFIG'] ?? [];

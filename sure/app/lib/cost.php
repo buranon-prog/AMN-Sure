@@ -450,7 +450,7 @@ function cost_delete_signed(int $fileId): array
 function cost_unsigned_count(): int
 {
     return (int) val("SELECT COUNT(*) FROM sure_cost_sheets c WHERE c.status = 'approved' AND NOT EXISTS
-        (SELECT 1 FROM sure_files f WHERE f.owner_type = 'cost' AND f.owner_id = CAST(c.inspection_id AS CHAR) AND f.purpose = 'signed')");
+        (SELECT 1 FROM sure_files f WHERE f.owner_type = 'cost' AND f.owner_id = CAST(c.inspection_id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AND f.purpose = 'signed')");
 }
 
 // ---------------------------------------------------------------- รับเข้า SURE (ตาราง D + T)
@@ -531,7 +531,7 @@ function cost_list(array $f): array
         $where[] = 'i.year = ?';
         $p[] = (int) $f['year'];
     }
-    $signedCount = "(SELECT COUNT(*) FROM sure_files f WHERE f.owner_type = 'cost' AND f.owner_id = CAST(i.id AS CHAR) AND f.purpose = 'signed')";
+    $signedCount = "(SELECT COUNT(*) FROM sure_files f WHERE f.owner_type = 'cost' AND f.owner_id = CAST(i.id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AND f.purpose = 'signed')";
     if (($f['signed'] ?? '') === '0') $where[] = "c.status = 'approved' AND $signedCount = 0";
     if (($q = s($f['q'] ?? null)) !== null) {
         $where[] = '(i.code LIKE ? OR i.clinic LIKE ? OR c.serial LIKE ? OR c.model LIKE ? OR i.serial LIKE ?)';

@@ -17,6 +17,7 @@ if (!app_installed()) {
     header('Location: install.php');
     exit;
 }
+if (!is_file(ROOT_DIR . '/.htaccess')) root_htaccess_ensure(ROOT_DIR . '/.htaccess', APP_DIR . '/htaccess-root.txt', false);
 
 // base_url ใน config เป็น https → บังคับ https ที่ตัวแอปเอง (ไม่พึ่ง .htaccess ซึ่งถูกทับทุกครั้งที่อัปโหลดเวอร์ชันใหม่)
 // ใช้ host จาก config ไม่ใช่ Host header ของ request

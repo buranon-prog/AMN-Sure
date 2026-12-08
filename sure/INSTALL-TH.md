@@ -11,7 +11,7 @@
 
 - subdomain `crmsure.amnsure.co.th` (โฟลเดอร์ `public_html/crmsure.amnsure.co.th`)
 - PHP 7.4 ขึ้นไป (แนะนำ 8.1 หรือใหม่กว่า) และ MySQL/MariaDB ของ cPanel
-- ไฟล์ `amnsure-sure-v2.0.2.zip` (มีโฟลเดอร์ `vendor/` = ไลบรารีสร้าง PDF อยู่ในไฟล์แล้ว ไม่ต้องติดตั้งอะไรเพิ่ม)
+- ไฟล์ `amnsure-sure-v2.0.3.zip` (มีโฟลเดอร์ `vendor/` = ไลบรารีสร้าง PDF อยู่ในไฟล์แล้ว ไม่ต้องติดตั้งอะไรเพิ่ม)
 - กล่องอีเมลสำหรับส่งอีเมลของระบบ เช่น `noreply@amnsure.co.th` (สร้างในขั้นที่ 2.1)
 
 > **ถ้าเคยอัปโหลด CRM v1 (`amnsure-crm-v1.0.0.zip`) ไว้ใน subdomain นี้แล้ว** — AMN SURE จะมาแทนที่บน subdomain เดียวกัน
@@ -62,9 +62,10 @@ AMN SURE ต้องมี **ฐานข้อมูลของตัวเ�
 ## ขั้นที่ 3 — อัปโหลดไฟล์
 
 1. File Manager → เปิด `public_html/crmsure.amnsure.co.th` (เปิด Show Hidden Files ไว้ เพื่อให้เห็น `.htaccess`)
-2. **Upload** → เลือก `amnsure-sure-v2.0.2.zip` → รอเสร็จ → กลับไปที่โฟลเดอร์
+2. **Upload** → เลือก `amnsure-sure-v2.0.3.zip` → รอเสร็จ → กลับไปที่โฟลเดอร์
 3. คลิกขวาที่ zip → **Extract** → แตกลงใน `public_html/crmsure.amnsure.co.th` → ลบไฟล์ zip ทิ้งได้
-4. ตรวจว่า `index.php`, `install.php`, `.htaccess`, `app/`, `assets/`, `storage/`, `vendor/` อยู่ **ชั้นเดียวกับ `php.ini`** (ถ้าไปอยู่ในโฟลเดอร์ย่อยอีกชั้น ให้ย้ายขึ้นมา)
+4. ตรวจว่า `index.php`, `install.php`, `app/`, `assets/`, `storage/`, `vendor/` อยู่ **ชั้นเดียวกับ `php.ini`** (ถ้าไปอยู่ในโฟลเดอร์ย่อยอีกชั้น ให้ย้ายขึ้นมา)
+   — ไฟล์ zip ไม่มี `.htaccess` ของโฟลเดอร์นี้ (ตัวติดตั้งในขั้นที่ 5 สร้างให้ โดยเก็บค่าเวอร์ชัน PHP ที่ cPanel เขียนไว้ด้วย)
 
 ## ขั้นที่ 4 — เปิด HTTPS (ทำก่อนติดตั้ง)
 
@@ -89,7 +90,7 @@ cPanel → **SSL/TLS Status** → ติ๊ก `crmsure.amnsure.co.th` → **Run
 
 ตั้งแต่ 2.0 ระบบบังคับ https ให้เองเมื่อ `base_url` ใน `app/config.php` ขึ้นต้นด้วย `https://` (ตัวติดตั้งตั้งให้แล้ว)
 ขั้นนี้เป็นชั้นเสริม — ถ้าจะทำ: File Manager → คลิกขวา `.htaccess` → **Edit** → เลื่อนลงล่างสุด ลบ `#` หน้า 3 บรรทัดนี้ → Save
-(อัปโหลดเวอร์ชันใหม่ทับเมื่อไร `.htaccess` จะกลับเป็นแบบเดิม ต้องแก้ใหม่ — แต่ระบบยังบังคับ https อยู่ดี)
+(ตั้งแต่ 2.0.3 ไฟล์ zip ไม่มี `.htaccess` ของโฟลเดอร์หลัก — แก้แล้วไม่ถูกทับตอนอัปเดตเวอร์ชันใหม่)
 
 ```
 RewriteEngine On
@@ -154,11 +155,12 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
 1. **สำรองข้อมูลก่อน**: cPanel → **Backup** → "Download a MySQL Database Backup" → `amnsureco_sure` และดาวน์โหลด `app/config.php` เก็บไว้
 2. cPanel → **Select PHP Version** (หรือ MultiPHP) → ตรวจว่าเปิด extension `gd`, `zlib`, `zip`, `curl` (ปกติเปิดอยู่แล้ว)
-3. File Manager → `public_html/crmsure.amnsure.co.th` → **Upload** `amnsure-sure-v2.0.2.zip` → คลิกขวา → **Extract** ลงโฟลเดอร์เดิม
+3. File Manager → `public_html/crmsure.amnsure.co.th` → **Upload** `amnsure-sure-v2.0.3.zip` → คลิกขวา → **Extract** ลงโฟลเดอร์เดิม
    (ไฟล์ zip ไม่มี `app/config.php` และไม่มีข้อมูลใน `storage/` → ของเดิมไม่ถูกทับ) → ลบไฟล์ zip
    — ตรวจว่ามีโฟลเดอร์ `vendor/` เพิ่มขึ้นมา (ใช้สร้าง PDF)
 4. เปิด https://crmsure.amnsure.co.th → ระบบอัปเกรดฐานข้อมูลเป็นรุ่น 4 ให้เองตอนเปิดหน้าแรก (ไม่ต้องรันอะไร)
-   · ทุกคนต้อง **เข้าสู่ระบบใหม่ 1 ครั้ง** (ย้ายที่เก็บ session) · ถ้าเคยตั้ง PHP ด้วย MultiPHP Manager ให้กด Apply เวอร์ชันเดิมซ้ำอีกครั้ง (กันค่าใน `.htaccess` หาย)
+   · ทุกคนต้อง **เข้าสู่ระบบใหม่ 1 ครั้ง** (ย้ายที่เก็บ session) · ตั้งแต่ 2.0.3 ไฟล์ zip ไม่ทับ `.htaccess` ค่าเวอร์ชัน PHP ที่ตั้งไว้จึงไม่หาย
+     (ไฟล์ zip รุ่น 2.0.2 ลงไปมี `.htaccess` — ถ้าหลังแตกไฟล์รุ่นเก่าเว็บเปิดไม่ได้ ให้ไป MultiPHP Manager → Apply PHP 8.x อีกครั้ง)
 5. ทำหัวข้อถัดไป: **Cron Job** และ **ตั้งค่าเครื่องมือสอง + สิทธิ์พนักงาน** (LINE OA พักไว้ก่อน — ข้ามได้)
 
 สิ่งที่เปลี่ยนเมื่ออัปเดต:
@@ -325,6 +327,7 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 | LINE: ไม่ได้รับแจ้งเตือน | ดูหน้า ตั้งค่า LINE ช่อง "ส่งไม่สำเร็จเดือนนี้" และ `storage/logs` ค้นคำว่า `LINE` · โควตาข้อความของ OA เต็มก็ส่งไม่ได้ |
 | ไม่มีแจ้งเตือนงานครบกำหนด/นัดพรุ่งนี้ | ยังไม่ได้ตั้ง Cron Job หรือ path ใน Command ผิด (ดูอีเมลที่ใส่ใน Cron Email) |
 | เปิดบางหน้าแล้วขึ้นหน้าขาว **"Forbidden — You don't have permission to access this resource"** | เป็นไฟร์วอลล์ของโฮสต์ (ModSecurity) บล็อก ไม่ใช่สิทธิ์ในระบบ — 2.0.2 แก้หน้า "ข้อมูลของฉัน / ข้อมูลพนักงาน" แล้ว · ถ้าเจอหน้าอื่น ส่ง URL + เวลาให้ผู้พัฒนา หรือให้โฮสต์ดู ModSecurity log ของ `crmsure.amnsure.co.th` |
+| หลังแตกไฟล์เวอร์ชันใหม่ เว็บเปิดไม่ได้ / หน้าขาว / 500 | ลองเน็ตอื่นก่อน · cPanel → MultiPHP Manager ตรวจว่า `crmsure.amnsure.co.th` ยังเป็น PHP 8.x (ถ้าไม่ใช่ → Apply) · ดู cPanel → **Errors** หรือ `storage/logs` |
 | หลุดออกจากระบบบ่อย | ไม่ใช้งานเกิน 2 ชั่วโมงระบบออกให้เอง (ตั้งใจไว้) · ถ้าหลุดเร็วกว่านั้น ตรวจว่าโฟลเดอร์ `storage/sessions` เขียนได้ |
 
 ## ความปลอดภัยที่ระบบทำให้แล้ว
