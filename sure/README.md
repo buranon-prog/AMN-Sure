@@ -5,7 +5,8 @@
 
 **เวอร์ชัน 2.0** เพิ่มงานภายในองค์กร (schema รุ่น 4 — `app/sql/schema_v4.sql`):
 - **งาน Inspect** เครื่องมือสอง `SURE-INS###/ปี` 4 ขั้น (รับเรื่อง → ข้อมูลเครื่อง → ตรวจหลังบ้าน → ตรวจหน้างาน) · สิทธิ์โมดูล `INSPECT` แยกจาก `SURE`
-- **Cost sheet** ตามแบบ `Cost_Sheet_SURE.xlsx` ครบทุกหัวข้อ (ประเมิน vs จริง) → อนุมัติด้วยราคา + ลายเซ็นวาดมือ → PDF (mPDF, ฟอนต์ Garuda) รายเครื่อง/รวม/ZIP → สร้างเครื่อง + ต้นทุนใน SURE — Manager เท่านั้น
+- **Cost sheet** ตามแบบ `Cost_Sheet_SURE.xlsx` ครบทุกหัวข้อ (ประเมิน vs จริง) → กดอนุมัติในระบบ (ใส่ราคาขาย) → PDF (mPDF, ฟอนต์ Garuda) รายเครื่อง/รวม/ZIP มีช่องลงชื่อ → พิมพ์ให้ผู้บริหารเซ็นแล้ว**อัปโหลดเอกสารที่เซ็นกลับ** (`sure_files` purpose `signed`) → สร้างเครื่อง + ต้นทุนใน SURE — Manager เท่านั้น
+  (2.0.2 เลิกวาดลายเซ็นบนจอ: ตาราง `user_signatures` / คอลัมน์ `signature` คงไว้แต่ไม่ใช้)
 - **HR**: ข้อมูลพนักงาน ตำแหน่ง ประวัติ เอกสาร · การลา (GM อนุมัติ) · งาน & ปฏิทินรายคน · Dashboard รายเดือน/ปี + Goal/KPI · ทุกคนเห็นของตัวเอง GM เห็นทุกคน
 - **แจ้งเตือน**: ตาราง `notifications` (หน้าแรก + กระดิ่ง) + `cron.php` รายวัน + LINE Messaging API ของ OA บริษัท (`line-webhook.php` ผูกบัญชีด้วยรหัส)
   — **LINE พักไว้**: เปิดด้วย `'line_oa' => true` ใน `app/config.php` (`line_feature()`) · ปิด = ไม่มีเมนู/การ์ด, webhook 404, ไม่ส่งออก
@@ -25,9 +26,9 @@ sure/
   app/lib/twofactor.php     เปิดใช้งานด้วยลิงก์ในอีเมล + รหัสยืนยัน 6 หลักทางอีเมลทุกครั้งที่เข้าสู่ระบบ
   app/lib/sessions.php      การเข้าสู่ระบบแต่ละเครื่อง (ผู้ใช้ออนไลน์) + คำสั่งของ GM
   app/lib/mailer.php        ส่งอีเมล: SMTP (SSL/STARTTLS, ไม่ต้องติดตั้ง library) · PHP mail() · ไฟล์ (dev/test)
-  app/sql/schema_v4.sql     (2.0) ไฟล์แนบ, แจ้งเตือน, LINE, ลายเซ็น, Inspect, Cost sheet, HR
+  app/sql/schema_v4.sql     (2.0) ไฟล์แนบ, แจ้งเตือน, LINE, Inspect, Cost sheet, HR
   app/lib/inspect.php       (2.0) งาน Inspect: รหัส SURE-INS###/ปี, 4 ขั้น, สถานะ, มอบหมายช่าง
-  app/lib/cost.php          (2.0) Cost sheet: สูตรคำนวณ (cost_calc), อนุมัติ/ตีกลับ/เปิดใหม่, ลายเซ็น, PDF, รับเข้า SURE
+  app/lib/cost.php          (2.0) Cost sheet: สูตรคำนวณ (cost_calc), อนุมัติ/ตีกลับ/เปิดใหม่, เอกสารที่เซ็นแล้ว, PDF, รับเข้า SURE
   app/lib/hr.php            (2.0) ข้อมูลพนักงาน, เอกสาร, การลา, งาน, ปฏิทิน, ตัวเลข Dashboard, Goal/KPI
   app/lib/notify.php        (2.0) แจ้งเตือนในระบบ + ส่งต่อ LINE · cron_daily()
   app/lib/line.php          (2.0) LINE Messaging API (push/reply, ตรวจลายเซ็น webhook, รหัสผูกบัญชี)
@@ -48,7 +49,10 @@ sure/
 `search` (/sure/search), `costs` (/sure/costs), `profit` (/sure/profit), `dashboard` (/sure/dashboard), `settings` (/sure/settings),
 `export`, `users` (/admin/users), `gm` (ผู้ใช้ออนไลน์ — GM เท่านั้น)
 · 2.0: `home`, `notifications`, `inspect` (`.new` `.view&id=`), `cost` (`.edit&id=` `.pdf` `.pdf_all` `.settings` `.signature`),
-`hr` (`.tasks` `.leave` `.profile` `.team`), `line` (ตั้งค่า LINE — GM)
+`hr` (`.tasks` `.leave` `.employee` `.team`), `line` (ตั้งค่า LINE — GM)
+
+**ชื่อหน้า/ช่องฟอร์มต้องไม่ชนรายการไฟล์ระบบของไฟร์วอลล์โฮสต์** (ModSecurity + OWASP CRS rule 930120) — เช่น `?r=hr.profile` เคยถูกบล็อก 403 เพราะมี `.profile`
+`tests/run.php` ตรวจทุกชื่อกับ `tests/waf-lfi-os-files.txt` ให้อัตโนมัติ
 
 ## สิทธิ์ (สเปกหัวข้อ 3)
 

@@ -14,6 +14,10 @@ function c_home_index(): void
         $n = (int) val("SELECT COUNT(*) FROM sure_cost_sheets WHERE status = 'submitted'");
         if ($n) $waiting[] = ['Cost sheet รออนุมัติราคา', $n, url('cost', ['status' => 'submitted'])];
     }
+    if (is_cost_approver() || is_gm()) {
+        $n = cost_unsigned_count();
+        if ($n) $waiting[] = ['Cost sheet อนุมัติแล้ว รอแนบเอกสารที่เซ็น', $n, url('cost', ['status' => 'approved', 'signed' => '0'])];
+    }
     if (is_manager()) {
         $n = (int) val("SELECT COUNT(*) FROM sure_inspections WHERE status = 'ready'");
         if ($n) $waiting[] = ['งาน Inspect พร้อมทำ Cost sheet', $n, url('cost', ['status' => 'ready'])];

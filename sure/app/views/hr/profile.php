@@ -7,13 +7,13 @@ $positions = option_values('staffrole');
 ?>
 <div class="page-head">
   <div><h1><?= $me ? 'ข้อมูลของฉัน' : e($person['name']) ?></h1><div class="sub"><?= e($person['email']) ?> · <?= e(role_name($person['role'], (int) $person['is_gm'] === 1)) ?><?= $p['position'] ? ' · ' . e($p['position']) : '' ?></div></div>
-  <div class="actions"><?php partial_hr('_person_picker', ['route' => 'hr.profile', 'uid' => $uid, 'people' => $people]); ?></div>
+  <div class="actions"><?php partial_hr('_person_picker', ['route' => 'hr.employee', 'uid' => $uid, 'people' => $people]); ?></div>
 </div>
 
 <div class="grid-2">
 <section class="card">
   <h2>ข้อมูลพนักงาน</h2>
-  <form method="post" action="<?= e(url('hr.profile')) ?>"><?= csrf_field() ?><input type="hidden" name="user" value="<?= e($uid) ?>">
+  <form method="post" action="<?= e(url('hr.employee')) ?>"><?= csrf_field() ?><input type="hidden" name="user" value="<?= e($uid) ?>">
     <div class="form-grid">
       <?php if ($gm): ?>
         <?= f_select('position', 'ตำแหน่ง (Position)', array_combine($positions, $positions) + ($p['position'] && !in_array($p['position'], $positions, true) ? [$p['position'] => $p['position']] : []), $p['position'], ['blank' => '— ยังไม่ระบุ —', 'hint' => 'แก้รายการตำแหน่งได้ที่ "รายการตัวเลือก" → ตำแหน่ง · เปลี่ยนแล้วบันทึกในประวัติให้อัตโนมัติ']) ?>

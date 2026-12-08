@@ -146,7 +146,7 @@ $vat = (float) $calc['vat'];
         <tr><td>ระยะเวลาซ่อมโดยประมาณ</td><td><?= $text('repair_time', $c['repair_time'], $estEdit, 'เช่น 4–6 สัปดาห์') ?></td></tr>
         <tr><td>ความเสี่ยงหลัก</td><td><div class="radio-row"><?php foreach (cost_risks() as $opt): ?><label><input type="checkbox" name="risks[]" value="<?= e($opt) ?>"<?= in_array($opt, $risks, true) ? ' checked' : '' ?><?= $estEdit ? '' : ' disabled' ?>> <?= e($opt) ?></label><?php endforeach; ?></div></td></tr>
         <tr><td>ข้อเสนอแนะ</td><td><div class="radio-row"><?php foreach (cost_recommends() as $opt): ?><label><input type="radio" name="recommend" value="<?= e($opt) ?>"<?= $c['recommend'] === $opt ? ' checked' : '' ?><?= $estEdit ? '' : ' disabled' ?>> <?= e($opt) ?></label><?php endforeach; ?></div></td></tr>
-        <tr><td>ผู้อนุมัติ</td><td><?= $approverName ? e($approverName) : '<span class="muted">ยังไม่ได้อนุมัติ</span>' ?><?php if ($c['signature']): ?><div><img class="cs-sign" src="<?= e($c['signature']) ?>" alt="ลายเซ็นผู้อนุมัติ"></div><?php endif; ?></td></tr>
+        <tr><td>ผู้อนุมัติ</td><td><?= $approverName ? e($approverName) : '<span class="muted">ยังไม่ได้อนุมัติ</span>' ?></td></tr>
         <tr><td>วันที่อนุมัติ</td><td><?= $c['approved_at'] ? e(d($c['approved_at'])) : '<span class="muted">—</span>' ?></td></tr>
       </tbody>
     </table></div>
@@ -188,24 +188,39 @@ $vat = (float) $calc['vat'];
         <form method="post" action="<?= e(url('cost.reopen')) ?>" class="mt" data-confirm="ยกเลิกการอนุมัติแล้วเปิดแก้ไข? ต้องอนุมัติใหม่อีกครั้ง"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
           <?= f_input('reopen_note', 'เหตุผล', null, ['required' => true]) ?><button class="btn warn" type="submit">เปิดแก้ไขใหม่</button></form></details>
     <?php endif; ?>
+    <div id="signed" class="mt">
+      <h3>เอกสารอนุมัติที่เซ็นแล้ว</h3>
+      <?php if (!$signedDocs): ?>
+        <div class="flash warning">ยังไม่ได้แนบ — กด <b>ดาวน์โหลด PDF</b> → พิมพ์ → ให้ผู้บริหารเซ็น → สแกนหรือถ่ายรูปแล้วอัปโหลดด้านล่าง</div>
+      <?php else: ?>
+        <ul class="list-plain">
+        <?php foreach ($signedDocs as $sd): ?>
+          <li><span class="badge green">เซ็นแล้ว</span> <a href="<?= e(url('cost.signed', ['f' => $sd['id']])) ?>" target="_blank" rel="noopener"><?= e($sd['orig_name']) ?></a>
+            <span class="muted small"><?= e(human_size((int) $sd['size'])) ?> · แนบโดย <?= e($sd['uploader'] ?? '—') ?> <?= e(dt($sd['created_at'])) ?></span>
+            <a class="small" href="<?= e(url('cost.signed', ['f' => $sd['id'], 'dl' => 1])) ?>">ดาวน์โหลด</a>
+            <?php if ($sd['created_by'] === current_user_id() || $approver || is_gm()): ?><?= post_button('cost.signed_delete', ['f' => $sd['id']], 'ลบ', ['class' => 'sm', 'confirm' => 'ลบเอกสารนี้?']) ?><?php endif; ?></li>
+        <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+      <form method="post" action="<?= e(url('cost.signed')) ?>" enctype="multipart/form-data" class="upload-row"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+        <input type="file" name="file" accept="application/pdf,image/jpeg,image/png,image/webp" required aria-label="ไฟล์เอกสารที่เซ็นแล้ว">
+        <button class="btn sm primary" type="submit">อัปโหลดเอกสารที่เซ็นแล้ว</button></form>
+      <p class="hint">PDF หรือรูปภาพ (JPG / PNG) ไม่เกิน 10 MB · หลายหน้าอัปโหลดทีละไฟล์ได้</p>
+    </div>
   <?php elseif ($approver): ?>
-    <?php if (!$mySignature): ?>
-      <div class="flash warning">ยังไม่มีลายเซ็นของคุณ — <a href="<?= e(url('cost.signature', ['back' => $id])) ?>">วาดลายเซ็นก่อนอนุมัติ</a></div>
-    <?php else: ?>
-      <form method="post" action="<?= e(url('cost.approve')) ?>" data-confirm="อนุมัติให้ขายในราคาที่กำหนด และเซ็นเอกสารนี้?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+      <form method="post" action="<?= e(url('cost.approve')) ?>" data-confirm="อนุมัติให้ขายในราคาที่กำหนด?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
         <div class="form-grid">
           <?= f_input('approved_price', 'ราคาขายที่อนุมัติ (ก่อน VAT, บาท)', $c['target_price'] ?? ($calc['est']['price'] !== null ? round($calc['est']['price'], 2) : null), ['type' => 'money', 'required' => true, 'hint' => 'ตั้งต้นจากราคาขายเป้าหมาย / ราคาขายแนะนำ']) ?>
           <?= f_input('approve_note', 'หมายเหตุ', null) ?>
         </div>
-        <div class="sign-preview"><span class="muted">ลายเซ็นที่จะใช้:</span> <img src="<?= e($mySignature) ?>" alt="ลายเซ็นของฉัน"> <a href="<?= e(url('cost.signature', ['back' => $id])) ?>">วาดใหม่</a></div>
-        <div class="form-actions"><button class="btn primary" type="submit">อนุมัติและเซ็น</button></div>
+        <p class="hint">อนุมัติแล้วดาวน์โหลด PDF ไปพิมพ์ และเซ็นชื่อบนกระดาษในช่อง "ผู้อนุมัติ"</p>
+        <div class="form-actions"><button class="btn primary" type="submit">อนุมัติ</button></div>
       </form>
       <?php if ($c['status'] === 'submitted'): ?>
       <details class="mt"><summary>ตีกลับให้แก้ไข</summary>
         <form method="post" action="<?= e(url('cost.reject')) ?>" class="mt"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
           <?= f_input('reject_note', 'เหตุผลที่ตีกลับ', null, ['required' => true]) ?><button class="btn warn" type="submit">ตีกลับ</button></form></details>
       <?php endif; ?>
-    <?php endif; ?>
   <?php elseif ($c['status'] === 'submitted'): ?>
     <p>ส่งขออนุมัติเมื่อ <?= e(dt($c['submitted_at'])) ?> โดย <?= e(user_name($c['submitted_by'])) ?> — รอ <?= e(user_name($approverId)) ?> อนุมัติ</p>
   <?php else: ?>
@@ -215,7 +230,7 @@ $vat = (float) $calc['vat'];
   <?php if ($history): ?>
   <h3 class="mt">ประวัติ</h3>
   <ul class="list-plain small">
-    <?php $act = ['submit' => 'ส่งขออนุมัติ', 'approve' => 'อนุมัติ', 'reject' => 'ตีกลับ', 'reopen' => 'เปิดแก้ไขใหม่', 'merge' => 'รับเข้า SURE']; ?>
+    <?php $act = ['submit' => 'ส่งขออนุมัติ', 'approve' => 'อนุมัติ', 'reject' => 'ตีกลับ', 'reopen' => 'เปิดแก้ไขใหม่', 'merge' => 'รับเข้า SURE', 'signed' => 'แนบเอกสารที่เซ็นแล้ว', 'signed_del' => 'ลบเอกสารที่เซ็นแล้ว']; ?>
     <?php foreach ($history as $h): ?><li><?= e(dt($h['created_at'])) ?> · <b><?= e($act[$h['action']] ?? $h['action']) ?></b> โดย <?= e($h['name'] ?? '—') ?><?= $h['amount'] !== null ? ' · ' . e(money($h['amount'])) . ' บาท' : '' ?><?= $h['note'] ? ' · ' . e($h['note']) : '' ?></li><?php endforeach; ?>
   </ul>
   <?php endif; ?>

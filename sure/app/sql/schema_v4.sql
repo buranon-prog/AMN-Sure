@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS line_links (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ลายเซ็นของผู้อนุมัติ (วาดบนจอ เก็บเป็นรูป PNG แบบ data URL)
+-- ไม่ได้ใช้แล้วตั้งแต่ 2.0.2 (ลายเซ็นเซ็นบน PDF ที่พิมพ์ออกมา) — คงไว้ให้โครงสร้างเหมือนกันทั้งระบบที่ติดตั้งใหม่และที่อัปเดต
 CREATE TABLE IF NOT EXISTS user_signatures (
   user_id CHAR(36) NOT NULL PRIMARY KEY,
   image MEDIUMTEXT NOT NULL,
@@ -144,7 +145,7 @@ CREATE TABLE IF NOT EXISTS sure_cost_sheets (
   approved_by CHAR(36) NULL,
   approved_price DECIMAL(14,2) NULL,
   approve_note VARCHAR(255) NULL,
-  signature MEDIUMTEXT NULL,                             -- สำเนาลายเซ็น ณ เวลาที่อนุมัติ
+  signature MEDIUMTEXT NULL,                             -- ไม่ได้ใช้แล้วตั้งแต่ 2.0.2 (เซ็นบนกระดาษ) · เป็น NULL เสมอ
   snapshot LONGTEXT NULL,                                -- ตัวเลขประเมินทั้งหมด ณ เวลาที่อนุมัติ (JSON)
   reject_note VARCHAR(255) NULL,
   created_at DATETIME(6) NOT NULL,

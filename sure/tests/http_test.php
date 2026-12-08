@@ -55,7 +55,7 @@ class Client
     {
         if (!$this->csrf) $this->get('home');
         $data['_csrf'] = $this->csrf;
-        foreach ($files as $k => $path) $data[$k] = new CURLFile($path, 'application/pdf', basename($path));
+        foreach ($files as $k => $path) $data[$k] = new CURLFile($path, substr($path, -4) === '.png' ? 'image/png' : 'application/pdf', basename($path));
         $ch = curl_init($this->base . '/index.php?r=' . $route);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEJAR => $this->jar, CURLOPT_COOKIEFILE => $this->jar, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $data, CURLOPT_TIMEOUT => 60]);
         $raw = curl_exec($ch);
@@ -349,11 +349,19 @@ $e->get('customers.new');
 preg_match('/id="f_id"[^>]*value="(SURE\d{3})"/', $e->last['body'], $mm);
 $cust = $mm[1] ?? null;
 ok($cust !== null, 'ฟอร์มลูกค้าแสดงรหัสถัดไป ' . $cust);
-$e->post('customers.save', ['id' => $cust, 'since' => '2026-10-21', 'name' => 'คลินิกทดสอบ <script>alert(1)</script>', 'ctype' => 'คลินิกความงาม', 'contact' => 'คุณทดสอบ',
-    'prov' => 'ขอนแก่น', 'phone' => '080-000-0000', 'taxid' => '', 'status' => 'ใช้งาน']);
+$custFields = ['id' => $cust, 'since' => '2026-10-21', 'name' => 'คลินิกทดสอบ <script>alert(1)</script>', 'ctype' => 'คลินิกความงาม', 'contact' => 'คุณทดสอบ',
+    'prov' => 'ขอนแก่น', 'phone' => '080-000-0000', 'taxid' => '', 'status' => 'ใช้งาน'];
+$e->post('customers.save', $custFields);
+// server ที่มีไฟร์วอลล์ (ModSecurity) จะบล็อกข้อความ <script> ก่อนถึงระบบ (403 หน้าของเว็บเซิร์ฟเวอร์) → บันทึกด้วยชื่อที่ยังทดสอบการ escape ได้แทน
+$wafBlocked = $e->last['status'] === 403 && strpos($e->last['body'], 'AMN SURE') === false;
+if ($wafBlocked) {
+    ok(true, 'XSS: ไฟร์วอลล์ของเว็บเซิร์ฟเวอร์บล็อก <script> ก่อนถึงระบบ');
+    $e->post('customers.save', ['name' => 'คลินิกทดสอบ A&B "x"'] + $custFields);
+}
 ok(strpos((string) $e->last['location'], 'customers.edit') !== false, 'เพิ่มลูกค้าได้');
 $e->follow();
-ok(strpos($e->last['body'], '<script>alert(1)</script>') === false && strpos($e->last['body'], '&lt;script&gt;') !== false, 'XSS: ชื่อถูก escape');
+ok($wafBlocked ? strpos($e->last['body'], 'A&amp;B &quot;x&quot;') !== false
+    : strpos($e->last['body'], '<script>alert(1)</script>') === false && strpos($e->last['body'], '&lt;script&gt;') !== false, 'XSS: ชื่อถูก escape');
 ok(strpos($e->last['body'], 'ภาคตะวันออกเฉียงเหนือ') !== false, 'ภาคขึ้นอัตโนมัติจากจังหวัด');
 ok(strpos($e->last['body'], 'บันทึกโดย ทดสอบ staff') !== false, 'แสดง "บันทึกโดย / แก้ไขล่าสุดโดย"');
 $e->get('branches.new', ['cust' => $cust]);
@@ -593,14 +601,14 @@ $isGm = $m->last['status'] === 200;
 $m->get('line');
 $lineOn = $m->last['status'] === ($isGm ? 200 : 403);
 echo '  (LINE OA ' . ($lineOn ? 'เปิด' : 'พักไว้') . " บน server นี้)\n";
-$mgrPages = ['home', 'notifications', 'inspect', 'inspect.new', 'cost', 'cost.signature', 'hr', 'hr.tasks', 'hr.leave', 'hr.profile'];
+$mgrPages = ['home', 'notifications', 'inspect', 'inspect.new', 'cost', 'hr', 'hr.tasks', 'hr.leave', 'hr.employee'];
 if ($isGm) $mgrPages = array_merge($mgrPages, ['hr.team', 'cost.settings']);
 if ($isGm && $lineOn) $mgrPages[] = 'line';
 foreach ($mgrPages as $p) { $m->get($p); $m->okPage($p); }
 $m->get('hr', ['period' => '2026']);
 $m->okPage('hr ทั้งปี');
-foreach (['hr', 'hr.tasks', 'hr.leave', 'hr.profile', 'notifications'] as $p) { $e->get($p); $e->okPage("พนักงาน $p"); no_leak($e, "พนักงาน $p"); }
-foreach (['inspect', 'inspect.new', 'cost', 'cost.settings', 'cost.signature', 'hr.team'] as $p) { $e->get($p); ok($e->last['status'] === 403, "พนักงาน (ไม่มีสิทธิ์ Inspect) เปิด $p → 403"); }
+foreach (['hr', 'hr.tasks', 'hr.leave', 'hr.employee', 'notifications'] as $p) { $e->get($p); $e->okPage("พนักงาน $p"); no_leak($e, "พนักงาน $p"); }
+foreach (['inspect', 'inspect.new', 'cost', 'cost.settings', 'hr.team'] as $p) { $e->get($p); ok($e->last['status'] === 403, "พนักงาน (ไม่มีสิทธิ์ Inspect) เปิด $p → 403"); }
 $e->get('line');
 ok($e->last['status'] === ($lineOn ? 403 : 404), 'พนักงานเปิดหน้า ตั้งค่า LINE → ' . ($lineOn ? 403 : 404));
 ok(strpos($e->last['body'], 'r=cost"') === false, 'พนักงานไม่เห็นเมนู Cost sheet');
@@ -648,24 +656,40 @@ if (!$isGm) {
     ok(strpos((string) $m->flashSuccess(), 'บันทึก Cost sheet แล้ว') === 0, 'Manager บันทึกราคาประเมิน');
     ok(strpos($m->last['body'], '650,511.40') !== false && strpos($m->last['body'], '910,715.96') !== false, 'ต้นทุนรวม 650,511.40 · ราคาขายแนะนำก่อน VAT ×1.4 = 910,715.96');
     $m->post('cost.settings', ['approver_id' => $origApprover]);
-    $m->get('hr.profile');
+    $m->get('hr.employee');
     preg_match('/name="user" value="([0-9a-f-]{36})"/', $m->last['body'], $mm);
     $myId = $mm[1] ?? '';
     $m->post('cost.settings', ['approver_id' => $myId]);
     $m->follow();
     ok(strpos((string) $m->flashSuccess(), 'เปลี่ยนผู้อนุมัติ') === 0, 'GM เปลี่ยนผู้อนุมัติ Cost sheet ได้');
-    $im = imagecreatetruecolor(300, 100);
-    imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255));
-    imageline($im, 10, 80, 290, 20, imagecolorallocate($im, 16, 35, 74));
-    ob_start(); imagepng($im); $png = ob_get_clean();
-    $m->post('cost.signature', ['signature' => 'data:image/png;base64,' . base64_encode($png), 'back' => $iid]);
-    ok(strpos((string) $m->last['location'], 'cost.edit') !== false, 'บันทึกลายเซ็นที่วาดบนจอ');
+    $m->get('cost.signature');
+    ok($m->last['status'] === 404, 'ไม่มีหน้าวาดลายเซ็นแล้ว (เซ็นบนกระดาษ)');
+    $m->get('cost.edit', ['id' => $iid]);
+    ok(strpos($m->last['body'], 'วาดลายเซ็น') === false && strpos($m->last['body'], 'เซ็นชื่อบนกระดาษ') !== false, 'อนุมัติได้เลยโดยไม่ต้องวาดลายเซ็น');
     $m->post('cost.approve', ['id' => $iid, 'approved_price' => '980,000', 'approve_note' => 'ทดสอบอนุมัติ']);
     $m->follow();
     ok($m->flashHas('อนุมัติแล้ว') && strpos($m->last['body'], '980,000.00') !== false, 'ผู้อนุมัติใส่ราคาขายและเซ็นอนุมัติ');
-    ok(strpos($m->last['body'], 'class="cs-sign"') !== false, 'ลายเซ็นผู้อนุมัติแสดงใน Cost sheet');
+    ok(strpos($m->last['body'], 'ดาวน์โหลด PDF') !== false, 'อนุมัติแล้วมีปุ่มดาวน์โหลด PDF ไปพิมพ์และเซ็น');
     $m->get('cost.pdf', ['id' => $iid]);
     ok($m->last['status'] === 200 && stripos($m->last['headers'], 'application/pdf') !== false && strpos($m->last['body'], '%PDF') === 0, 'ดาวน์โหลด PDF ของเครื่องนี้');
+    // พิมพ์ → ผู้บริหารเซ็น → สแกนแล้วอัปโหลดกลับ (ใช้ PDF ที่ดาวน์โหลดแทนไฟล์สแกน)
+    $signedPdf = sys_get_temp_dir() . '/sure-signed-' . getmypid() . '.pdf';
+    file_put_contents($signedPdf, $m->last['body']);
+    $listRow = function ($body) use ($iid) { return preg_match('#<tr>\s*<td class="nowrap"><a href="\?r=cost\.edit&amp;id=' . $iid . '">.*?</tr>#s', $body, $rm) ? $rm[0] : ''; };
+    $m->get('cost', ['status' => 'approved', 'signed' => '0']);
+    ok(strpos($listRow($m->last['body']), 'รอเอกสารเซ็น') !== false, 'รายการ Cost sheet: อนุมัติแล้ว รอแนบเอกสารที่เซ็น');
+    $m->upload('cost.signed', ['id' => $iid], ['file' => $signedPdf]);
+    @unlink($signedPdf);
+    ok(strpos((string) $m->last['location'], 'cost.edit') !== false, 'อัปโหลดเอกสารอนุมัติที่เซ็นแล้ว (PDF สแกน)');
+    $m->follow();
+    ok($m->flashHas('แนบเอกสารอนุมัติที่เซ็นแล้ว') && preg_match('/href="\?r=cost\.signed&amp;f=(\d+)"/', $m->last['body'], $sm) === 1, 'Cost sheet แสดงเอกสารที่เซ็นแล้ว');
+    $signedId = $sm[1] ?? '0';
+    $m->get('cost.signed', ['f' => $signedId]);
+    ok($m->last['status'] === 200 && strpos($m->last['body'], '%PDF') === 0, 'เปิดเอกสารที่เซ็นแล้วได้');
+    $e->get('cost.signed', ['f' => $signedId]);
+    ok($e->last['status'] === 403, 'พนักงานเปิดเอกสารที่เซ็นแล้วไม่ได้ → 403');
+    $m->get('cost', ['status' => 'approved']);
+    ok(strpos($listRow($m->last['body']), 'เซ็นแล้ว') !== false && strpos($listRow($m->last['body']), 'รอเอกสารเซ็น') === false, 'รายการ Cost sheet แสดงว่าเซ็นแล้ว');
     $m->get('cost.pdf_all');
     ok($m->last['status'] === 200 && strpos($m->last['body'], '%PDF') === 0, 'ดาวน์โหลด PDF รวมทุกเครื่องที่อนุมัติ');
     $m->get('cost.pdf_all', ['format' => 'zip']);
@@ -709,17 +733,17 @@ if (!$isGm) {
     preg_match('/r=users\.edit&amp;id=([0-9a-f-]{36})"><b>ทดสอบ viewer<\/b>/', $m->last['body'], $mm);
     $e->get('hr.tasks', ['user' => $mm[1] ?? '']);
     ok($e->last['status'] === 403, 'พนักงานดูงานของคนอื่นไม่ได้');
-    $e->get('hr.profile', ['user' => $mm[1] ?? '']);
+    $e->get('hr.employee', ['user' => $mm[1] ?? '']);
     ok($e->last['status'] === 403, 'พนักงานดูข้อมูล HR ของคนอื่นไม่ได้');
-    $m->post('hr.profile', ['user' => $sid, 'position' => 'Sales Executive', 'staff_name' => 'Sales Executive 1', 'nickname' => 'ทดสอบ']);
-    $e->get('hr.profile');
+    $m->post('hr.employee', ['user' => $sid, 'position' => 'Sales Executive', 'staff_name' => 'Sales Executive 1', 'nickname' => 'ทดสอบ']);
+    $e->get('hr.employee');
     ok(strpos($e->last['body'], 'Sales Executive') !== false && strpos($e->last['body'], 'ตำแหน่ง: Sales Executive') !== false, 'GM ตั้งตำแหน่ง → พนักงานเห็นตำแหน่งและประวัติ');
     $docFile = $tmp . '/สัญญาจ้าง.pdf';
     file_put_contents($docFile, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
     $m->upload('hr.doc', ['user' => $sid, 'title' => 'สัญญาจ้าง ' . $suffix, 'category' => 'สัญญาจ้าง'], ['file' => $docFile]);
     $m->follow();
     ok($m->flashHas('อัปโหลดเอกสารแล้ว'), 'GM อัปโหลดเอกสารให้พนักงาน');
-    $e->get('hr.profile');
+    $e->get('hr.employee');
     ok(preg_match('/r=hr\.doc&amp;f=(\d+)"[^>]*><b>สัญญาจ้าง ' . $suffix . '/', $e->last['body'], $mm) === 1, 'พนักงานเห็นเอกสารของตัวเอง');
     $fid = $mm[1] ?? '0';
     $e->get('hr.doc', ['f' => $fid, 'dl' => 1]);
@@ -747,7 +771,7 @@ if (!$isGm) {
     ok($wh('{"events":[]}', 'bad') === 404, 'webhook ตอนพัก LINE → 404');
     $m->get('home');
     ok(strpos($m->last['body'], 'r=line"') === false && strpos($m->last['body'], 'ข้อมูลของฉัน & LINE') === false, 'GM ไม่เห็นเมนู ตั้งค่า LINE');
-    $e->get('hr.profile');
+    $e->get('hr.employee');
     ok($e->last['status'] === 200 && strpos($e->last['body'], 'id="line"') === false && strpos($e->last['body'], 'รับรหัสเชื่อม LINE') === false, 'หน้าข้อมูลของฉันไม่มีการ์ดผูก LINE');
     $e->post('hr.line_code', []);
     ok($e->last['status'] === 404, 'ขอรหัสผูก LINE ตอนพัก → 404');
@@ -765,7 +789,7 @@ if (!$isGm) {
     ok($wh($b1, $sign($b1)) === 200, 'webhook ข้อความลูกค้าทั่วไป → 200 (ไม่ผูก ไม่ตอบ)');
     $b2 = $ev($lineCode);
     ok($wh($b2, $sign($b2)) === 200, 'webhook รหัสผูกบัญชี → 200');
-    $e->get('hr.profile');
+    $e->get('hr.employee');
     ok(strpos($e->last['body'], 'เชื่อม LINE แล้ว') !== false, 'พนักงานส่งรหัสในแชท LINE OA → เชื่อมบัญชีสำเร็จ');
     $e->post('hr.line_unlink', []);
     $m->post('line.save', ['oa_id' => '@amnsure']);

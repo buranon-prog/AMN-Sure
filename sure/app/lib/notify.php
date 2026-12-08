@@ -54,6 +54,12 @@ function notify_line(int $notifId, string $userId, string $title, ?string $body,
     if ($err !== null) app_log('LINE push ' . $userId . ': ' . $err);
 }
 
+/** ลิงก์ที่บันทึกก่อน 2.0.2 ใช้ชื่อหน้า hr.profile ซึ่งไฟร์วอลล์ของโฮสต์ (ModSecurity) บล็อก → เปลี่ยนเป็นชื่อใหม่ตอนเปิด */
+function notify_link_fix(string $link): string
+{
+    return (string) preg_replace('/([?&]r=)hr\.profile(?=&|#|$)/', '$1hr.employee', $link);
+}
+
 function unread_count(): int
 {
     $uid = current_user_id();

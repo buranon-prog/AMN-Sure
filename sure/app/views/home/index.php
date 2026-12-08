@@ -54,5 +54,5 @@
 <?php endif; ?>
 
 <?php if (!val('SELECT line_user_id FROM line_links WHERE user_id = ? AND line_user_id IS NOT NULL', [$u['id']]) && line_configured()): ?>
-<div class="card highlight"><b>รับแจ้งเตือนทาง LINE</b> — ผูกบัญชี LINE กับระบบเพื่อรับงานใหม่ ผลการลา และงานใกล้ครบกำหนดบนมือถือ <a class="btn sm" href="<?= e(url('hr.profile')) ?>#line">ผูก LINE</a></div>
+<div class="card highlight"><b>รับแจ้งเตือนทาง LINE</b> — ผูกบัญชี LINE กับระบบเพื่อรับงานใหม่ ผลการลา และงานใกล้ครบกำหนดบนมือถือ <a class="btn sm" href="<?= e(url('hr.employee')) ?>#line">ผูก LINE</a></div>
 <?php endif; ?>

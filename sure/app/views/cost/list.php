@@ -12,6 +12,8 @@
     <?php foreach (['ready', 'costing', 'submitted', 'approved'] as $k): ?><option value="<?= e($k) ?>"<?= $f['status'] === $k ? ' selected' : '' ?>><?= e(insp_status_labels()[$k][0]) ?></option><?php endforeach; ?></select></div>
   <div class="field"><label for="flt_year">ปี</label><select id="flt_year" name="year" data-autosubmit><option value="">ทุกปี</option>
     <?php foreach ($years as $y): ?><option value="<?= (int) $y ?>"<?= (string) $f['year'] === (string) $y ? ' selected' : '' ?>><?= (int) $y ?></option><?php endforeach; ?></select></div>
+  <div class="field"><label for="flt_signed">เอกสารเซ็น</label><select id="flt_signed" name="signed" data-autosubmit><option value="">ทั้งหมด</option>
+    <option value="0"<?= $f['signed'] === '0' ? ' selected' : '' ?>>อนุมัติแล้ว รอแนบเอกสารที่เซ็น</option></select></div>
   <button class="btn" type="submit">ค้นหา</button>
 </form>
 <div class="card flush">
@@ -27,7 +29,7 @@
         <td class="nowrap"><?= e($r['serial'] ?? '—') ?></td>
         <td class="num"><?= $r['target_price'] !== null ? e(money($r['target_price'])) : '—' ?></td>
         <td class="num"><?= $r['approved_price'] !== null ? e(money($r['approved_price'])) : '—' ?></td>
-        <td><?= insp_status_badge($r['status']) ?><?= $r['device_id'] ? ' <span class="badge gray">' . e($r['device_id']) . '</span>' : '' ?></td>
+        <td><?= insp_status_badge($r['status']) ?><?php if ($r['status'] === 'approved'): ?> <?= (int) $r['signed_docs'] > 0 ? '<span class="badge green">เซ็นแล้ว</span>' : '<span class="badge amber">รอเอกสารเซ็น</span>' ?><?php endif; ?><?= $r['device_id'] ? ' <span class="badge gray">' . e($r['device_id']) . '</span>' : '' ?></td>
         <td class="nowrap"><?php if ($r['status'] === 'approved'): ?><a class="btn sm" href="<?= e(url('cost.pdf', ['id' => $r['id']])) ?>">PDF</a><?php endif; ?></td>
       </tr>
     <?php endforeach; ?>

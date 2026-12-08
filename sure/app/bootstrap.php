@@ -4,7 +4,7 @@
 define('APP_DIR', __DIR__);
 define('ROOT_DIR', dirname(__DIR__));
 if (!defined('STORAGE_DIR')) define('STORAGE_DIR', ROOT_DIR . '/storage');
-define('APP_VERSION', '2.0.1');
+define('APP_VERSION', '2.0.2');
 define('APP_NAME', 'AMN SURE');
 define('MIN_PHP', '7.4.0');
 

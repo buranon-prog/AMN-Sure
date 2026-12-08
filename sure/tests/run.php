@@ -830,19 +830,11 @@ throws(function () use ($ins1) { cost_reject($ins1, ''); }, AppError::class, '�
 cost_reject($ins1, 'ขอใบเสนอราคาอะไหล่ Laser head เพิ่ม');
 eq(cost_find($ins1)['status'], 'draft', 'ตีกลับ → กลับเป็นร่าง');
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'ตีกลับ Cost sheet%'", [$manager]) === 1, 'ผู้ส่งได้รับแจ้งว่าถูกตีกลับ');
-throws(function () use ($ins1) { cost_approve($ins1, '1950000', null); }, AppError::class, 'ยังไม่มีลายเซ็น → อนุมัติไม่ได้', 'ลายเซ็น');
-throws(function () { signature_save('data:image/png;base64,AAAA'); }, AppError::class, 'ลายเซ็นที่ไม่ใช่รูป PNG → ปฏิเสธ');
-$im = imagecreatetruecolor(300, 100);
-imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255));
-imageline($im, 10, 80, 290, 20, imagecolorallocate($im, 16, 35, 74));
-ob_start(); imagepng($im); $png = ob_get_clean();
-signature_save('data:image/png;base64,' . base64_encode($png));
-ok(signature_get($pongsak) !== null, 'บันทึกลายเซ็นที่วาดไว้');
 throws(function () use ($ins1) { cost_approve($ins1, '0', null); }, AppError::class, 'ราคาที่อนุมัติต้องมากกว่า 0');
 cost_approve($ins1, '1,950,000', 'อนุมัติให้ขายตามราคาเป้าหมาย');
 $c = cost_find($ins1);
 ok($c['status'] === 'approved' && $c['approved_by'] === $pongsak && $c['approved_price'] === '1950000.00', 'อนุมัติ: ผู้อนุมัติ + ราคาขาย');
-ok($c['signature'] === signature_get($pongsak) && json_decode((string) $c['snapshot'], true)['est']['total'] == 1758354.9, 'เก็บสำเนาลายเซ็นและตัวเลขประเมิน ณ เวลาที่อนุมัติ');
+ok($c['signature'] === null && json_decode((string) $c['snapshot'], true)['est']['total'] == 1758354.9, 'อนุมัติได้โดยไม่ต้องวาดลายเซ็น (เซ็นบนกระดาษ) และเก็บสำเนาตัวเลขประเมิน ณ เวลาที่อนุมัติ');
 eq(insp_find($ins1)['status'], 'approved', 'สถานะงาน: อนุมัติแล้ว');
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'อนุมัติแล้ว%'", [$gm]) === 1, 'GM ได้รับแจ้งเมื่ออนุมัติ');
 as_user($manager);
@@ -864,11 +856,41 @@ $txt = (string) shell_exec('pdftotext -layout ' . escapeshellarg($pdfFile) . ' -
 $plain = function ($t) { return preg_replace('/[\x{200B}\x{E000}-\x{F8FF}\x{0E48}-\x{0E4C}]/u', '', $t); };
 $txt = $plain($txt);
 if ($txt !== '') {
-    foreach (['ประเมินต้นทุนเครื่องมือแพทย์', '1) ข้อมูลเครื่องมือแพทย์', '8) ผลการประเมิน', '7) สูตร', 'SURE-INS001/2026', '1,758,354.90', '1,950,000.00', 'Pongsak'] as $needle) {
+    foreach (['ประเมินต้นทุนเครื่องมือแพทย์', '1) ข้อมูลเครื่องมือแพทย์', '8) ผลการประเมิน', '7) สูตร', 'SURE-INS001/2026', '1,758,354.90', '1,950,000.00', 'Pongsak', 'ลงช', 'ผู้ประเมิน', 'ผู้อนุมัติ', 'วันที่ ........'] as $needle) {
         ok(strpos($txt, $plain($needle)) !== false, 'PDF มี "' . $needle . '"');
     }
 }
 if (getenv('KEEP_PDF')) copy($pdfFile, getenv('KEEP_PDF'));
+
+section('Cost sheet: แนบเอกสารอนุมัติที่ผู้บริหารเซ็นบนกระดาษแล้ว');
+$unsignedBefore = cost_unsigned_count();
+ok($unsignedBefore >= 1 && in_array($ins1, array_map('intval', array_column(cost_list(['signed' => '0']), 'id')), true), 'อนุมัติแล้วยังไม่แนบเอกสาร → อยู่ในรายการ "รอแนบเอกสารที่เซ็น"');
+throws(function () use ($ins2, $pdfFile) { cost_attach_signed_path($ins2, $pdfFile, 'x.pdf'); }, NotFoundError::class, 'Cost sheet ที่ยังไม่เริ่ม → แนบไม่ได้');
+as_user($staff);
+throws(function () use ($ins1, $pdfFile) { cost_attach_signed_path($ins1, $pdfFile, 'x.pdf'); }, ForbiddenError::class, 'พนักงานแนบเอกสารเซ็นไม่ได้');
+as_user($manager);
+$signed = cost_attach_signed_path($ins1, $pdfFile, 'ใบอนุมัติ SURE-INS001 เซ็นแล้ว.pdf');
+ok($signed['mime'] === 'application/pdf' && is_file(file_path($signed)) && count(cost_signed_docs($ins1)) === 1, 'Manager แนบ PDF ที่สแกนแล้ว');
+eq(cost_unsigned_count(), $unsignedBefore - 1, 'แนบแล้ว → ไม่อยู่ในรายการรอเอกสาร');
+eq((int) cost_list(['q' => 'SURE-INS001'])[0]['signed_docs'], 1, 'รายการ Cost sheet นับเอกสารที่เซ็น');
+$zipTmp = sys_get_temp_dir() . '/sure-zip-' . getmypid() . '.zip';
+$zz = new ZipArchive(); $zz->open($zipTmp, ZipArchive::CREATE | ZipArchive::OVERWRITE); $zz->addFromString('a.txt', 'x'); $zz->close();
+throws(function () use ($ins1, $zipTmp) { cost_attach_signed_path($ins1, $zipTmp, 'x.zip'); }, AppError::class, 'ไฟล์ ZIP → ไม่รับ (เฉพาะ PDF / รูป)', 'PDF หรือรูปภาพ');
+@unlink($zipTmp);
+eq(count(cost_signed_docs($ins1)), 1, 'ไฟล์ที่ไม่รับไม่ถูกเก็บไว้');
+as_user($pongsak);
+$photoTmp = sys_get_temp_dir() . '/sure-signed-' . getmypid() . '.png';
+$im = imagecreatetruecolor(800, 1100); imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255)); imagepng($im, $photoTmp);
+$signed2 = cost_attach_signed_path($ins1, $photoTmp, 'หน้า2.png');
+@unlink($photoTmp);
+ok($signed2['mime'] === 'image/jpeg' && count(cost_signed_docs($ins1)) === 2, 'ผู้อนุมัติแนบรูปถ่ายหน้าที่ 2 (ย่อเป็น JPEG)');
+ok((int) val("SELECT COUNT(*) FROM sure_cost_log WHERE inspection_id = ? AND action = 'signed'", [$ins1]) === 2, 'บันทึกประวัติการแนบเอกสาร');
+as_user($manager);
+throws(function () use ($signed2) { cost_delete_signed((int) $signed2['id']); }, ForbiddenError::class, 'Manager ที่ไม่ใช่ผู้แนบ/ผู้อนุมัติ/GM ลบเอกสารไม่ได้');
+as_user($gm);
+cost_delete_signed((int) $signed2['id']);
+ok(count(cost_signed_docs($ins1)) === 1 && !is_file(file_path($signed2)), 'GM ลบเอกสารได้ (ไฟล์ถูกลบด้วย)');
+as_user($pongsak);
 @unlink($pdfFile);
 as_user($staff);
 throws(function () use ($ins1) { cost_pdf([$ins1], 'x.pdf', 'S'); }, ForbiddenError::class, 'พนักงานดาวน์โหลด PDF ไม่ได้');
@@ -894,7 +916,10 @@ as_user($gm);
 cost_reopen($ins1, 'ราคาอะไหล่เปลี่ยน');
 $c = cost_find($ins1);
 ok($c['status'] === 'draft' && $c['approved_by'] === null && $c['signature'] === null, 'เปิดแก้ไขใหม่ → ยกเลิกการอนุมัติ ต้องอนุมัติใหม่');
-eq(count(cost_history($ins1)), 5, 'ประวัติ: ส่ง ตีกลับ อนุมัติ รับเข้า SURE เปิดแก้ไข ครบทุกครั้ง');
+$histCount = array_count_values(array_column(cost_history($ins1), 'action'));
+ksort($histCount);
+eq($histCount, ['approve' => 1, 'merge' => 1, 'reject' => 1, 'reopen' => 1, 'signed' => 2, 'signed_del' => 1, 'submit' => 1],
+    'ประวัติ: ส่ง ตีกลับ อนุมัติ แนบ/ลบเอกสารที่เซ็น รับเข้า SURE เปิดแก้ไข ครบทุกครั้ง');
 
 section('HR: ข้อมูลพนักงาน + ตำแหน่ง + เอกสาร');
 as_user($staff);
@@ -1052,6 +1077,35 @@ throws(function () use ($smtp, $p2) { send_mail('x@example.test', 's', 't', 'h',
 throws(function () { send_mail('x@example.test', 's', 't', 'h', ['transport' => 'smtp']); }, MailError::class, 'ไม่ได้ตั้งค่าอีเมล → แจ้ง error', 'ยังไม่ได้ตั้งค่า');
 foreach ($procs as $pr) { proc_terminate($pr); proc_close($pr); }
 @unlink($certFile);
+
+section('ไฟร์วอลล์ของโฮสต์ (ModSecurity / OWASP CRS): ชื่อหน้าและชื่อช่องฟอร์มต้องไม่ชนคำต้องห้าม');
+// เคยเกิดจริง: ?r=hr.profile ถูกโฮสต์บล็อก (403) เพราะ ".profile" อยู่ในรายการไฟล์ระบบของ rule 930120
+$wafList = [];
+foreach (file(__DIR__ . '/waf-lfi-os-files.txt', FILE_IGNORE_NEW_LINES) as $l) {
+    $l = strtolower(trim($l));
+    if ($l !== '' && $l[0] !== '#') $wafList[] = $l;
+}
+$wafStrings = [];
+$rootDir = dirname(__DIR__);
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($rootDir, FilesystemIterator::SKIP_DOTS)) as $f) {
+    $path = (string) $f;
+    if (substr($path, -4) !== '.php' || strpos($path, '/vendor/') !== false || strpos($path, '/tests/') !== false || strpos($path, '/tools/') !== false) continue;
+    $src = (string) file_get_contents($path);
+    if (preg_match_all('/function c_([a-z]+)_(?:post_)?([a-z_]+)\s*\(/', $src, $mm, PREG_SET_ORDER)) foreach ($mm as $x) $wafStrings[$x[1] . '.' . $x[2]] = 'หน้า';
+    if (preg_match_all('/(?:url|redirect|redirect_back|post_button)\(\s*\'([a-z_.]+)\'/', $src, $mm)) foreach ($mm[1] as $x) $wafStrings[$x] = 'หน้า';
+    if (preg_match_all('/name="([a-zA-Z0-9_\[\]]+)"/', $src, $mm)) foreach ($mm[1] as $x) $wafStrings[$x] = 'ช่องฟอร์ม';
+    if (preg_match_all('/f_(?:input|select|checkbox|textarea)\(\s*\'([a-zA-Z0-9_]+)\'/', $src, $mm)) foreach ($mm[1] as $x) $wafStrings[$x] = 'ช่องฟอร์ม';
+}
+$wafHits = [];
+foreach ($wafStrings as $s => $kind) {
+    foreach ($wafList as $bad) if (strpos(strtolower($s), $bad) !== false) $wafHits[] = "$kind $s ← $bad";
+}
+ok(count($wafStrings) > 150 && count($wafList) > 1000, 'ตรวจ ' . count($wafStrings) . ' ชื่อ กับ ' . count($wafList) . ' คำต้องห้าม');
+ok(!$wafHits, $wafHits ? 'ชนคำต้องห้าม: ' . implode(', ', $wafHits) : 'ไม่มีชื่อหน้า/ช่องฟอร์มที่ไฟร์วอลล์ของโฮสต์จะบล็อก');
+ok(!isset($wafStrings['hr.profile']) && isset($wafStrings['hr.employee']), 'หน้าข้อมูลพนักงานใช้ชื่อ hr.employee');
+eq(notify_link_fix('?r=hr.profile&user=abc#docs'), '?r=hr.employee&user=abc#docs', 'ลิงก์แจ้งเตือนเก่า (hr.profile) เปิดไปหน้าใหม่ได้');
+eq(notify_link_fix('?r=hr.profile'), '?r=hr.employee', 'ลิงก์แจ้งเตือนเก่า ไม่มีพารามิเตอร์');
+eq(notify_link_fix('?r=hr.tasks&id=5'), '?r=hr.tasks&id=5', 'ลิงก์อื่นไม่ถูกแก้');
 
 echo "\n" . str_repeat('─', 50) . "\nผ่าน {$GLOBALS['__TESTS']['pass']} · ไม่ผ่าน {$GLOBALS['__TESTS']['fail']}\n";
 exit($GLOBALS['__TESTS']['fail'] > 0 ? 1 : 0);

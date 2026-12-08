@@ -96,7 +96,7 @@ $img = function (?array $f) { return $f && is_file(file_path($f)) ? '<img src="'
   <tr><td>ระยะเวลาซ่อมโดยประมาณ</td><td><?= e($c['repair_time']) ?></td></tr>
   <tr><td>ความเสี่ยงหลัก</td><td><?= $box(cost_risks(), $risks) ?></td></tr>
   <tr><td>ข้อเสนอแนะ</td><td><?= $box(cost_recommends(), $c['recommend']) ?></td></tr>
-  <tr><td>ผู้อนุมัติ</td><td><?php if ($c['signature']): ?><img src="<?= e($c['signature']) ?>" style="height:16mm"><br><?php endif; ?><?= e($approverName) ?><?= $c['approve_note'] ? '<br><span class="sub">' . e($c['approve_note']) . '</span>' : '' ?></td></tr>
+  <tr><td>ผู้อนุมัติ</td><td><?= e($approverName) ?><?= $c['approve_note'] ? '<br><span class="sub">' . e($c['approve_note']) . '</span>' : '' ?></td></tr>
   <tr><td>วันที่อนุมัติ</td><td><?= e(d($c['approved_at'])) ?></td></tr>
 </table>
 
@@ -110,3 +110,11 @@ $img = function (?array $f) { return $f && is_file(file_path($f)) ? '<img src="'
   <tr><td>เงินสำรองความเสี่ยง</td><td>ต้นทุนรวมก่อนสำรอง × 5% ถึง 15%</td></tr>
 </table>
 <p class="sub">ข้อมูลงาน Inspect: <?= e($i['clinic']) ?> · โทร <?= e($i['phone']) ?><?= $i['drive_link'] ? ' · ลิงก์ Inspect หน้างาน: ' . e($i['drive_link']) : '' ?></p>
+
+<?php /* ลายเซ็น: พิมพ์เอกสารแล้วเซ็นบนกระดาษ */ ?>
+<table class="sign" style="margin-top:10mm; page-break-inside:avoid">
+  <tr>
+    <td style="width:50%; text-align:center; line-height:2.4; padding-top:6mm">ลงชื่อ ........................................................<br>( <?= e($c['assessors'] ?: '........................................') ?> )<br>ผู้ประเมิน<br>วันที่ ........ / ........ / ............</td>
+    <td style="width:50%; text-align:center; line-height:2.4; padding-top:6mm">ลงชื่อ ........................................................<br>( <?= e($approverName ?: '........................................') ?> )<br>ผู้อนุมัติ<br>วันที่ ........ / ........ / ............</td>
+  </tr>
+</table>

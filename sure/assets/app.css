@@ -350,12 +350,8 @@ a.stat.link-stat:hover { border-color: var(--brand); }
 .market-row label { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
 .market-row input { width: 150px; text-align: right; }
 .cs-photo { max-width: 260px; max-height: 180px; border-radius: 8px; border: 1px solid var(--line); display: block; margin-bottom: 6px; }
-.cs-sign { max-height: 70px; max-width: 260px; background: #fff; }
 .upload-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
-.sign-preview { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
-.sign-preview img { max-height: 56px; background: #fff; border: 1px dashed var(--line-strong); border-radius: 6px; padding: 2px 6px; }
 .sticky-actions { position: sticky; bottom: 0; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; box-shadow: 0 -4px 14px rgba(16, 24, 40, .08); }
-.sigpad { display: block; width: 100%; max-width: 600px; height: auto; aspect-ratio: 600 / 220; background: #fff; border: 1px dashed var(--line-strong); border-radius: 8px; touch-action: none; cursor: crosshair; }
 
 /* HR: รอบ / ความคืบหน้า / ปฏิทิน */
 .period-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }

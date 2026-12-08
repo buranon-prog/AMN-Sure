@@ -235,32 +235,6 @@
     });
   }
 
-  // ---------------------------------------------------------------- ลายเซ็น: วาดบน canvas แล้วส่งเป็น PNG
-  document.querySelectorAll('form[data-signature-form]').forEach(function (form) {
-    var canvas = form.querySelector('canvas.sigpad');
-    var ctx = canvas.getContext('2d');
-    var drawing = false, drawn = false, lastX = 0, lastY = 0;
-    ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#10234a';
-    function pos(ev) {
-      var r = canvas.getBoundingClientRect();
-      return [(ev.clientX - r.left) * canvas.width / r.width, (ev.clientY - r.top) * canvas.height / r.height];
-    }
-    canvas.addEventListener('pointerdown', function (ev) { drawing = true; var p = pos(ev); lastX = p[0]; lastY = p[1]; canvas.setPointerCapture(ev.pointerId); ev.preventDefault(); });
-    canvas.addEventListener('pointermove', function (ev) {
-      if (!drawing) return;
-      var p = pos(ev);
-      ctx.beginPath(); ctx.moveTo(lastX, lastY); ctx.lineTo(p[0], p[1]); ctx.stroke();
-      lastX = p[0]; lastY = p[1]; drawn = true; ev.preventDefault();
-    });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { canvas.addEventListener(t, function () { drawing = false; }); });
-    var clear = form.querySelector('[data-sig-clear]');
-    if (clear) clear.addEventListener('click', function () { ctx.clearRect(0, 0, canvas.width, canvas.height); drawn = false; });
-    form.addEventListener('submit', function (ev) {
-      if (!drawn) { ev.preventDefault(); ev.stopImmediatePropagation(); window.alert('กรุณาวาดลายเซ็นก่อนบันทึก'); return; }
-      form.querySelector('input[name="signature"]').value = canvas.toDataURL('image/png');
-    }, true);
-  });
-
   // ปุ่มพิมพ์
   document.querySelectorAll('[data-print]').forEach(function (b) {
     b.addEventListener('click', function (ev) { ev.preventDefault(); window.print(); });

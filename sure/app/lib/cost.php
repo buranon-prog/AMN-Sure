@@ -298,7 +298,7 @@ function cost_submit(int $id): void
     if ($approver !== current_user_id()) notify($approver, 'cost', 'ขออนุมัติราคา: ' . $i['code'], $i['clinic'] . ' — ' . trim(($c['brand'] ?? '') . ' ' . ($c['model'] ?? '')), ['cost.edit', ['id' => $id]]);
 }
 
-/** อนุมัติ: ผู้อนุมัติใส่ราคาขาย + ลายเซ็น (ที่บันทึกไว้) · ราคาประเมินถูกล็อกและเก็บสำเนาไว้ */
+/** อนุมัติ: ผู้อนุมัติใส่ราคาขาย · ราคาประเมินถูกล็อกและเก็บสำเนาไว้ · ลายเซ็นจริงเซ็นบน PDF ที่พิมพ์ออกมา */
 function cost_approve(int $id, $price, ?string $note): void
 {
     if (!is_cost_approver()) throw new ForbiddenError('อนุมัติได้เฉพาะ Manager ผู้รับผิดชอบต้นทุน (' . user_name(cost_approver_id()) . ')');
@@ -308,13 +308,11 @@ function cost_approve(int $id, $price, ?string $note): void
     if ($c['buy_est'] === null) throw new AppError('กรุณากรอกราคาเสนอซื้อ / ราคาทุนเครื่อง (ประเมิน) ก่อนอนุมัติ');
     $price = v_money($price, 'ราคาขายที่อนุมัติ (ก่อน VAT)', true);
     if ((float) $price <= 0) throw new AppError('ราคาขายที่อนุมัติต้องมากกว่า 0');
-    $sig = signature_get(current_user_id());
-    if (!$sig) throw new AppError('กรุณาวาดและบันทึกลายเซ็นก่อนอนุมัติ');
     $calc = cost_calc($c, cost_items($id));
-    tx(function () use ($id, $c, $price, $note, $sig, $calc) {
+    tx(function () use ($id, $c, $price, $note, $calc) {
         db_update('sure_cost_sheets', 'inspection_id', $id, [
             'status' => 'approved', 'approved_at' => now(), 'approved_by' => current_user_id(), 'approved_price' => $price,
-            'approve_note' => v_maxlen(s($note), 255, 'หมายเหตุการอนุมัติ'), 'signature' => $sig, 'reject_note' => null,
+            'approve_note' => v_maxlen(s($note), 255, 'หมายเหตุการอนุมัติ'), 'signature' => null, 'reject_note' => null,
             'snapshot' => json_encode(['est' => $calc['est'], 'rows' => $calc['rows'], 'vat' => $calc['vat']], JSON_UNESCAPED_UNICODE),
             'submitted_at' => $c['submitted_at'] ?? now(), 'submitted_by' => $c['submitted_by'] ?? current_user_id(),
         ]);
@@ -387,26 +385,72 @@ function cost_upload_photo(int $id, string $purpose, string $field): void
     if ($old) file_delete($old);
 }
 
-// ---------------------------------------------------------------- ลายเซ็น
+// ---------------------------------------------------------------- เอกสารอนุมัติที่เซ็นแล้ว
+// อนุมัติในระบบด้วยปุ่ม (ใช้ต่อในระบบ) → ดาวน์โหลด PDF ไปพิมพ์ → ผู้บริหารเซ็นบนกระดาษ → สแกน/ถ่ายรูปแล้วอัปโหลดกลับมาที่ใบนั้น
 
-function signature_get(?string $userId): ?string
+const COST_SIGNED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+
+function cost_signed_docs(int $id): array
 {
-    if (!$userId) return null;
-    $v = val('SELECT image FROM user_signatures WHERE user_id = ?', [$userId]);
-    return $v ?: null;
+    return all('SELECT f.*, u.name AS uploader FROM sure_files f LEFT JOIN users u ON u.id = f.created_by
+                WHERE f.owner_type = ? AND f.owner_id = ? AND f.purpose = ? ORDER BY f.id', ['cost', (string) $id, 'signed']);
 }
 
-/** บันทึกลายเซ็นที่วาดบนจอ (data:image/png;base64,…) */
-function signature_save(string $dataUrl): void
+function cost_signed_can_attach(int $id): void
 {
     require_manager();
-    if (!preg_match('#^data:image/png;base64,([A-Za-z0-9+/=]+)$#', $dataUrl, $m)) throw new AppError('ลายเซ็นไม่ถูกต้อง กรุณาวาดใหม่');
-    $bin = base64_decode($m[1], true);
-    if ($bin === false || substr($bin, 0, 8) !== "\x89PNG\r\n\x1a\n") throw new AppError('ลายเซ็นไม่ถูกต้อง กรุณาวาดใหม่');
-    if (strlen($bin) > 300 * 1024) throw new AppError('ลายเซ็นใหญ่เกินไป');
-    if (strlen($bin) < 200) throw new AppError('กรุณาวาดลายเซ็นก่อนบันทึก');
-    q('INSERT INTO user_signatures (user_id, image, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE image = VALUES(image), updated_at = VALUES(updated_at)',
-        [current_user_id(), $dataUrl, now()]);
+    $c = cost_find($id);
+    if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
+    if ($c['status'] !== 'approved') throw new AppError('แนบเอกสารที่เซ็นแล้วได้หลังกดอนุมัติในระบบ');
+}
+
+function cost_signed_store(int $id, array $f): array
+{
+    if (!in_array($f['mime'], COST_SIGNED_TYPES, true)) {
+        file_delete($f);
+        throw new AppError('เอกสารที่เซ็นแล้ว รับเฉพาะ PDF หรือรูปภาพ (JPG / PNG)');
+    }
+    cost_log($id, 'signed', mb_substr($f['orig_name'], 0, 255));
+    return $f;
+}
+
+/** อัปโหลดเอกสารที่เซ็นแล้ว (PDF / รูป · ไม่เกิน 10 MB · หลายไฟล์ได้ เช่น ถ่ายทีละหน้า) */
+function cost_upload_signed(int $id, string $field): array
+{
+    cost_signed_can_attach($id);
+    return cost_signed_store($id, file_store_upload($field, 'cost', (string) $id, 'signed', false, ['title' => 'เอกสารอนุมัติที่เซ็นแล้ว']));
+}
+
+/** แนบจากไฟล์ใน path (ใช้ใน automated test) */
+function cost_attach_signed_path(int $id, string $path, string $name): array
+{
+    cost_signed_can_attach($id);
+    return cost_signed_store($id, file_store_path($path, $name, 'cost', (string) $id, 'signed', false, ['title' => 'เอกสารอนุมัติที่เซ็นแล้ว']));
+}
+
+function cost_signed_require(int $fileId): array
+{
+    require_manager();
+    $f = file_find($fileId);
+    if (!$f || $f['owner_type'] !== 'cost' || $f['purpose'] !== 'signed') throw new NotFoundError('ไม่พบเอกสาร');
+    return $f;
+}
+
+/** ลบเอกสารที่เซ็นแล้ว: ผู้แนบ ผู้อนุมัติ หรือ GM */
+function cost_delete_signed(int $fileId): array
+{
+    $f = cost_signed_require($fileId);
+    if ($f['created_by'] !== current_user_id() && !is_cost_approver() && !is_gm()) throw new ForbiddenError('ลบได้เฉพาะผู้แนบ ผู้อนุมัติ หรือ GM');
+    file_delete($f);
+    cost_log((int) $f['owner_id'], 'signed_del', mb_substr($f['orig_name'], 0, 255));
+    return $f;
+}
+
+/** จำนวน Cost sheet ที่อนุมัติแล้วแต่ยังไม่ได้แนบเอกสารที่เซ็น */
+function cost_unsigned_count(): int
+{
+    return (int) val("SELECT COUNT(*) FROM sure_cost_sheets c WHERE c.status = 'approved' AND NOT EXISTS
+        (SELECT 1 FROM sure_files f WHERE f.owner_type = 'cost' AND f.owner_id = CAST(c.inspection_id AS CHAR) AND f.purpose = 'signed')");
 }
 
 // ---------------------------------------------------------------- รับเข้า SURE (ตาราง D + T)
@@ -487,11 +531,14 @@ function cost_list(array $f): array
         $where[] = 'i.year = ?';
         $p[] = (int) $f['year'];
     }
+    $signedCount = "(SELECT COUNT(*) FROM sure_files f WHERE f.owner_type = 'cost' AND f.owner_id = CAST(i.id AS CHAR) AND f.purpose = 'signed')";
+    if (($f['signed'] ?? '') === '0') $where[] = "c.status = 'approved' AND $signedCount = 0";
     if (($q = s($f['q'] ?? null)) !== null) {
         $where[] = '(i.code LIKE ? OR i.clinic LIKE ? OR c.serial LIKE ? OR c.model LIKE ? OR i.serial LIKE ?)';
         for ($n = 0; $n < 5; $n++) $p[] = '%' . $q . '%';
     }
-    return all('SELECT i.id, i.code, i.clinic, i.status, i.device_id, i.year, c.brand, c.model, c.serial, c.target_price, c.approved_price, c.approved_at, c.approved_by
+    return all('SELECT i.id, i.code, i.clinic, i.status, i.device_id, i.year, c.brand, c.model, c.serial, c.target_price, c.approved_price, c.approved_at, c.approved_by,
+                ' . $signedCount . ' AS signed_docs
                 FROM sure_inspections i LEFT JOIN sure_cost_sheets c ON c.inspection_id = i.id
                 WHERE ' . implode(' AND ', $where) . ' ORDER BY i.year DESC, i.seq DESC LIMIT 500', $p);
 }

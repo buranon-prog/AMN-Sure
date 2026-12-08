@@ -82,7 +82,7 @@ function hr_save_profile(string $userId, array $d): void
         }
     });
     if (array_key_exists('position', $data) && $data['position'] !== null && $data['position'] !== $before['position'] && $userId !== current_user_id()) {
-        notify($userId, 'hr', 'ตำแหน่งของคุณ: ' . $data['position'], 'GM อัปเดตตำแหน่งในระบบ HR', ['hr.profile']);
+        notify($userId, 'hr', 'ตำแหน่งของคุณ: ' . $data['position'], 'GM อัปเดตตำแหน่งในระบบ HR', ['hr.employee']);
     }
 }
 
@@ -120,7 +120,7 @@ function hr_upload_doc(string $userId, string $field, array $d): void
     $title = v_maxlen(s($d['title'] ?? null), 190, 'ชื่อเอกสาร');
     $cat = v_in($d['category'] ?? null, option_values('doccat'), 'หมวดเอกสาร', false);
     $f = file_store_upload($field, 'hrdoc', $userId, 'document', false, ['title' => $title, 'category' => $cat]);
-    if ($userId !== current_user_id()) notify($userId, 'hr', 'เอกสารใหม่ในแฟ้มของคุณ: ' . ($title ?? $f['orig_name']), null, ['hr.profile']);
+    if ($userId !== current_user_id()) notify($userId, 'hr', 'เอกสารใหม่ในแฟ้มของคุณ: ' . ($title ?? $f['orig_name']), null, ['hr.employee']);
 }
 
 /** ไฟล์เอกสารที่ผู้ใช้ปัจจุบันมีสิทธิ์ (เจ้าของแฟ้ม หรือ GM) */

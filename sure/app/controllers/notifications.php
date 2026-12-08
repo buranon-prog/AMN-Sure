@@ -14,7 +14,7 @@ function c_notifications_post_open(): void
     if (!$n) throw new NotFoundError('ไม่พบแจ้งเตือน');
     notifications_mark_read($id);
     if ($n['link'] && strpos($n['link'], '?r=') === 0) {
-        header('Location: ' . $n['link'], true, 303);
+        header('Location: ' . notify_link_fix($n['link']), true, 303);
         throw new RedirectSignal();
     }
     redirect('notifications');

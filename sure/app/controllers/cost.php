@@ -1,10 +1,10 @@
 <?php
-// Cost sheet (Manager / GM เท่านั้น) + อนุมัติราคา + ลายเซ็น + PDF + รับเข้า SURE
+// Cost sheet (Manager / GM เท่านั้น) + อนุมัติราคา + PDF (พิมพ์ไปเซ็นบนกระดาษ) + รับเข้า SURE
 
 function c_cost_index(): void
 {
     require_manager();
-    $f = ['status' => (string) get('status', ''), 'q' => (string) get('q', ''), 'year' => (string) get('year', '')];
+    $f = ['status' => (string) get('status', ''), 'q' => (string) get('q', ''), 'year' => (string) get('year', ''), 'signed' => (string) get('signed', '')];
     $years = array_column(all('SELECT DISTINCT year FROM sure_inspections ORDER BY year DESC'), 'year');
     render('cost/list', ['title' => 'Cost sheet', 'rows' => cost_list($f), 'f' => $f, 'years' => $years]);
 }
@@ -19,7 +19,7 @@ function c_cost_edit(): void
     $data['title'] = 'Cost sheet ' . $i['code'];
     $data['history'] = cost_history($id);
     $data['approverId'] = cost_approver_id();
-    $data['mySignature'] = signature_get(current_user_id());
+    $data['signedDocs'] = cost_signed_docs($id);
     render('cost/edit', $data);
 }
 
@@ -44,7 +44,7 @@ function c_cost_post_approve(): void
 {
     $id = (int) post('id', 0);
     cost_approve($id, post('approved_price'), post('approve_note'));
-    flash('success', 'อนุมัติแล้ว — ดาวน์โหลด PDF พร้อมลายเซ็นได้');
+    flash('success', 'อนุมัติแล้ว — ดาวน์โหลด PDF ไปพิมพ์และเซ็นได้');
     redirect('cost.edit', ['id' => $id]);
 }
 
@@ -71,6 +71,28 @@ function c_cost_post_photo(): void
     cost_upload_photo($id, $purpose, 'photo');
     flash('success', 'อัปโหลดรูปแล้ว');
     redirect('cost.edit', ['id' => $id], 'sec1');
+}
+
+/** แนบเอกสารอนุมัติที่ผู้บริหารเซ็นบนกระดาษแล้ว (สแกน / ถ่ายรูป) */
+function c_cost_post_signed(): void
+{
+    $id = (int) post('id', 0);
+    cost_upload_signed($id, 'file');
+    flash('success', 'แนบเอกสารอนุมัติที่เซ็นแล้ว');
+    redirect('cost.edit', ['id' => $id], 'signed');
+}
+
+function c_cost_signed(): void
+{
+    $f = cost_signed_require((int) get('f', 0));
+    file_send($f, get('dl') !== '1');
+}
+
+function c_cost_post_signed_delete(): void
+{
+    $f = cost_delete_signed((int) post('f', 0));
+    flash('success', 'ลบเอกสารแล้ว');
+    redirect('cost.edit', ['id' => (int) $f['owner_id']], 'signed');
 }
 
 /** รูปเครื่องในหัวข้อ 1 (Manager / GM เท่านั้น) */
@@ -143,19 +165,4 @@ function c_cost_post_settings(): void
     cost_set_approver((string) post('approver_id', ''));
     flash('success', 'เปลี่ยนผู้อนุมัติ Cost sheet เป็น ' . user_name(cost_approver_id()) . ' แล้ว');
     redirect('cost.settings');
-}
-
-function c_cost_signature(): void
-{
-    require_manager();
-    render('cost/signature', ['title' => 'ลายเซ็นของฉัน', 'sig' => signature_get(current_user_id()), 'back' => (int) get('back', 0)]);
-}
-
-function c_cost_post_signature(): void
-{
-    signature_save((string) post('signature', ''));
-    flash('success', 'บันทึกลายเซ็นแล้ว');
-    $back = (int) post('back', 0);
-    if ($back) redirect('cost.edit', ['id' => $back], 'approve');
-    redirect('cost.signature');
 }

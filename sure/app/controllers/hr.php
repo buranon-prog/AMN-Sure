@@ -59,7 +59,7 @@ function c_hr_team(): void
 
 // ---------------------------------------------------------------- ข้อมูลพนักงาน + เอกสาร + LINE
 
-function c_hr_profile(): void
+function c_hr_employee(): void
 {
     $uid = hr_target_user();
     render('hr/profile', ['title' => 'ข้อมูลพนักงาน', 'uid' => $uid, 'person' => hr_require_see($uid), 'p' => hr_profile($uid),
@@ -67,12 +67,12 @@ function c_hr_profile(): void
         'line' => line_link_row($uid), 'leaveYear' => hr_leave_days($uid, date('Y') . '-01-01', date('Y') . '-12-31')]);
 }
 
-function c_hr_post_profile(): void
+function c_hr_post_employee(): void
 {
     $uid = (string) post('user', current_user_id());
     hr_save_profile($uid, $_POST);
     flash('success', 'บันทึกข้อมูลพนักงานแล้ว');
-    redirect('hr.profile', ['user' => $uid === current_user_id() ? null : $uid]);
+    redirect('hr.employee', ['user' => $uid === current_user_id() ? null : $uid]);
 }
 
 function c_hr_post_history(): void
@@ -80,7 +80,7 @@ function c_hr_post_history(): void
     $uid = (string) post('user', '');
     hr_add_history($uid, $_POST);
     flash('success', 'เพิ่มประวัติการทำงานแล้ว');
-    redirect('hr.profile', ['user' => $uid === current_user_id() ? null : $uid], 'history');
+    redirect('hr.employee', ['user' => $uid === current_user_id() ? null : $uid], 'history');
 }
 
 function c_hr_post_history_delete(): void
@@ -88,7 +88,7 @@ function c_hr_post_history_delete(): void
     $uid = (string) post('user', '');
     hr_delete_history((int) post('id', 0));
     flash('success', 'ลบประวัติแล้ว');
-    redirect('hr.profile', ['user' => $uid === current_user_id() ? null : $uid], 'history');
+    redirect('hr.employee', ['user' => $uid === current_user_id() ? null : $uid], 'history');
 }
 
 function c_hr_post_doc(): void
@@ -96,7 +96,7 @@ function c_hr_post_doc(): void
     $uid = (string) post('user', current_user_id());
     hr_upload_doc($uid, 'file', $_POST);
     flash('success', 'อัปโหลดเอกสารแล้ว');
-    redirect('hr.profile', ['user' => $uid === current_user_id() ? null : $uid], 'docs');
+    redirect('hr.employee', ['user' => $uid === current_user_id() ? null : $uid], 'docs');
 }
 
 function c_hr_doc(): void
@@ -110,7 +110,7 @@ function c_hr_post_doc_delete(): void
     $f = hr_doc_require((int) post('f', 0));
     hr_delete_doc((int) $f['id']);
     flash('success', 'ลบเอกสารแล้ว');
-    redirect('hr.profile', ['user' => $f['owner_id'] === current_user_id() ? null : $f['owner_id']], 'docs');
+    redirect('hr.employee', ['user' => $f['owner_id'] === current_user_id() ? null : $f['owner_id']], 'docs');
 }
 
 function c_hr_post_line_code(): void
@@ -119,7 +119,7 @@ function c_hr_post_line_code(): void
     if (!line_configured()) throw new AppError('ยังไม่ได้ตั้งค่า LINE OA — แจ้ง GM');
     $code = line_new_code();
     flash('success', 'รหัสผูก LINE ของคุณ: ' . $code . ' — พิมพ์ส่งในแชท LINE OA ภายใน ' . LINE_CODE_MINUTES . ' นาที');
-    redirect('hr.profile', [], 'line');
+    redirect('hr.employee', [], 'line');
 }
 
 function c_hr_post_line_unlink(): void
@@ -127,7 +127,7 @@ function c_hr_post_line_unlink(): void
     line_require_feature();
     line_unlink((string) current_user_id());
     flash('success', 'ยกเลิกการเชื่อม LINE แล้ว');
-    redirect('hr.profile', [], 'line');
+    redirect('hr.employee', [], 'line');
 }
 
 // ---------------------------------------------------------------- การลา
