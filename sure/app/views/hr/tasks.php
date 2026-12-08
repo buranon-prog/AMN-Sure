@@ -8,7 +8,7 @@ $daysIn = (int) date('t', $first);
 $prev = date('Y-m', strtotime('-1 month', $first));
 $next = date('Y-m', strtotime('+1 month', $first));
 $monthName = hr_period_label($month);
-$assignOptions = $gm ? $people : [current_user_id() => current_user()['name']];
+$assignOptions = $gm ? ($assignPeople ?? $people) : [current_user_id() => current_user()['name']]; // สั่งงานได้ทุกคน (รวม Manager) — แต่ไม่นับใน KPI
 $canEdit = $edit ? hr_task_can_edit($edit) : true;
 ?>
 <div class="page-head">

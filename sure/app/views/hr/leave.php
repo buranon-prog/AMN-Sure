@@ -3,6 +3,7 @@
   <div><h1>การลา</h1><div class="sub"><?= $gm ? 'คุณเป็นผู้อนุมัติ' : 'GM เป็นผู้อนุมัติ' ?></div></div>
 </div>
 
+<?php if ($isStaff): ?>
 <div class="grid-2">
 <section class="card">
   <h2>ขอลา<?= $gm ? ' / บันทึกการลาของฉัน' : '' ?></h2>
@@ -24,6 +25,7 @@
   <?php partial_hr('_leave_balance', ['balance' => $balance, 'year' => $year]); ?>
 </section>
 </div>
+<?php endif; ?>
 
 <?php if ($gm): ?>
 <details class="card" id="quota"<?= $quotaDefaults ? '' : ' open' ?>>

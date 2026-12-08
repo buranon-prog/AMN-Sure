@@ -25,11 +25,11 @@ $nav = [
         ['cost', 'Cost sheet', $mgr, 'calc'],
     ],
     'HR' => [
-        ['hr', 'ภาพรวมของฉัน', true, 'user'],
+        ['hr', 'ภาพรวมของฉัน', $u['role'] === ROLE_EMPLOYEE, 'user'],
         ['hr.tasks', 'งาน & ปฏิทิน', true, 'calendar'],
-        ['hr.leave', 'การลา', true, 'sun'],
-        ['hr.employee', 'ข้อมูลพนักงาน', true, 'idcard'],
-        ['hr.team', 'ภาพรวมทุกคน (GM)', $gm, 'team'],
+        ['hr.leave', 'การลา', $u['role'] === ROLE_EMPLOYEE || $gm, 'sun'],
+        ['hr.employee', $u['role'] === ROLE_EMPLOYEE || $gm ? 'ข้อมูลพนักงาน' : 'ข้อมูลของฉัน', true, 'idcard'],
+        ['hr.team', 'ภาพรวมพนักงาน (GM)', $gm, 'team'],
     ],
     'Manager' => [
         ['dashboard', 'สรุป', $mgr, 'chart'],

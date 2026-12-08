@@ -14,6 +14,11 @@ function c_hr_index(): void
 {
     $uid = hr_target_user();
     $period = hr_period_param();
+    // Manager / GM ไม่อยู่ในระบบ HR (ไม่มี KPI ของตัวเอง) → GM ไปหน้าภาพรวมพนักงาน · Manager ไปหน้างาน & ปฏิทิน
+    if (!hr_is_staff($uid)) {
+        if (is_gm()) redirect('hr.team', ['period' => $period]);
+        redirect('hr.tasks');
+    }
     [$from, $to] = hr_period_range($period);
     $metrics = hr_metrics($uid, $from, $to);
     $goals = hr_goals($uid, $period);
@@ -43,7 +48,8 @@ function c_hr_team(): void
     $period = hr_period_param();
     [$from, $to] = hr_period_range($period);
     $rows = [];
-    foreach (all('SELECT u.id, u.name, u.role, u.is_gm, p.position FROM users u LEFT JOIN hr_profiles p ON p.user_id = u.id WHERE u.active = 1 ORDER BY u.name') as $u) {
+    // เฉพาะพนักงานประจำ (Manager / GM ส่วนใหญ่เป็น outsource — ไม่นำมาสรุปรวม)
+    foreach (all('SELECT u.id, u.name, u.role, u.is_gm, p.position FROM users u LEFT JOIN hr_profiles p ON p.user_id = u.id WHERE u.active = 1 AND u.role = ? ORDER BY u.name', [ROLE_EMPLOYEE]) as $u) {
         $m = hr_metrics($u['id'], $from, $to);
         $goals = hr_goals($u['id'], $period);
         $hit = 0;
@@ -54,7 +60,7 @@ function c_hr_team(): void
         $rows[] = $u + ['m' => $m, 'goals' => count($goals), 'hit' => $hit];
     }
     render('hr/team', ['title' => 'ภาพรวมทุกคน', 'rows' => $rows, 'period' => $period,
-        'pendingLeaves' => (int) val("SELECT COUNT(*) FROM hr_leaves WHERE status = 'pending'")]);
+        'pendingLeaves' => (int) val("SELECT COUNT(*) FROM hr_leaves l JOIN users u ON u.id = l.user_id WHERE l.status = 'pending' AND u.role = ?", [ROLE_EMPLOYEE])]);
 }
 
 // ---------------------------------------------------------------- ข้อมูลพนักงาน + เอกสาร + LINE
@@ -62,7 +68,10 @@ function c_hr_team(): void
 function c_hr_employee(): void
 {
     $uid = hr_target_user();
-    render('hr/profile', ['title' => 'ข้อมูลพนักงาน', 'uid' => $uid, 'person' => hr_require_see($uid), 'p' => hr_profile($uid),
+    $isStaff = hr_is_staff($uid);
+    // Manager ไม่อยู่ในระบบ HR: เปิดได้เฉพาะหน้าของตัวเอง (รูปโปรไฟล์ + ข้อมูลติดต่อ)
+    if (!$isStaff && $uid !== current_user_id()) throw new ForbiddenError('Manager ไม่อยู่ในระบบ HR');
+    render('hr/profile', ['title' => 'ข้อมูลพนักงาน', 'uid' => $uid, 'isStaff' => $isStaff, 'person' => hr_require_see($uid), 'p' => hr_profile($uid),
         'history' => hr_history($uid), 'docs' => hr_docs($uid), 'people' => is_gm() ? hr_people() : [],
         'line' => line_link_row($uid), 'balance' => hr_leave_balance($uid, (int) date('Y')), 'quotaOwn' => hr_leave_quota_overrides($uid, (int) date('Y')),
         'quotaDefaults' => leave_quota_defaults(), 'leaveTypes' => option_values('leavetype')]);
@@ -176,7 +185,7 @@ function c_hr_leave(): void
             if ($l['status'] === 'pending' && !isset($pendingBalance[$k])) $pendingBalance[$k] = hr_leave_balance($l['user_id'], (int) substr($l['start_date'], 0, 4));
         }
     }
-    render('hr/leave', ['title' => 'การลา', 'rows' => $rows, 'status' => $status, 'year' => $year, 'people' => is_gm() ? hr_people() : [],
+    render('hr/leave', ['title' => 'การลา', 'rows' => $rows, 'status' => $status, 'year' => $year, 'people' => is_gm() ? hr_people() : [], 'isStaff' => hr_is_staff((string) current_user_id()),
         'balance' => hr_leave_balance((string) current_user_id(), $year), 'types' => option_values('leavetype'),
         'quotaDefaults' => leave_quota_defaults(), 'pendingBalance' => $pendingBalance]);
 }
@@ -245,7 +254,7 @@ function c_hr_tasks(): void
     }
     render('hr/tasks', ['title' => 'งาน & ปฏิทิน', 'uid' => $uid, 'all' => $all, 'month' => $month, 'events' => hr_calendar($uid, $month),
         'tasks' => hr_tasks($uid, $from, $to), 'edit' => $edit, 'showForm' => $edit !== null || get('new') === '1', 'people' => is_gm() ? hr_people() : [],
-        'memberOptions' => hr_member_options()]);
+        'memberOptions' => hr_member_options(), 'assignPeople' => hr_member_options()]);
 }
 
 function c_hr_post_task(): void

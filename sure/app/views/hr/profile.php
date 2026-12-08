@@ -33,16 +33,16 @@ $positions = option_values('staffrole');
 
 <div class="grid-2">
 <section class="card">
-  <h2>ข้อมูลพนักงาน</h2>
+  <h2><?= $isStaff ? 'ข้อมูลพนักงาน' : 'ข้อมูลติดต่อ' ?></h2>
   <form method="post" action="<?= e(url('hr.employee')) ?>"><?= csrf_field() ?><input type="hidden" name="user" value="<?= e($uid) ?>">
     <div class="form-grid">
-      <?php if ($gm): ?>
+      <?php if ($gm && $isStaff): ?>
         <?= f_select('position', 'ตำแหน่ง (Position)', array_combine($positions, $positions) + ($p['position'] && !in_array($p['position'], $positions, true) ? [$p['position'] => $p['position']] : []), $p['position'], ['blank' => '— ยังไม่ระบุ —', 'hint' => 'เปลี่ยนแล้วบันทึกลงประวัติให้เอง']) ?>
         <?= f_input('department', 'แผนก', $p['department']) ?>
         <?= f_input('emp_code', 'รหัสพนักงาน', $p['emp_code']) ?>
         <?= f_input('start_date', 'วันที่เริ่มงาน', $p['start_date'], ['type' => 'date']) ?>
         <?= f_select('staff_name', 'ชื่อในรายการพนักงานของ SURE', array_combine($staffNames, $staffNames), $p['staff_name'], ['blank' => '— ไม่ผูก —', 'hint' => 'ใช้ดึงยอดขาย / งานบริการเข้า KPI']) ?>
-      <?php else: ?>
+      <?php elseif ($isStaff): ?>
         <div class="field"><label>ตำแหน่ง</label><div class="ro-value"><?= e($p['position'] ?? '—') ?></div></div>
         <div class="field"><label>แผนก</label><div class="ro-value"><?= e($p['department'] ?? '—') ?></div></div>
         <div class="field"><label>รหัสพนักงาน</label><div class="ro-value"><?= e($p['emp_code'] ?? '—') ?></div></div>
@@ -51,9 +51,9 @@ $positions = option_values('staffrole');
       <?= f_input('nickname', 'ชื่อเล่น', $p['nickname']) ?>
       <?= f_input('phone', 'เบอร์โทร', $p['phone']) ?>
       <?= f_input('emergency', 'ผู้ติดต่อฉุกเฉิน (ชื่อ / เบอร์)', $p['emergency'], ['class' => 'full']) ?>
-      <?php if ($gm): ?><?= f_textarea('note', 'หมายเหตุ (เห็นเฉพาะ GM และเจ้าของ)', $p['note'], ['class' => 'full']) ?><?php endif; ?>
+      <?php if ($gm && $isStaff): ?><?= f_textarea('note', 'หมายเหตุ (เห็นเฉพาะ GM และเจ้าของ)', $p['note'], ['class' => 'full']) ?><?php endif; ?>
     </div>
-    <div class="form-actions"><button class="btn primary" type="submit">บันทึก</button><?php if (!$gm): ?><span class="hint">ตำแหน่งและข้อมูลงาน GM เป็นผู้กำหนด</span><?php endif; ?></div>
+    <div class="form-actions"><button class="btn primary" type="submit">บันทึก</button><?php if (!$gm && $isStaff): ?><span class="hint">ตำแหน่งและข้อมูลงาน GM เป็นผู้กำหนด</span><?php endif; ?></div>
   </form>
 </section>
 
@@ -80,6 +80,7 @@ $positions = option_values('staffrole');
 </section>
 <?php endif; ?>
 
+<?php if ($isStaff): ?>
 <section class="card" id="leave">
   <h2>สิทธิ์วันลา ปี <?= e(date('Y')) ?></h2>
   <?php partial_hr('_leave_balance', ['balance' => $balance, 'year' => (int) date('Y')]); ?>
@@ -100,9 +101,11 @@ $positions = option_values('staffrole');
   <?php endif; ?>
   <p class="mb-0 mt"><a href="<?= e(url('hr.leave', $gm && !$me ? ['user' => $uid] : [])) ?>">ดูใบลาทั้งหมด</a></p>
 </section>
+<?php endif; ?>
 </div>
 </div>
 
+<?php if ($isStaff): ?>
 <section class="card flush" id="history">
   <div class="card-head"><h2>ประวัติการทำงาน</h2></div>
   <?php if (!$history): ?><p class="muted pad">ยังไม่มีประวัติ</p><?php else: ?>
@@ -121,7 +124,9 @@ $positions = option_values('staffrole');
   </form>
   <?php endif; ?>
 </section>
+<?php endif; ?>
 
+<?php if ($isStaff): ?>
 <section class="card flush" id="docs">
   <div class="card-head"><h2>เอกสารของพนักงาน</h2><span class="muted small">เห็นเฉพาะเจ้าของและ GM</span></div>
   <?php if (!$docs): ?><p class="muted pad">ยังไม่มีเอกสาร</p><?php else: ?>
@@ -140,3 +145,4 @@ $positions = option_values('staffrole');
     <button class="btn" type="submit">อัปโหลด</button>
   </form>
 </section>
+<?php endif; ?>

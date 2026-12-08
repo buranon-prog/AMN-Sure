@@ -601,12 +601,22 @@ $isGm = $m->last['status'] === 200;
 $m->get('line');
 $lineOn = $m->last['status'] === ($isGm ? 200 : 403);
 echo '  (LINE OA ' . ($lineOn ? 'เปิด' : 'พักไว้') . " บน server นี้)\n";
-$mgrPages = ['home', 'notifications', 'inspect', 'inspect.new', 'cost', 'hr', 'hr.tasks', 'hr.leave', 'hr.employee'];
+$mgrPages = ['home', 'notifications', 'inspect', 'inspect.new', 'cost', 'hr.tasks', 'hr.leave', 'hr.employee'];
 if ($isGm) $mgrPages = array_merge($mgrPages, ['hr.team', 'cost.settings']);
 if ($isGm && $lineOn) $mgrPages[] = 'line';
 foreach ($mgrPages as $p) { $m->get($p); $m->okPage($p); }
-$m->get('hr', ['period' => '2026']);
-$m->okPage('hr ทั้งปี');
+// 2.4.1: Manager / GM ไม่อยู่ในระบบ HR (ไม่มี KPI / โควตาวันลา / ประวัติของตัวเอง)
+$m->get('hr');
+ok($m->last['status'] === 303 && strpos((string) $m->last['location'], $isGm ? 'hr.team' : 'hr.tasks') !== false, 'Manager ไม่มีภาพรวม HR ของตัวเอง → ' . ($isGm ? 'ไปหน้าภาพรวมพนักงาน' : 'ไปหน้างาน & ปฏิทิน'));
+$m->get('hr.employee');
+ok(strpos($m->last['body'], 'ข้อมูลติดต่อ') !== false && strpos($m->last['body'], 'ประวัติการทำงาน') === false && strpos($m->last['body'], 'สิทธิ์วันลา') === false && strpos($m->last['body'], 'name="photo"') !== false, 'หน้าของ Manager: มีแค่รูปโปรไฟล์ + ข้อมูลติดต่อ (ไม่มีประวัติ / โควตาวันลา)');
+$m->get('hr.leave');
+ok(strpos($m->last['body'], 'สิทธิ์วันลาของฉัน') === false && strpos($m->last['body'], 'name="start_date"') === false, 'Manager ไม่มีฟอร์มขอลาและโควตาวันลาของตัวเอง');
+if ($isGm) {
+    $m->get('hr.team', ['period' => '2026']);
+    $m->okPage('ภาพรวมพนักงาน ทั้งปี');
+    ok(strpos($m->last['body'], 'เฉพาะพนักงานประจำ') !== false, 'ภาพรวมพนักงาน: เฉพาะพนักงานประจำ (ไม่รวม Manager)');
+}
 foreach (['hr', 'hr.tasks', 'hr.leave', 'hr.employee', 'notifications'] as $p) { $e->get($p); $e->okPage("พนักงาน $p"); no_leak($e, "พนักงาน $p"); }
 foreach (['inspect.new', 'cost', 'cost.settings', 'hr.team'] as $p) { $e->get($p); ok($e->last['status'] === 403, "พนักงาน (ไม่อยู่ในตำแหน่ง Inspect) เปิด $p → 403"); }
 $e->get('line');

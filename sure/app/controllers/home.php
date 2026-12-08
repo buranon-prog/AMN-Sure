@@ -7,7 +7,7 @@ function c_home_index(): void
     $uid = $u['id'];
     $waiting = [];
     if (is_gm()) {
-        $n = (int) val("SELECT COUNT(*) FROM hr_leaves WHERE status = 'pending'");
+        $n = (int) val("SELECT COUNT(*) FROM hr_leaves l JOIN users u ON u.id = l.user_id WHERE l.status = 'pending' AND u.role = ?", [ROLE_EMPLOYEE]);
         if ($n) $waiting[] = ['ใบลารออนุมัติ', $n, url('hr.leave', ['status' => 'pending']), 'sun'];
     }
     if (is_cost_approver()) {

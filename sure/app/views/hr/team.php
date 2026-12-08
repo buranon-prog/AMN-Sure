@@ -1,5 +1,5 @@
 <div class="page-head">
-  <div><h1>ภาพรวมทุกคน</h1></div>
+  <div><h1>ภาพรวมพนักงาน</h1><div class="sub">เฉพาะพนักงานประจำ (ไม่รวม Manager)</div></div>
   <div class="actions"><?php if ($pendingLeaves): ?><a class="btn primary" href="<?= e(url('hr.leave', ['status' => 'pending'])) ?>">ใบลารออนุมัติ <?= (int) $pendingLeaves ?></a><?php endif; ?><a class="btn" href="<?= e(url('hr.tasks', ['user' => 'all'])) ?>">ปฏิทินทุกคน</a></div>
 </div>
 <?php partial_hr('_period', ['route' => 'hr.team', 'period' => $period, 'extra' => []]); ?>

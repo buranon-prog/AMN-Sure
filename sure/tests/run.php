@@ -1100,8 +1100,12 @@ throws(function () use ($lv2) { hr_leave_decide($lv2, false, ''); }, AppError::c
 hr_leave_decide($lv2, false, 'ช่วงนั้นงานติดตั้งเยอะ');
 ok(one('SELECT status FROM hr_leaves WHERE id = ?', [$lv])['status'] === 'approved' && one('SELECT status FROM hr_leaves WHERE id = ?', [$lv2])['status'] === 'rejected', 'GM อนุมัติ / ไม่อนุมัติ');
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND kind = 'leave'", [$staff]) === 2, 'ผู้ลาได้รับแจ้งผลทั้งสองใบ');
-$gmLv = hr_leave_request(['type' => 'ลากิจ', 'start_date' => '2026-09-14']);
-eq(val('SELECT status FROM hr_leaves WHERE id = ?', [$gmLv]), 'approved', 'GM ลาเอง → บันทึกเป็นอนุมัติแล้ว');
+// Manager / GM ส่วนใหญ่เป็น outsource → ไม่อยู่ในระบบ HR (ไม่ยื่นใบลา ไม่มีโควตา / KPI)
+throws(function () { hr_leave_request(['type' => 'ลากิจ', 'start_date' => '2026-09-14']); }, AppError::class, 'GM / Manager ยื่นใบลาไม่ได้ (ไม่อยู่ในระบบ HR)', 'Manager');
+ok(!isset(hr_people()[$gm]) && !isset(hr_people()[$manager]) && isset(hr_people()[$staff]), 'รายชื่อพนักงานใน HR ไม่มี Manager / GM');
+throws(function () use ($manager) { hr_leave_quota_save($manager, 2026, ['ลากิจ'], ['5']); }, AppError::class, 'ตั้งโควตาวันลาให้ Manager ไม่ได้', 'Manager');
+throws(function () use ($manager) { hr_goal_save(null, ['user_id' => $manager, 'period' => '2026-09', 'title' => 'x', 'metric' => 'tasks_done', 'target' => '1']); }, AppError::class, 'ตั้ง KPI ให้ Manager ไม่ได้', 'Manager');
+throws(function () use ($manager) { hr_add_history($manager, ['event_date' => '2026-09-01', 'title' => 'x']); }, AppError::class, 'เพิ่มประวัติพนักงานให้ Manager ไม่ได้', 'Manager');
 as_user($staff);
 hr_leave_cancel($lv3);
 eq(val('SELECT status FROM hr_leaves WHERE id = ?', [$lv3]), 'cancelled', 'ยกเลิกใบลาที่ยังรออนุมัติ');
