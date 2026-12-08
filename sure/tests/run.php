@@ -754,9 +754,8 @@ as_user($manager);
 ok(can_view_inspect() && can_edit_inspect(), 'Manager ใช้งาน Inspect ได้เสมอ');
 set_user_permission($viewer, true, true, INSPECT_MODULE); // ค่าที่ตั้งไว้ในเวอร์ชันก่อน 2.2.1
 as_user($viewer);
-ok(!can_view_inspect() && !can_edit_inspect(), 'สิทธิ์ Inspect เดิมในหน้าบัญชีผู้ใช้ไม่มีผลแล้ว — ไม่อยู่ในตำแหน่ง = ไม่เห็นงาน Inspect');
-throws(function () { insp_create(['clinic' => 'x', 'phone' => '1']); }, ForbiddenError::class, 'ไม่อยู่ในตำแหน่ง → รับแจ้งไม่ได้');
-throws(function () { require_inspect_view(); }, ForbiddenError::class, 'ไม่อยู่ในตำแหน่ง → เปิดรายการไม่ได้');
+ok(can_view_inspect() && !can_edit_inspect(), 'ไม่อยู่ในตำแหน่ง → ดูงาน Inspect ได้อย่างเดียว (สิทธิ์ Inspect เดิมในหน้าบัญชีผู้ใช้ไม่มีผล)');
+throws(function () { insp_create(['clinic' => 'x', 'phone' => '1']); }, ForbiddenError::class, 'ไม่อยู่ในตำแหน่ง → รับแจ้งไม่ได้', 'ดูได้อย่างเดียว');
 as_user($manager);
 throws(function () use ($staff) { insp_set_roles(['receiver' => [$staff]]); }, ForbiddenError::class, 'ใส่คนในตำแหน่งได้เฉพาะ GM');
 as_user($gm);
@@ -778,7 +777,10 @@ eq(insp_find($ins1)['receiver_id'], $staff, 'ผู้รับเรื่อ�
 eq(insp_find($ins1)['salesco_id'], $staff, 'Sales Co ของงาน = Sales Co คนแรกที่ลงขั้น 2');
 // ผู้รับผิดชอบประจำตำแหน่ง (งานประจำ) จนกว่า GM เอาออก
 as_user($noperm);
-ok(!can_view_inspect(), 'ก่อนอยู่ในตำแหน่ง: ไม่เห็นงาน Inspect');
+ok(!can_edit_inspect(), 'ก่อนอยู่ในตำแหน่ง: แก้งาน Inspect ไม่ได้');
+eq(insp_list(['status' => '']), [], 'ดูอย่างเดียว: งานที่ยังตรวจไม่เสร็จไม่แสดงในรายการ');
+throws(function () use ($ins1) { insp_require_visible($ins1); }, ForbiddenError::class, 'ดูอย่างเดียว: เปิดงานที่ยังตรวจไม่เสร็จไม่ได้', 'ยังตรวจไม่เสร็จ');
+throws(function () use ($ins1) { insp_save_step($ins1, 2, ['serial' => 'X']); }, ForbiddenError::class, 'ดูอย่างเดียว: บันทึกไม่ได้', 'ดูได้อย่างเดียว');
 as_user($gm);
 $rolesSet = ['receiver' => [$staff], 'salesco' => [$staff, $viewer], 'engineer' => [$noperm]];
 insp_set_roles($rolesSet);
@@ -825,11 +827,11 @@ q('UPDATE sure_inspections SET engineer_id = NULL WHERE id = ?', [$ins4]);
 as_user($gm);
 insp_set_roles(['receiver' => [$staff], 'salesco' => [$staff], 'engineer' => []]);
 as_user($noperm);
-ok(!can_view_inspect(), 'เอาออกจากตำแหน่ง → ไม่เห็นงาน Inspect อีก');
+ok(can_view_inspect() && !can_edit_inspect(), 'เอาออกจากตำแหน่ง → เหลือดูอย่างเดียว');
 throws(function () use ($ins4) { insp_save_step($ins4, 3, ['visit_date' => '2026-10-01']); }, ForbiddenError::class, 'เอาออกแล้วบันทึกไม่ได้');
 eq(insp_waiting_for($noperm), 0, 'เอาออกแล้วไม่มีงานรอ');
 as_user($viewer);
-ok(!can_view_inspect(), 'Sales Co ที่ถูกเอาออก → ไม่เห็นงาน Inspect (สิทธิ์เดิมในหน้าบัญชีผู้ใช้ไม่มีผล)');
+ok(!can_edit_inspect() && insp_list(['status' => '']) === [], 'Sales Co ที่ถูกเอาออก → ดูอย่างเดียว และไม่เห็นงานที่ยังตรวจไม่เสร็จ');
 as_user($staff);
 insp_cancel($ins4, 'ทดสอบ');
 // ลบงานที่ลงผิด / ทดสอบ (Manager) — รหัสถัดไป = ลำดับสูงสุดของปี + 1
@@ -870,6 +872,13 @@ eq(insp_find($ins1)['status'], 'ready', 'แนบลิงก์ Inspect หน
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]) === $mgrNotesBefore + 1, 'Manager ได้รับแจ้งว่าพร้อมทำ Cost sheet');
 ok(count(insp_list(['status' => 'open', 'q' => '9914-9035'])) === 1, 'ค้นหางานด้วย Serial');
 ok(count(insp_list(['status' => '', 'mine' => '1'])) >= 1, 'กรองเฉพาะงานที่มอบหมายให้ฉัน');
+// คนที่ไม่อยู่ในตำแหน่งเห็นเครื่องที่ตรวจเสร็จแล้ว (ดูอย่างเดียว) แต่ไม่เห็นงานที่ยังกรอกไม่ครบ / ยกเลิก
+as_user($noperm);
+$seen = array_column(insp_list(['status' => '']), 'id');
+ok(in_array((string) $ins1, $seen, true) && !in_array((string) $ins2, $seen, true) && !in_array((string) $insX, $seen, true) && !in_array((string) $ins5, $seen, true), 'ดูอย่างเดียว: เห็นเครื่องที่ตรวจเสร็จแล้ว ไม่เห็นงานที่ยังไม่เสร็จ / ยกเลิก');
+ok(insp_require_visible($ins1)['code'] === 'SURE-INS001/2026', 'ดูอย่างเดียว: เปิดดูเครื่องที่ตรวจเสร็จแล้วได้');
+throws(function () use ($ins1) { insp_save_step($ins1, 4, ['onsite_condition' => 'แก้']); }, ForbiddenError::class, 'ดูอย่างเดียว: แก้เครื่องที่ตรวจเสร็จแล้วไม่ได้', 'ดูได้อย่างเดียว');
+throws(function () use ($insX) { insp_require_visible($insX); }, ForbiddenError::class, 'ดูอย่างเดียว: เปิดงานที่ยกเลิกไม่ได้');
 as_user($staff);
 throws(function () use ($ins1) { cost_start($ins1); }, ForbiddenError::class, 'พนักงานเปิด Cost sheet ไม่ได้');
 

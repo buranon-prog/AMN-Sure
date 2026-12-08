@@ -3,6 +3,23 @@
 // → พร้อมทำ Cost sheet (Manager / GM) → ส่งอนุมัติ → อนุมัติราคา (Manager ผู้รับผิดชอบต้นทุน)
 // รหัส: SURE-INS + ลำดับ 3 หลัก + / + ปี ค.ศ. เช่น SURE-INS001/2026 (เริ่มนับใหม่ทุกปี)
 
+/** สถานะของเครื่องที่ตรวจเสร็จแล้ว (ตรวจหน้างาน + แนบลิงก์ครบ) — คนที่ไม่อยู่ในตำแหน่งเห็นเฉพาะงานเหล่านี้ (ไม่รวมงานยกเลิก) */
+const INSP_DONE_STATUSES = ['ready', 'costing', 'submitted', 'approved'];
+
+/** ผู้ใช้คนนี้เห็นงานนี้ไหม: ผู้รับผิดชอบ / Manager เห็นทุกงาน · คนอื่นเห็นเฉพาะเครื่องที่ตรวจเสร็จแล้ว */
+function insp_visible(array $i): bool
+{
+    return can_edit_inspect() || (can_view_inspect() && in_array($i['status'], INSP_DONE_STATUSES, true));
+}
+
+function insp_require_visible(int $id): array
+{
+    require_inspect_view();
+    $i = insp_require($id);
+    if (!insp_visible($i)) throw new ForbiddenError('งานนี้ยังตรวจไม่เสร็จ — ดูได้เมื่อตรวจหน้างานครบแล้ว');
+    return $i;
+}
+
 function insp_status_labels(): array
 {
     return [
@@ -275,6 +292,7 @@ function insp_list(array $f): array
 {
     $where = ['1 = 1'];
     $p = [];
+    if (!can_edit_inspect()) $where[] = "i.status IN ('" . implode("', '", INSP_DONE_STATUSES) . "')"; // ดูอย่างเดียว: เฉพาะเครื่องที่ตรวจเสร็จแล้ว
     if (($f['status'] ?? '') === 'open') {
         $where[] = "i.status NOT IN ('approved', 'cancelled')";
     } elseif (s($f['status'] ?? null) !== null) {

@@ -21,7 +21,7 @@
   </fieldset>
   <fieldset data-show-when="f_role=EMPLOYEE">
     <legend>งาน Inspect เครื่องมือสอง (สำหรับพนักงาน)</legend>
-    <p class="mb-0"><?php if (!empty($inspRoles)): ?>อยู่ในตำแหน่ง: <b><?= e(implode(', ', $inspRoles)) ?></b> — เห็นเมนูงาน Inspect และกรอกได้ทุกขั้น<?php else: ?><span class="muted">ไม่ได้อยู่ในตำแหน่งผู้รับผิดชอบ — ไม่เห็นเมนูงาน Inspect</span><?php endif; ?></p>
+    <p class="mb-0"><?php if (!empty($inspRoles)): ?>อยู่ในตำแหน่ง: <b><?= e(implode(', ', $inspRoles)) ?></b> — เห็นเมนูงาน Inspect และกรอกได้ทุกขั้น<?php else: ?><span class="muted">ไม่ได้อยู่ในตำแหน่งผู้รับผิดชอบ — ดูเครื่องที่ตรวจเสร็จแล้วได้อย่างเดียว</span><?php endif; ?></p>
     <p class="hint">GM ตั้งตำแหน่งที่<?php if (is_gm()): ?> <a href="<?= e(url('cost.settings')) ?>#insp-roles">ตั้งค่าเครื่องมือสอง</a><?php else: ?> ตั้งค่าเครื่องมือสอง<?php endif; ?></p>
   </fieldset>
   <div class="form-actions"><button class="btn primary" type="submit">บันทึก</button><a class="btn" href="<?= e(url('users')) ?>">กลับ</a></div>

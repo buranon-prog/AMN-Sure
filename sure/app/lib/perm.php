@@ -75,29 +75,30 @@ function insp_has_role(string $role): bool
 }
 
 /**
- * งาน Inspect เห็นได้เฉพาะ Manager และคนที่ GM ใส่ในตำแหน่ง (ผู้รับเรื่อง / Sales Co / Service Engineer) — คนอื่นไม่เห็นเมนูเลย
- * (2.2.1: สิทธิ์ "งาน Inspect" ในหน้าบัญชีผู้ใช้เลิกใช้ — ข้อมูลเดิมใน user_permissions คงไว้แต่ไม่มีผล)
+ * งาน Inspect (2.3.1): ทุกคนที่เข้าสู่ระบบดูได้ — คนที่ไม่อยู่ในตำแหน่งเห็นเฉพาะเครื่องที่ตรวจเสร็จแล้ว (insp_visible) และดูอย่างเดียว
+ * (สิทธิ์ "งาน Inspect" ในหน้าบัญชีผู้ใช้เลิกใช้ตั้งแต่ 2.2.1 — ข้อมูลเดิมใน user_permissions คงไว้แต่ไม่มีผล)
  */
 function can_view_inspect(): bool
+{
+    return current_user() !== null;
+}
+
+/** เห็นทุกงาน + กรอกได้ทุกขั้น (ไม่แบ่งขั้น สลับกันกรอกได้): Manager และคนที่ GM ใส่ในตำแหน่ง ผู้รับเรื่อง / Sales Co / Service Engineer */
+function can_edit_inspect(): bool
 {
     $u = current_user();
     return $u !== null && ($u['role'] === ROLE_MANAGER || !empty($u['insp_roles']));
 }
 
-/** ไม่แบ่งขั้น: คนในตำแหน่งใดก็ได้กรอกได้ทุกขั้น (สลับกันกรอกจนจบงาน) · ตำแหน่งใช้กำหนดว่าใครได้แจ้งเตือน / งานรอ */
-function can_edit_inspect(): bool
-{
-    return can_view_inspect();
-}
-
 function require_inspect_view(): void
 {
-    if (!can_view_inspect()) throw new ForbiddenError('งาน Inspect ใช้ได้เฉพาะผู้รับผิดชอบที่ GM ใส่ในตำแหน่ง — ติดต่อ GM');
+    if (!can_view_inspect()) throw new ForbiddenError('กรุณาเข้าสู่ระบบ');
 }
 
 function require_inspect_edit(): void
 {
     require_inspect_view();
+    if (!can_edit_inspect()) throw new ForbiddenError('ดูได้อย่างเดียว — แก้ไขงาน Inspect ได้เฉพาะผู้รับผิดชอบที่ GM ใส่ในตำแหน่ง');
 }
 
 /** ผู้อนุมัติราคาใน cost sheet (Manager ที่รับผิดชอบต้นทุน) — GM เปลี่ยนได้ในหน้าตั้งค่าเครื่องมือสอง */

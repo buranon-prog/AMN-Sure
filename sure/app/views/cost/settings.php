@@ -9,7 +9,7 @@
 <form method="post" action="<?= e(url('cost.insp_roles')) ?>" class="card" id="insp-roles">
   <?= csrf_field() ?>
   <h2>ผู้รับผิดชอบงาน Inspect (งานประจำ)</h2>
-  <p class="muted">คนในตำแหน่งเห็นงาน Inspect และกรอกได้ทุกขั้น · ไม่อยู่ในตำแหน่ง = ไม่เห็นเมนู</p>
+  <p class="muted">คนในตำแหน่งเห็นทุกงานและกรอกได้ทุกขั้น · คนอื่นดูได้อย่างเดียว เฉพาะเครื่องที่ตรวจเสร็จแล้ว</p>
   <?php $inAny = function ($uid) use ($roles) { foreach ($roles as $m) if (isset($m[$uid])) return true; return false; }; ?>
   <div class="role-grid">
   <?php foreach (insp_roles() as $role => [$label, $stepLabel]): ?>
@@ -30,7 +30,7 @@
 <div class="card narrow-left">
   <h2>สิทธิ์ของแต่ละขั้น</h2>
   <ul class="list-plain">
-    <li><b>งาน Inspect</b> — ผู้รับผิดชอบประจำตำแหน่งด้านบน (ทุกตำแหน่งกรอกได้ทุกขั้น) และ Manager ทุกคน · คนอื่นไม่เห็นเมนู</li>
+    <li><b>งาน Inspect</b> — ผู้รับผิดชอบประจำตำแหน่งด้านบน (ทุกตำแหน่งกรอกได้ทุกขั้น) และ Manager ทุกคน · คนอื่นดูเครื่องที่ตรวจเสร็จแล้วได้อย่างเดียว</li>
     <li><b>ลบงาน Inspect</b> (ลงผิด / ทดสอบ) — Manager เท่านั้น · ลบงานล่าสุดของปีแล้วรหัสนั้นกลับมาใช้กับงานถัดไป</li>
     <li><b>Cost sheet</b> — Manager และ GM เท่านั้น (ดูและกรอกราคาประเมิน)</li>
     <li><b>อนุมัติราคา + ราคาจริง</b> — ผู้อนุมัติที่เลือกด้านบนเท่านั้น</li>

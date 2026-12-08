@@ -9,7 +9,7 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 ?>
 <div class="crumbs"><a href="<?= e(url('inspect')) ?>">งาน Inspect</a> › <?= e($i['code']) ?></div>
 <div class="page-head">
-  <div><h1><?= e($i['code']) ?></h1><div class="sub"><?= insp_status_badge($i['status']) ?> <?= e($i['clinic']) ?> · รับแจ้ง <?= e(d($i['received_date'])) ?><?= $i['device_id'] ? ' · เครื่องใน SURE: <a href="' . e(url('devices.edit', ['id' => $i['device_id']])) . '">' . e($i['device_id']) . '</a>' : '' ?></div></div>
+  <div><h1><?= e($i['code']) ?></h1><div class="sub"><?= insp_status_badge($i['status']) ?><?= can_edit_inspect() ? '' : ' <span class="badge gray">ดูอย่างเดียว</span>' ?> <?= e($i['clinic']) ?> · รับแจ้ง <?= e(d($i['received_date'])) ?><?= $i['device_id'] ? ' · เครื่องใน SURE: <a href="' . e(url('devices.edit', ['id' => $i['device_id']])) . '">' . e($i['device_id']) . '</a>' : '' ?></div></div>
   <div class="actions">
     <?php if (is_manager() && in_array($i['status'], ['ready', 'costing', 'submitted', 'approved'], true)): ?><a class="btn primary" href="<?= e(url('cost.edit', ['id' => $id])) ?>"><?= $cost ? 'เปิด Cost sheet' : 'เริ่มทำ Cost sheet' ?></a><?php endif; ?>
   </div>
