@@ -37,6 +37,7 @@ $positions = option_values('staffrole');
 </section>
 
 <div>
+<?php if (line_feature()): ?>
 <section class="card" id="line">
   <h2>แจ้งเตือนทาง LINE</h2>
   <?php if (!line_configured()): ?>
@@ -56,6 +57,7 @@ $positions = option_values('staffrole');
     <?= post_button('hr.line_code', [], $line && $line['code'] ? 'ขอรหัสใหม่' : 'รับรหัสเชื่อม LINE', ['class' => 'primary']) ?>
   <?php endif; ?>
 </section>
+<?php endif; ?>
 
 <section class="card">
   <h2>วันลาปี <?= e(date('Y')) ?> (อนุมัติแล้ว)</h2>

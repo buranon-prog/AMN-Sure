@@ -4,7 +4,20 @@
 // - ผู้ใช้ผูก LINE เอง: ระบบออกรหัส SURE-123456 → ผู้ใช้พิมพ์รหัสนั้นในแชท LINE OA → line-webhook.php จับคู่ userId
 // - webhook ตอบกลับเฉพาะข้อความที่เป็นรหัสผูกบัญชีเท่านั้น ข้อความอื่นของลูกค้าที่ทักเข้า OA ไม่ถูกแตะ
 
+// พักไว้ก่อน: ฟังก์ชัน LINE ทั้งหมด (เมนู, การ์ดผูก LINE, webhook, การส่ง) ซ่อน/ปิด จนกว่าจะใส่ 'line_oa' => true ใน app/config.php
+
 const LINE_CODE_MINUTES = 15;
+
+/** เปิดใช้ฟังก์ชัน LINE OA หรือยัง (สวิตช์ใน app/config.php — ค่าเริ่มต้น ปิด) */
+function line_feature(): bool
+{
+    return config('line_oa', false) === true;
+}
+
+function line_require_feature(): void
+{
+    if (!line_feature()) throw new NotFoundError('ไม่พบหน้านี้');
+}
 
 function line_api_base(): string
 {
@@ -13,7 +26,7 @@ function line_api_base(): string
 
 function line_configured(): bool
 {
-    return setting('line_enabled') === '1' && (string) setting('line_channel_secret', '') !== '' && (string) setting('line_channel_token', '') !== '';
+    return line_feature() && setting('line_enabled') === '1' && (string) setting('line_channel_secret', '') !== '' && (string) setting('line_channel_token', '') !== '';
 }
 
 /** Basic ID ของ OA เช่น @amnsure (ใช้ทำลิงก์เพิ่มเพื่อน) */

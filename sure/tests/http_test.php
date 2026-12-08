@@ -589,13 +589,20 @@ if ($m->last['status'] !== 200) {
 section('v2.0: หน้าใหม่เปิดได้ และสิทธิ์ของแต่ละหน้า');
 $m->get('gm');
 $isGm = $m->last['status'] === 200;
+// สวิตช์ LINE ('line_oa' ใน config ของ server): ปิด → หน้า line = 404 ทุกคน · เปิด → GM 200 / คนอื่น 403
+$m->get('line');
+$lineOn = $m->last['status'] === ($isGm ? 200 : 403);
+echo '  (LINE OA ' . ($lineOn ? 'เปิด' : 'พักไว้') . " บน server นี้)\n";
 $mgrPages = ['home', 'notifications', 'inspect', 'inspect.new', 'cost', 'cost.signature', 'hr', 'hr.tasks', 'hr.leave', 'hr.profile'];
-if ($isGm) $mgrPages = array_merge($mgrPages, ['hr.team', 'line', 'cost.settings']);
+if ($isGm) $mgrPages = array_merge($mgrPages, ['hr.team', 'cost.settings']);
+if ($isGm && $lineOn) $mgrPages[] = 'line';
 foreach ($mgrPages as $p) { $m->get($p); $m->okPage($p); }
 $m->get('hr', ['period' => '2026']);
 $m->okPage('hr ทั้งปี');
 foreach (['hr', 'hr.tasks', 'hr.leave', 'hr.profile', 'notifications'] as $p) { $e->get($p); $e->okPage("พนักงาน $p"); no_leak($e, "พนักงาน $p"); }
-foreach (['inspect', 'inspect.new', 'cost', 'cost.settings', 'cost.signature', 'hr.team', 'line'] as $p) { $e->get($p); ok($e->last['status'] === 403, "พนักงาน (ไม่มีสิทธิ์ Inspect) เปิด $p → 403"); }
+foreach (['inspect', 'inspect.new', 'cost', 'cost.settings', 'cost.signature', 'hr.team'] as $p) { $e->get($p); ok($e->last['status'] === 403, "พนักงาน (ไม่มีสิทธิ์ Inspect) เปิด $p → 403"); }
+$e->get('line');
+ok($e->last['status'] === ($lineOn ? 403 : 404), 'พนักงานเปิดหน้า ตั้งค่า LINE → ' . ($lineOn ? 403 : 404));
 ok(strpos($e->last['body'], 'r=cost"') === false, 'พนักงานไม่เห็นเมนู Cost sheet');
 
 if (!$isGm) {
@@ -727,7 +734,7 @@ if (!$isGm) {
     $e->post('notifications.open', ['id' => $mm[1] ?? '0']);
     ok(strpos((string) $e->last['location'], 'r=hr.tasks') !== false, 'กดแจ้งเตือน → ไปหน้างาน');
 
-    section('v2.0: LINE webhook');
+    section('v2.0: LINE webhook' . ($lineOn ? '' : ' (พักไว้ — ต้องปิดทุกทาง)'));
     $wh = function ($body, $sig) use ($base) {
         $ch = curl_init($base . '/line-webhook.php');
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Line-Signature: ' . $sig], CURLOPT_TIMEOUT => 30]);
@@ -736,6 +743,15 @@ if (!$isGm) {
         curl_close($ch);
         return $code;
     };
+  if (!$lineOn) {
+    ok($wh('{"events":[]}', 'bad') === 404, 'webhook ตอนพัก LINE → 404');
+    $m->get('home');
+    ok(strpos($m->last['body'], 'r=line"') === false && strpos($m->last['body'], 'ข้อมูลของฉัน & LINE') === false, 'GM ไม่เห็นเมนู ตั้งค่า LINE');
+    $e->get('hr.profile');
+    ok($e->last['status'] === 200 && strpos($e->last['body'], 'id="line"') === false && strpos($e->last['body'], 'รับรหัสเชื่อม LINE') === false, 'หน้าข้อมูลของฉันไม่มีการ์ดผูก LINE');
+    $e->post('hr.line_code', []);
+    ok($e->last['status'] === 404, 'ขอรหัสผูก LINE ตอนพัก → 404');
+  } else {
     ok($wh('{"events":[]}', 'bad') === 401, 'webhook ลายเซ็นไม่ถูก → 401');
     $secret = 'httptestsecret0123456789abcdefgh';
     $m->post('line.save', ['channel_secret' => $secret, 'channel_token' => 'test-token-0123456789abcdefghijklmnopqrstuvwxyz', 'oa_id' => '@amnsure', 'enabled' => '1']);
@@ -753,6 +769,7 @@ if (!$isGm) {
     ok(strpos($e->last['body'], 'เชื่อม LINE แล้ว') !== false, 'พนักงานส่งรหัสในแชท LINE OA → เชื่อมบัญชีสำเร็จ');
     $e->post('hr.line_unlink', []);
     $m->post('line.save', ['oa_id' => '@amnsure']);
+  }
 }
 
 section('ล้างข้อมูลที่ test สร้าง (Manager ลบ) — รันซ้ำได้');

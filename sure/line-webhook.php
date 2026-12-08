@@ -15,6 +15,11 @@ if (!app_installed()) {
     http_response_code(503);
     exit;
 }
+if (!line_feature()) {
+    // ฟังก์ชัน LINE ยังพักไว้ ('line_oa' ใน app/config.php)
+    http_response_code(404);
+    exit;
+}
 try {
     db_assert_ours();
     $body = (string) file_get_contents('php://input');

@@ -687,6 +687,7 @@ $lineLog = sys_get_temp_dir() . '/sure-line-' . getmypid() . '.log';
 $lineProc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $linePort, __DIR__ . '/fake_line.php'], [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $lp, null, ['FAKE_LINE_LOG' => $lineLog]);
 for ($w = 0; $w < 50 && !@fsockopen('127.0.0.1', $linePort); $w++) usleep(100000);
 $GLOBALS['APP_CONFIG']['line_api_base'] = 'http://127.0.0.1:' . $linePort;
+$GLOBALS['APP_CONFIG']['line_oa'] = true; // เปิดสวิตช์ LINE (ค่าเริ่มต้นปิด) เพื่อทดสอบฟังก์ชัน
 ok(!line_configured(), 'ยังไม่ตั้งค่า = ไม่ส่ง LINE');
 setting_set('line_channel_secret', 'secret0123456789secret0123456789');
 setting_set('line_channel_token', 'good-token-0123456789abcdefghijklmnopqrstuvwxyz');
@@ -717,6 +718,20 @@ ok(strpos((string) val('SELECT line_error FROM notifications WHERE id = ?', [$ni
 setting_set('line_channel_token', 'good-token-0123456789abcdefghijklmnopqrstuvwxyz');
 line_unlink($staff);
 ok(!val('SELECT line_user_id FROM line_links WHERE user_id = ?', [$staff]), 'ยกเลิกการเชื่อม LINE');
+
+section('LINE OA พักไว้ (ค่าเริ่มต้น): ไม่ส่ง LINE แม้ตั้งค่าและผูกบัญชีไว้');
+unset($GLOBALS['APP_CONFIG']['line_oa']);
+q('UPDATE line_links SET line_user_id = ?, linked_at = ? WHERE user_id = ?', ['Ustaff1', now(), $staff]);
+ok(!line_feature() && !line_configured(), 'ไม่มี line_oa ใน config = ปิด (แม้ตั้งค่า LINE ครบและเปิดใช้งาน)');
+$logLines = function () use ($lineLog) { return count(array_filter(explode("\n", (string) @file_get_contents($lineLog)))); };
+$beforeLog = $logLines();
+$nid = notify($staff, 'task', 'แจ้งเตือนตอนพัก LINE');
+ok($nid !== null && val('SELECT line_status FROM notifications WHERE id = ?', [$nid]) === null && $logLines() === $beforeLog, 'แจ้งเตือนในระบบยังมาตามปกติ แต่ไม่ส่งออกไป LINE');
+throws(function () { line_require_feature(); }, NotFoundError::class, 'หน้า ตั้งค่า LINE / ผูก LINE → ไม่พบหน้า');
+$GLOBALS['APP_CONFIG']['line_oa'] = 'true';
+ok(!line_feature(), "เปิดได้ด้วยค่า true เท่านั้น ('true' แบบข้อความไม่นับ)");
+unset($GLOBALS['APP_CONFIG']['line_oa']);
+line_unlink($staff);
 
 section('งาน Inspect: สิทธิ์ + ขั้นตอน + รหัส');
 as_user($viewer);

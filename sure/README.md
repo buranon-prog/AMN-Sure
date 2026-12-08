@@ -7,7 +7,8 @@
 - **งาน Inspect** เครื่องมือสอง `SURE-INS###/ปี` 4 ขั้น (รับเรื่อง → ข้อมูลเครื่อง → ตรวจหลังบ้าน → ตรวจหน้างาน) · สิทธิ์โมดูล `INSPECT` แยกจาก `SURE`
 - **Cost sheet** ตามแบบ `Cost_Sheet_SURE.xlsx` ครบทุกหัวข้อ (ประเมิน vs จริง) → อนุมัติด้วยราคา + ลายเซ็นวาดมือ → PDF (mPDF, ฟอนต์ Garuda) รายเครื่อง/รวม/ZIP → สร้างเครื่อง + ต้นทุนใน SURE — Manager เท่านั้น
 - **HR**: ข้อมูลพนักงาน ตำแหน่ง ประวัติ เอกสาร · การลา (GM อนุมัติ) · งาน & ปฏิทินรายคน · Dashboard รายเดือน/ปี + Goal/KPI · ทุกคนเห็นของตัวเอง GM เห็นทุกคน
-- **แจ้งเตือน**: ตาราง `notifications` (หน้าแรก + กระดิ่ง) + LINE Messaging API ของ OA บริษัท (`line-webhook.php` ผูกบัญชีด้วยรหัส) + `cron.php` รายวัน
+- **แจ้งเตือน**: ตาราง `notifications` (หน้าแรก + กระดิ่ง) + `cron.php` รายวัน + LINE Messaging API ของ OA บริษัท (`line-webhook.php` ผูกบัญชีด้วยรหัส)
+  — **LINE พักไว้**: เปิดด้วย `'line_oa' => true` ใน `app/config.php` (`line_feature()`) · ปิด = ไม่มีเมนู/การ์ด, webhook 404, ไม่ส่งออก
 - session ไม่ใช้งาน 2 ชั่วโมงหลุด (เก็บไฟล์ session ใน `storage/sessions` ไม่ให้ GC กลางของ cPanel ลบก่อนเวลา)
 
 ## โครงสร้าง

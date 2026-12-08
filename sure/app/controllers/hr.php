@@ -115,6 +115,7 @@ function c_hr_post_doc_delete(): void
 
 function c_hr_post_line_code(): void
 {
+    line_require_feature();
     if (!line_configured()) throw new AppError('ยังไม่ได้ตั้งค่า LINE OA — แจ้ง GM');
     $code = line_new_code();
     flash('success', 'รหัสผูก LINE ของคุณ: ' . $code . ' — พิมพ์ส่งในแชท LINE OA ภายใน ' . LINE_CODE_MINUTES . ' นาที');
@@ -123,6 +124,7 @@ function c_hr_post_line_code(): void
 
 function c_hr_post_line_unlink(): void
 {
+    line_require_feature();
     line_unlink((string) current_user_id());
     flash('success', 'ยกเลิกการเชื่อม LINE แล้ว');
     redirect('hr.profile', [], 'line');
