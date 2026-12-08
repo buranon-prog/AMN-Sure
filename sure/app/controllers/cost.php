@@ -158,15 +158,15 @@ function c_cost_settings(): void
     $managers = [];
     foreach (all('SELECT id, name FROM users WHERE role = ? AND active = 1 ORDER BY name', [ROLE_MANAGER]) as $r) $managers[$r['id']] = $r['name'];
     render('cost/settings', ['title' => 'ตั้งค่าเครื่องมือสอง', 'managers' => $managers, 'approver' => cost_approver_id(),
-        'people' => insp_engineer_options(), 'defaults' => insp_default_people()]);
+        'roles' => insp_role_members(), 'people' => hr_member_options()]);
 }
 
-/** ผู้รับผิดชอบเริ่มต้นของงาน Inspect ใหม่ */
-function c_cost_post_insp_defaults(): void
+/** ผู้รับผิดชอบประจำตำแหน่งของงาน Inspect (งานประจำ) */
+function c_cost_post_insp_roles(): void
 {
-    insp_set_defaults($_POST);
-    flash('success', 'บันทึกผู้รับผิดชอบเริ่มต้นของงาน Inspect แล้ว (ใช้กับงานที่รับแจ้งใหม่)');
-    redirect('cost.settings');
+    insp_set_roles((array) ($_POST['roles'] ?? []));
+    flash('success', 'บันทึกผู้รับผิดชอบงาน Inspect แล้ว — คนที่เพิ่มใหม่ได้รับแจ้งเตือน · คนที่เอาออกจะไม่เห็นขั้นนั้นอีก');
+    redirect('cost.settings', [], 'insp-roles');
 }
 
 function c_cost_post_settings(): void

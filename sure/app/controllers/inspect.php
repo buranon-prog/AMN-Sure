@@ -1,5 +1,5 @@
 <?php
-// เครื่องมือสอง: งาน Inspect (ผู้มีสิทธิ์ Inspect ดู/แก้ · Manager ทำได้ทุกอย่าง)
+// เครื่องมือสอง: งาน Inspect (ผู้มีสิทธิ์ Inspect ดู/แก้ · ผู้รับผิดชอบประจำตำแหน่งทำขั้นของตัวเอง · Manager ทำได้ทุกอย่าง)
 
 function c_inspect_index(): void
 {
@@ -11,7 +11,7 @@ function c_inspect_index(): void
 
 function c_inspect_new(): void
 {
-    require_inspect_edit();
+    require_inspect_step(1);
     $year = (int) substr(sure_today(), 0, 4);
     render('inspect/new', ['title' => 'รับแจ้ง Inspect', 'nextCode' => insp_code(insp_next_seq($year), $year), 'customers' => insp_customer_options()]);
 }
@@ -27,7 +27,7 @@ function c_inspect_view(): void
 {
     require_inspect_view();
     $i = insp_require((int) get('id', 0));
-    render('inspect/view', ['title' => $i['code'], 'i' => $i, 'engineers' => insp_engineer_options(), 'customers' => insp_customer_options(),
+    render('inspect/view', ['title' => $i['code'], 'i' => $i, 'roles' => insp_role_members(), 'customers' => insp_customer_options(),
         'cost' => is_manager() ? cost_find((int) $i['id']) : null]);
 }
 
@@ -40,13 +40,12 @@ function c_inspect_post_step(): void
     redirect('inspect.view', ['id' => $id], 'step' . $step);
 }
 
-/** GM มอบหมาย / เปลี่ยนผู้รับผิดชอบงาน */
-function c_inspect_post_assign(): void
+/** Manager ลบงานที่ลงผิด / ลงทดสอบ */
+function c_inspect_post_delete(): void
 {
-    $id = (int) post('id', 0);
-    insp_assign($id, $_POST);
-    flash('success', 'บันทึกผู้รับผิดชอบแล้ว — แจ้งเตือนคนที่ได้รับมอบหมายแล้ว');
-    redirect('inspect.view', ['id' => $id], 'people');
+    [$code, $reused] = insp_delete((int) post('id', 0));
+    flash('success', 'ลบงาน ' . $code . ' แล้ว — ' . ($reused ? 'งานที่รับแจ้งถัดไปจะใช้รหัส ' . $code : 'รหัสนี้จะไม่ถูกนำกลับมาใช้ เพราะมีงานที่ใหม่กว่าแล้ว'));
+    redirect('inspect');
 }
 
 function c_inspect_post_cancel(): void

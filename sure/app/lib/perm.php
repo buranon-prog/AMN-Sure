@@ -67,10 +67,36 @@ function require_manager(): void
 
 // ---------------------------------------------------------------- เครื่องมือสอง (Inspect + Cost sheet)
 
+/** ตำแหน่งผู้รับผิดชอบงาน Inspect → ขั้นที่ทำได้ */
+const INSP_ROLE_STEPS = ['receiver' => [1], 'salesco' => [2], 'engineer' => [3, 4]];
+
+/** อยู่ในตำแหน่งนี้ไหม (receiver | salesco | engineer) — GM ใส่ / เอาออกที่หน้า ตั้งค่าเครื่องมือสอง */
+function insp_has_role(string $role): bool
+{
+    $u = current_user();
+    return $u !== null && in_array($role, $u['insp_roles'] ?? [], true);
+}
+
 function can_view_inspect(): bool
 {
     $u = current_user();
-    return $u !== null && ($u['role'] === ROLE_MANAGER || $u['insp_view'] === 1);
+    return $u !== null && ($u['role'] === ROLE_MANAGER || $u['insp_view'] === 1 || !empty($u['insp_roles']));
+}
+
+/** ทำขั้นนี้ได้ไหม: Manager / สิทธิ์ "แก้ไขงาน Inspect" (ทุกขั้น) / คนในตำแหน่งของขั้นนั้น */
+function insp_can_step(int $step): bool
+{
+    if (can_edit_inspect()) return true;
+    foreach (INSP_ROLE_STEPS as $role => $steps) {
+        if (in_array($step, $steps, true) && insp_has_role($role)) return true;
+    }
+    return false;
+}
+
+function require_inspect_step(int $step): void
+{
+    require_inspect_view();
+    if (!insp_can_step($step)) throw new ForbiddenError('ขั้นนี้ทำได้เฉพาะผู้รับผิดชอบประจำตำแหน่งของขั้นนี้ หรือ Manager');
 }
 
 function can_edit_inspect(): bool

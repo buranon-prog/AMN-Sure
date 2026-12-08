@@ -402,3 +402,8 @@ a.stat.link-stat:hover { border-color: var(--brand); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .live-banner { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 60; background: var(--brand, #0f766e); color: #fff; border: 0; border-radius: 999px;
   padding: 8px 18px; font: inherit; font-weight: 600; box-shadow: 0 6px 18px rgba(16, 24, 40, .2); cursor: pointer; }
+/* ผู้รับผิดชอบงาน Inspect ประจำตำแหน่ง */
+.role-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.role-box { margin: 0; }
+.role-box legend { font-weight: 600; }
+.role-box .check-list { flex-direction: column; flex-wrap: nowrap; gap: 6px; max-height: 240px; border: 0; padding: 4px 0 8px; }

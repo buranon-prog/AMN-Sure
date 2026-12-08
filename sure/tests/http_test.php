@@ -631,18 +631,36 @@ if (!$isGm) {
     $e->post('inspect.step', ['id' => $iid, 'step' => 2, 'serial' => 'HTTP-SN-' . $suffix, 'brand' => 'Candela', 'model' => 'GentleMax Pro', 'device_name' => 'Long Pulse Nd Yag / 755', 'amn_no' => 'A' . $suffix]);
     $e->follow();
     ok(strpos((string) $e->flashSuccess(), 'บันทึกขั้นที่ 2') === 0, 'Sales Co ลงข้อมูลเครื่อง');
-    // 2.1: GM มอบหมาย / เปลี่ยนผู้รับผิดชอบ (ผู้รับเรื่อง · Sales Co · Service Engineer)
-    $e->post('inspect.assign', ['id' => $iid, 'engineer_id' => $sid]);
-    ok($e->last['status'] === 403, 'พนักงานมอบหมายผู้รับผิดชอบไม่ได้ (GM เท่านั้น)');
-    $m->get('inspect.view', ['id' => $iid]);
-    ok(strpos($m->last['body'], 'บันทึกผู้รับผิดชอบ') !== false && strpos($m->last['body'], 'name="salesco_id"') !== false, 'GM เห็นกล่องมอบหมายผู้รับผิดชอบ');
-    $m->post('inspect.assign', ['id' => $iid, 'receiver_id' => $sid, 'salesco_id' => $sid, 'engineer_id' => $sid]);
+    // 2.2: ผู้รับผิดชอบประจำตำแหน่ง — พนักงานที่ไม่มีสิทธิ์ Inspect เลย ได้ทำขั้นของตัวเองเพราะอยู่ในตำแหน่ง
+    $m->post('users.save', ['id' => $sid, 'name' => 'ทดสอบ staff', 'email' => $su, 'role' => 'EMPLOYEE', 'active' => '1', 'can_view' => '1', 'can_edit' => '1']);
+    $e->get('inspect');
+    ok($e->last['status'] === 403, 'เอาสิทธิ์ Inspect ออก → พนักงานเปิดงาน Inspect ไม่ได้');
+    $m->get('cost.settings');
+    ok(strpos($m->last['body'], 'name="roles[engineer][]"') !== false && strpos($m->last['body'], 'name="roles[salesco][]"') !== false && strpos($m->last['body'], 'name="roles[receiver][]"') !== false, 'GM เห็นฟอร์มผู้รับผิดชอบประจำตำแหน่ง 3 ตำแหน่ง');
+    // เก็บคนที่อยู่ในตำแหน่งเดิมไว้ (ไม่ทับข้อมูลจริงของ server)
+    preg_match_all('/name="roles\[(\w+)\]\[\]" value="([0-9a-f-]{36})" checked/', $m->last['body'], $cm, PREG_SET_ORDER);
+    $origRoles = ['receiver' => [], 'salesco' => [], 'engineer' => []];
+    foreach ($cm as $c) if ($c[2] !== $sid) $origRoles[$c[1]][] = $c[2];
+    $e->post('cost.insp_roles', ['roles' => ['engineer' => [$sid]]]);
+    ok($e->last['status'] === 403, 'พนักงานตั้งผู้รับผิดชอบเองไม่ได้ (GM เท่านั้น)');
+    $withMe = $origRoles;
+    $withMe['engineer'][] = $sid;
+    $m->post('cost.insp_roles', ['roles' => $withMe]);
     $m->follow();
-    ok($m->flashHas('บันทึกผู้รับผิดชอบแล้ว'), 'GM มอบหมาย Sales Co + Service Engineer');
+    ok($m->flashHas('บันทึกผู้รับผิดชอบงาน Inspect แล้ว') && preg_match('/value="' . preg_quote($sid, '/') . '" checked/', $m->last['body']) === 1, 'GM ใส่พนักงานเป็น Service Engineer ประจำตำแหน่ง');
     $e->get('notifications');
-    ok(strpos($e->last['body'], 'คุณเป็น Service Engineer ของงาน') !== false && strpos($e->last['body'], 'คุณเป็น Sales Co ของงาน') !== false, 'พนักงานได้รับแจ้งว่าได้รับมอบหมาย');
+    ok(strpos($e->last['body'], 'คุณได้รับมอบหมายเป็น Service Engineer ของงาน Inspect') !== false, 'พนักงานได้รับแจ้งว่าได้รับมอบหมาย');
+    $e->get('inspect');
+    ok($e->last['status'] === 200 && strpos($e->last['body'], 'r=inspect"') !== false && strpos($e->last['body'], '+ รับแจ้ง Inspect') === false, 'อยู่ในตำแหน่ง → เห็นเมนูงาน Inspect (ไม่มีปุ่มรับแจ้ง เพราะไม่ใช่ผู้รับเรื่อง)');
     $e->get('inspect.view', ['id' => $iid]);
-    ok(strpos($e->last['body'], 'บันทึกผู้รับผิดชอบ') === false && strpos($e->last['body'], 'Service Engineer: ทดสอบ staff') !== false, 'พนักงานเห็นชื่อผู้รับผิดชอบ (แก้ไม่ได้)');
+    ok(strpos($e->last['body'], 'name="step" value="3"') !== false && strpos($e->last['body'], 'name="step" value="4"') !== false && strpos($e->last['body'], 'name="step" value="2"') === false && strpos($e->last['body'], 'name="step" value="1"') === false, 'Service Engineer เห็นฟอร์มขั้น 3–4 เท่านั้น');
+    ok(preg_match('#<b>Service Engineer</b>.*?ประจำตำแหน่ง:</span>[^<]*ทดสอบ staff#s', $e->last['body']) === 1, 'กล่องผู้รับผิดชอบแสดงชื่อในตำแหน่ง');
+    $e->get('inspect.new');
+    ok($e->last['status'] === 403, 'Service Engineer รับแจ้งงานใหม่ไม่ได้');
+    $e->post('inspect.step', ['id' => $iid, 'step' => 2, 'serial' => 'X']);
+    ok($e->last['status'] === 403, 'Service Engineer แก้ข้อมูลเครื่อง (ขั้น 2) ไม่ได้');
+    $e->get('home');
+    ok(strpos($e->last['body'], 'งาน Inspect ที่รอขั้นของฉัน') !== false, 'หน้าแรก: งาน Inspect ที่รอขั้นของฉัน');
     $e->get('inspect', ['mine' => 1]);
     ok(strpos($e->last['body'], 'คลินิกทดสอบ ' . $suffix) !== false, 'งานขึ้นใน "งานของฉัน"');
     $e->post('inspect.step', ['id' => $iid, 'step' => 3, 'visit_date' => $today, 'backend_condition' => 'ใช้งานได้ 80%']);
@@ -654,6 +672,32 @@ if (!$isGm) {
     ok($e->last['status'] === 403, 'พนักงานเปิด Cost sheet → 403');
     $m->get('home');
     ok(strpos($m->last['body'], 'พร้อมทำ Cost sheet') !== false, 'หน้าแรกของ Manager มีงานพร้อมทำ Cost sheet + แจ้งเตือน');
+    // เอาออกจากตำแหน่ง → หายทันที
+    $m->post('cost.insp_roles', ['roles' => $origRoles]);
+    $e->get('inspect');
+    ok($e->last['status'] === 403 && strpos($e->last['body'], 'r=inspect"') === false, 'GM เอาออกจากตำแหน่ง → เมนูและหน้างาน Inspect หายทันที');
+    $e->post('inspect.step', ['id' => $iid, 'step' => 3, 'backend_condition' => 'x']);
+    ok($e->last['status'] === 403, 'เอาออกแล้วบันทึกขั้นไม่ได้');
+    // 2.2: ลบงานที่ลงผิด / ทดสอบ (Manager) — ลบงานล่าสุดของปี รหัสกลับมาใช้ได้
+    $m->get('inspect.new');
+    preg_match('/SURE-INS\d{3}\/\d{4}/', $m->last['body'], $nm);
+    $nextCode = $nm[0] ?? '?';
+    $m->post('inspect.create', ['clinic' => 'ลงผิด ' . $suffix, 'phone' => '1', 'received_date' => $today]);
+    preg_match('/r=inspect\.view&id=(\d+)/', (string) $m->last['location'], $mm);
+    $delId = $mm[1] ?? '0';
+    $m->get('inspect.view', ['id' => $delId]);
+    ok(strpos($m->last['body'], 'ลบงานนี้ (ลงผิด / ลงทดสอบ)') !== false && strpos($m->last['body'], 'งานที่รับแจ้งถัดไปจะใช้รหัส <b>' . $nextCode) !== false, 'Manager เห็นปุ่มลบงาน + บอกว่ารหัสจะกลับมาใช้');
+    $e->post('inspect.delete', ['id' => $delId]);
+    ok($e->last['status'] === 403, 'พนักงานลบงานไม่ได้');
+    $m->post('inspect.delete', ['id' => $delId]);
+    $m->follow();
+    ok($m->flashHas('ลบงาน ' . $nextCode . ' แล้ว — งานที่รับแจ้งถัดไปจะใช้รหัส ' . $nextCode), 'ลบงานแล้ว — แจ้งว่างานถัดไปใช้รหัสเดิม');
+    $m->get('inspect.view', ['id' => $delId]);
+    ok($m->last['status'] === 404, 'งานที่ลบเปิดไม่ได้แล้ว');
+    $m->get('inspect.new');
+    ok(strpos($m->last['body'], $nextCode) !== false, 'หน้ารับแจ้ง: รหัสถัดไปกลับเป็น ' . $nextCode);
+    $m->get('inspect.view', ['id' => $iid]);
+    ok(strpos($m->last['body'], 'ลบงานนี้') !== false, 'งานที่ยังไม่ส่งอนุมัติ ลบได้ (Manager)');
 
     section('v2.0: Cost sheet → อนุมัติพร้อมลายเซ็น → PDF → รับเข้า SURE');
     $m->get('cost.settings');

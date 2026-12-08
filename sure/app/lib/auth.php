@@ -94,6 +94,12 @@ function load_user(string $id): ?array
     $user['sure_edit'] = (int) $user['sure_edit'];
     $user['insp_view'] = (int) $user['insp_view'];
     $user['insp_edit'] = (int) $user['insp_edit'];
+    // ตำแหน่งผู้รับผิดชอบงาน Inspect (ก่อนอัปเกรดฐานข้อมูลรุ่น 6 ยังไม่มีตาราง)
+    try {
+        $user['insp_roles'] = array_column(all('SELECT role FROM insp_role_members WHERE user_id = ?', [$id]), 'role');
+    } catch (PDOException $e) {
+        $user['insp_roles'] = [];
+    }
     return $user;
 }
 

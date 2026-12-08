@@ -79,70 +79,78 @@ function insp_code(int $seq, int $year): string
     return 'SURE-INS' . str_pad((string) $seq, 3, '0', STR_PAD_LEFT) . '/' . $year;
 }
 
-/** ผู้รับผิดชอบงาน Inspect 3 บทบาท (GM มอบหมาย / เปลี่ยนได้) [คอลัมน์ => [ชื่อบทบาท, ขั้นที่รับผิดชอบ]] */
+/** ตำแหน่งผู้รับผิดชอบงาน Inspect [ตำแหน่ง => [ชื่อ, ขั้นที่รับผิดชอบ, คอลัมน์ที่บันทึกว่าใครทำงานนี้]] */
 function insp_roles(): array
 {
-    return ['receiver_id' => ['ผู้รับเรื่อง', 'ขั้น 1 รับแจ้ง'], 'salesco_id' => ['Sales Co', 'ขั้น 2 ข้อมูลเครื่อง'], 'engineer_id' => ['Service Engineer', 'ขั้น 3–4 ตรวจหลังบ้าน + หน้างาน']];
+    return [
+        'receiver' => ['ผู้รับเรื่อง', 'ขั้น 1 รับแจ้ง', 'receiver_id'],
+        'salesco' => ['Sales Co', 'ขั้น 2 ข้อมูลเครื่อง', 'salesco_id'],
+        'engineer' => ['Service Engineer', 'ขั้น 3–4 ตรวจหลังบ้าน + หน้างาน', 'engineer_id'],
+    ];
 }
 
-/** ผู้รับผิดชอบเริ่มต้นของงานใหม่ (GM ตั้งที่หน้า ตั้งค่าเครื่องมือสอง) */
-function insp_default_people(): array
+/** คนในแต่ละตำแหน่ง (เฉพาะบัญชีที่ใช้งานอยู่) [ตำแหน่ง => [user_id => ชื่อ]] */
+function insp_role_members(): array
 {
-    $opts = insp_engineer_options();
-    $out = [];
-    foreach (['salesco_id' => 'insp_default_salesco', 'engineer_id' => 'insp_default_engineer'] as $col => $key) {
-        $v = setting($key);
-        $out[$col] = ($v !== null && isset($opts[$v])) ? $v : null;
+    $out = array_fill_keys(array_keys(insp_roles()), []);
+    foreach (all('SELECT m.role, m.user_id, u.name FROM insp_role_members m JOIN users u ON u.id = m.user_id WHERE u.active = 1 ORDER BY u.name') as $r) {
+        if (isset($out[$r['role']])) $out[$r['role']][$r['user_id']] = $r['name'];
     }
     return $out;
 }
 
-function insp_set_defaults(array $d): void
+/**
+ * GM ตั้งผู้รับผิดชอบประจำตำแหน่ง ($d[ตำแหน่ง] = [user_id, …]) — งานประจำ: คนในตำแหน่งทำขั้นของตัวเองได้ทุกงานและได้แจ้งเตือน
+ * จนกว่า GM เอาออก (เอาออกแล้วเมนู/ขั้นนั้นหายไปจากคนนั้นทันที ถ้าไม่มีสิทธิ์อื่น)
+ */
+function insp_set_roles(array $d): void
 {
     require_gm();
-    $opts = insp_engineer_options();
-    foreach (['salesco' => 'insp_default_salesco', 'engineer' => 'insp_default_engineer'] as $field => $key) {
-        $v = s($d[$field] ?? null);
-        if ($v !== null && !isset($opts[$v])) throw new AppError('เลือกผู้รับผิดชอบจากรายชื่อเท่านั้น');
-        setting_set($key, $v ?? '');
+    $valid = hr_member_options();
+    $before = insp_role_members();
+    $want = [];
+    foreach (insp_roles() as $role => $_) {
+        $want[$role] = [];
+        foreach ((array) ($d[$role] ?? []) as $uid) {
+            $uid = (string) $uid;
+            if ($uid === '') continue;
+            if (!isset($valid[$uid])) throw new AppError('เลือกผู้รับผิดชอบจากรายชื่อพนักงานเท่านั้น');
+            $want[$role][$uid] = true;
+        }
+    }
+    tx(function () use ($want) {
+        foreach ($want as $role => $uids) {
+            q('DELETE FROM insp_role_members WHERE role = ?', [$role]);
+            foreach (array_keys($uids) as $uid) q('INSERT INTO insp_role_members (role, user_id, created_at, created_by) VALUES (?, ?, ?, ?)', [$role, $uid, now6(), current_user_id()]);
+        }
+    });
+    foreach ($want as $role => $uids) {
+        [$label, $stepLabel] = insp_roles()[$role];
+        foreach (array_keys($uids) as $uid) {
+            if (!isset($before[$role][$uid]) && $uid !== current_user_id()) {
+                notify($uid, 'inspect', 'คุณได้รับมอบหมายเป็น ' . $label . ' ของงาน Inspect', 'งานประจำ: ' . $stepLabel . ' ของทุกงาน · เมนู เครื่องมือสอง › งาน Inspect', ['inspect', ['mine' => 1]]);
+            }
+        }
     }
 }
 
-/** แจ้งคนที่เพิ่งได้รับมอบหมาย (ไม่แจ้งตัวเอง) */
-function insp_notify_assigned(array $i, array $before): void
+/** แจ้งคนในตำแหน่ง (ยกเว้นคนที่ทำรายการ) */
+function insp_notify_role(string $role, string $title, ?string $body, array $link): void
 {
-    foreach (insp_roles() as $col => [$role, $stepLabel]) {
-        $uid = $i[$col] ?? null;
-        if (!$uid || $uid === ($before[$col] ?? null) || $uid === current_user_id()) continue;
-        notify($uid, 'inspect', 'คุณเป็น ' . $role . ' ของงาน ' . $i['code'], $i['clinic'] . ' — ' . $stepLabel, ['inspect.view', ['id' => $i['id']]]);
+    foreach (array_keys(insp_role_members()[$role] ?? []) as $uid) {
+        if ($uid !== current_user_id()) notify($uid, 'inspect', $title, $body, $link);
     }
 }
 
-/** GM มอบหมาย / เปลี่ยนผู้รับผิดชอบ (ผู้รับเรื่อง · Sales Co · Service Engineer) */
-function insp_assign(int $id, array $d): void
+/** เงื่อนไข SQL: งานที่รอขั้นของผู้ใช้ตามตำแหน่ง (Sales Co → รอข้อมูลเครื่อง · ช่าง → รอตรวจ ที่ยังไม่มีช่างคนอื่นรับ) [sql, params] */
+function insp_waiting_sql(string $uid, string $a = 'i'): array
 {
-    require_gm();
-    $before = insp_require($id);
-    if ($before['status'] === 'cancelled') throw new AppError('งานนี้ยกเลิกแล้ว');
-    $opts = insp_engineer_options();
-    $data = [];
-    foreach (insp_roles() as $col => [$role]) {
-        $v = s($d[$col] ?? null);
-        if ($v !== null && !isset($opts[$v]) && $v !== $before[$col]) throw new AppError('เลือก' . $role . 'จากรายชื่อเท่านั้น');
-        $data[$col] = $v;
-    }
-    db_update('sure_inspections', 'id', $id, $data);
-    insp_notify_assigned(insp_require($id), $before);
-}
-
-/** ผู้ที่เลือกเป็นผู้รับผิดชอบได้: Manager + ผู้ที่มีสิทธิ์แก้งาน Inspect */
-function insp_engineer_options(): array
-{
-    $rows = all('SELECT u.id, u.name FROM users u LEFT JOIN user_permissions p ON p.user_id = u.id AND p.module = ?
-                 WHERE u.active = 1 AND (u.role = ? OR (p.can_view = 1 AND p.can_edit = 1)) ORDER BY u.name', [INSPECT_MODULE, ROLE_MANAGER]);
-    $out = [];
-    foreach ($rows as $r) $out[$r['id']] = $r['name'];
-    return $out;
+    $roles = array_column(all('SELECT role FROM insp_role_members WHERE user_id = ?', [$uid]), 'role');
+    $or = [];
+    $p = [];
+    if (in_array('salesco', $roles, true)) $or[] = "$a.status = 'received'";
+    if (in_array('engineer', $roles, true)) { $or[] = "($a.status IN ('device', 'visit') AND ($a.engineer_id IS NULL OR $a.engineer_id = ?))"; $p[] = $uid; }
+    return [$or ? '(' . implode(' OR ', $or) . ')' : '0 = 1', $p];
 }
 
 function insp_clean_link(?string $v): ?string
@@ -156,7 +164,7 @@ function insp_clean_link(?string $v): ?string
 /** รับแจ้งใหม่ คืน id */
 function insp_create(array $d): int
 {
-    require_inspect_edit();
+    require_inspect_step(1);
     $clinic = v_maxlen(s($d['clinic'] ?? null), 190, 'ชื่อคลินิก / ลูกค้า');
     $phone = v_maxlen(s($d['phone'] ?? null), 50, 'เบอร์ติดต่อ');
     if (!$clinic || !$phone) throw new AppError('กรุณากรอกชื่อคลินิก / ลูกค้า และเบอร์ติดต่อ');
@@ -171,12 +179,13 @@ function insp_create(array $d): int
             'code' => insp_code($seq, $year), 'year' => $year, 'seq' => $seq, 'status' => 'received', 'received_date' => $received,
             'clinic' => $clinic, 'contact_name' => v_maxlen(s($d['contact_name'] ?? null), 190, 'ผู้ติดต่อ'), 'phone' => $phone,
             'cust' => $cust, 'note' => s($d['note'] ?? null), 'receiver_id' => current_user_id(),
-        ] + insp_default_people());
+        ]);
         insp_refresh_status($id);
         return $id;
     });
+    // งานใหม่ → แจ้ง Sales Co ประจำตำแหน่ง (ขั้นถัดไป)
     $new = insp_require($id);
-    insp_notify_assigned($new, []);
+    insp_notify_role('salesco', 'งาน Inspect ใหม่: ' . $new['code'], $new['clinic'] . ' — รอข้อมูลเครื่อง (ขั้น 2)', ['inspect.view', ['id' => $id]]);
     return $id;
 }
 
@@ -186,7 +195,7 @@ function insp_create(array $d): int
  */
 function insp_save_step(int $id, int $step, array $d): void
 {
-    require_inspect_edit();
+    require_inspect_step($step);
     $before = insp_require($id);
     if ($why = insp_locked($before)) throw new AppError($why);
     $data = [];
@@ -223,19 +232,21 @@ function insp_save_step(int $id, int $step, array $d): void
         default:
             throw new AppError('ขั้นตอนไม่ถูกต้อง');
     }
+    // บันทึกว่าใครทำงานนี้ (ครั้งแรกที่ลงขั้นนั้น): Sales Co = คนลงขั้น 2 · ช่าง = คนลงขั้น 3/4
+    if ($step === 2 && !$before['salesco_id']) $data['salesco_id'] = current_user_id();
+    if (($step === 3 || $step === 4) && !$before['engineer_id']) $data['engineer_id'] = current_user_id();
     tx(function () use ($id, $data) {
         db_update('sure_inspections', 'id', $id, $data);
         insp_refresh_status($id);
     });
     $after = insp_require($id);
     $link = ['inspect.view', ['id' => $id]];
-    // ส่งต่อให้ผู้รับผิดชอบขั้นถัดไป: ข้อมูลเครื่องครบ → Service Engineer · เปลี่ยนวันนัด → แจ้งช่าง
-    if ($after['engineer_id'] && $after['engineer_id'] !== current_user_id()) {
-        if ($before['status'] === 'received' && $after['status'] === 'device') {
-            notify($after['engineer_id'], 'inspect', 'ข้อมูลเครื่องครบแล้ว: ' . $after['code'], $after['clinic'] . ' — รอตรวจข้อมูลหลังบ้าน + นัดวันตรวจ', $link);
-        } elseif ($after['visit_date'] && $after['visit_date'] !== $before['visit_date']) {
-            notify($after['engineer_id'], 'inspect', 'นัดตรวจเครื่อง ' . $after['code'] . ' วันที่ ' . d($after['visit_date']), $after['clinic'], $link);
-        }
+    // ส่งต่อให้ตำแหน่งของขั้นถัดไป: ข้อมูลเครื่องครบ → Service Engineer ประจำตำแหน่ง
+    if ($before['status'] === 'received' && $after['status'] === 'device') {
+        insp_notify_role('engineer', 'ข้อมูลเครื่องครบแล้ว: ' . $after['code'], $after['clinic'] . ' — รอตรวจข้อมูลหลังบ้าน + นัดวันตรวจ', $link);
+    }
+    if ($after['engineer_id'] && $after['engineer_id'] !== current_user_id() && $after['visit_date'] && $after['visit_date'] !== $before['visit_date']) {
+        notify($after['engineer_id'], 'inspect', 'นัดตรวจเครื่อง ' . $after['code'] . ' วันที่ ' . d($after['visit_date']), $after['clinic'], $link);
     }
     if ($after['status'] === 'ready' && $before['status'] !== 'ready') {
         notify_managers('inspect', 'พร้อมทำ Cost sheet: ' . $after['code'], $after['clinic'] . ' — ช่างตรวจหน้างานและแนบลิงก์แล้ว', ['cost.edit', ['id' => $id]]);
@@ -244,7 +255,7 @@ function insp_save_step(int $id, int $step, array $d): void
 
 function insp_cancel(int $id, ?string $reason): void
 {
-    require_inspect_edit();
+    require_inspect_step(1);
     $r = insp_require($id);
     if ($why = insp_locked($r)) throw new AppError($why);
     db_update('sure_inspections', 'id', $id, ['cancelled_at' => now(), 'cancel_reason' => v_maxlen(s($reason), 255, 'เหตุผล')]);
@@ -253,7 +264,7 @@ function insp_cancel(int $id, ?string $reason): void
 
 function insp_restore(int $id): void
 {
-    require_inspect_edit();
+    require_inspect_step(1);
     insp_require($id);
     db_update('sure_inspections', 'id', $id, ['cancelled_at' => null, 'cancel_reason' => null]);
     insp_refresh_status($id);
@@ -275,7 +286,10 @@ function insp_list(array $f): array
         $p[] = (int) $f['year'];
     }
     if (s($f['mine'] ?? null) !== null && current_user_id()) {
-        $where[] = '(i.engineer_id = ? OR i.salesco_id = ? OR i.receiver_id = ?)';
+        // งานของฉัน = งานที่รอขั้นของฉัน (ตามตำแหน่ง) + งานที่ฉันลงขั้นใดขั้นหนึ่งไว้
+        [$wsql, $wp] = insp_waiting_sql((string) current_user_id());
+        $where[] = '(' . $wsql . ' OR i.engineer_id = ? OR i.salesco_id = ? OR i.receiver_id = ?)';
+        array_push($p, ...$wp);
         array_push($p, current_user_id(), current_user_id(), current_user_id());
     }
     if (($q = s($f['q'] ?? null)) !== null) {
@@ -287,11 +301,33 @@ function insp_list(array $f): array
                 WHERE ' . implode(' AND ', $where) . ' ORDER BY i.year DESC, i.seq DESC LIMIT 500', $p);
 }
 
-/** จำนวนงาน Inspect ที่รอขั้นของฉัน: Sales Co → รอข้อมูลเครื่อง · Service Engineer → รอตรวจหลังบ้าน / หน้างาน */
+/** จำนวนงาน Inspect ที่รอขั้นของฉัน (ตามตำแหน่ง): Sales Co → รอข้อมูลเครื่อง · Service Engineer → รอตรวจหลังบ้าน / หน้างาน */
 function insp_waiting_for(string $uid): int
 {
-    return (int) val("SELECT COUNT(*) FROM sure_inspections WHERE cancelled_at IS NULL AND
-        ((salesco_id = ? AND status = 'received') OR (engineer_id = ? AND status IN ('device', 'visit')))", [$uid, $uid]);
+    [$wsql, $wp] = insp_waiting_sql($uid, 'i');
+    return (int) val('SELECT COUNT(*) FROM sure_inspections i WHERE i.cancelled_at IS NULL AND ' . $wsql, $wp);
+}
+
+/**
+ * ลบงานที่ลงผิด / ลงทดสอบ (Manager) คืน [รหัส, รหัสนี้จะถูกใช้กับงานถัดไปไหม]
+ * รหัสถัดไป = ลำดับสูงสุดของปี + 1 → ลบงานล่าสุดของปี รหัสนั้นกลับมาใช้ได้ · ลบงานที่มีงานใหม่กว่าแล้ว = เลขนั้นข้ามไป (ไม่เอากลับมาใช้)
+ * งานจริงที่ไม่ไปต่อ ใช้ "ยกเลิก" (เก็บประวัติไว้)
+ */
+function insp_delete(int $id): array
+{
+    require_manager();
+    $i = insp_require($id);
+    if ($i['device_id']) throw new AppError('งานนี้รับเข้า SURE เป็นเครื่อง ' . $i['device_id'] . ' แล้ว ลบไม่ได้ — ใช้ "ยกเลิกงาน" แทน');
+    $cs = cost_find($id);
+    if ($cs && $cs['status'] !== 'draft') throw new AppError('Cost sheet ของงานนี้ส่งอนุมัติ / อนุมัติแล้ว ลบไม่ได้ — ใช้ "ยกเลิกงาน" หรือให้ผู้อนุมัติเปิดแก้ไขก่อน');
+    $files = all("SELECT * FROM sure_files WHERE owner_type = 'cost' AND owner_id = ?", [(string) $id]);
+    tx(function () use ($id) {
+        q("DELETE FROM sure_files WHERE owner_type = 'cost' AND owner_id = ?", [(string) $id]);
+        q('DELETE FROM notifications WHERE link IN (?, ?)', [url('inspect.view', ['id' => $id]), url('cost.edit', ['id' => $id])]);
+        q('DELETE FROM sure_inspections WHERE id = ?', [$id]); // Cost sheet (ร่าง) + รายการ + ประวัติ ลบตามกันอัตโนมัติ
+    });
+    foreach ($files as $f) @unlink(file_path($f)); // ลบไฟล์จริงหลังลบในฐานข้อมูลสำเร็จแล้ว
+    return [$i['code'], insp_next_seq((int) $i['year']) === (int) $i['seq']];
 }
 
 /** ความคืบหน้า 4 ขั้นของงาน (ใช้แสดงแถบขั้นตอน) */

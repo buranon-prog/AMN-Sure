@@ -14,11 +14,12 @@ function live_tables(string $route): array
     $sure = can_view_sure() ? array_merge(LIVE_SURE_TABLES, $mgr ? ['sure_costs'] : []) : [];
     switch ($m) {
         case 'home':
-            return array_merge(['hr_tasks', 'hr_task_members', 'hr_leaves', 'notifications_me'], can_view_inspect() ? ['sure_inspections'] : [], $mgr ? ['sure_cost_sheets'] : []);
+            return array_merge(['hr_tasks', 'hr_task_members', 'hr_leaves', 'notifications_me', 'insp_role_members'], can_view_inspect() ? ['sure_inspections'] : [], $mgr ? ['sure_cost_sheets'] : []);
         case 'notifications':
             return ['notifications_me'];
         case 'inspect':
-            return can_view_inspect() ? array_merge(['sure_inspections'], $mgr ? ['sure_cost_sheets'] : []) : [];
+            // ตำแหน่งผู้รับผิดชอบเปลี่ยน → โหลดหน้าใหม่ (คนที่ถูกเอาออกจะเห็นว่าไม่มีสิทธิ์แล้วทันที)
+            return array_merge(['insp_role_members'], can_view_inspect() ? ['sure_inspections'] : [], $mgr ? ['sure_cost_sheets'] : []);
         case 'cost':
             return $mgr ? ['sure_inspections', 'sure_cost_sheets', 'sure_cost_items', 'sure_cost_log', 'sure_files'] : [];
         case 'hr':
@@ -46,7 +47,8 @@ function live_fingerprint(string $route): ?string
                 $r = one('SELECT COUNT(*) AS n, MAX(id) AS m, SUM(read_at IS NULL) AS u FROM notifications WHERE user_id = ?', [current_user_id()]);
                 break;
             case 'hr_task_members':
-                $r = one('SELECT COUNT(*) AS n, MAX(created_at) AS m FROM hr_task_members');
+            case 'insp_role_members':
+                $r = one('SELECT COUNT(*) AS n, MAX(created_at) AS m FROM ' . db_ident($t));
                 break;
             case 'sure_cost_log':
                 $r = one('SELECT COUNT(*) AS n, MAX(id) AS m FROM sure_cost_log');
