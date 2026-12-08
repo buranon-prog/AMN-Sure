@@ -67,9 +67,6 @@ function require_manager(): void
 
 // ---------------------------------------------------------------- เครื่องมือสอง (Inspect + Cost sheet)
 
-/** ตำแหน่งผู้รับผิดชอบงาน Inspect → ขั้นที่ทำได้ */
-const INSP_ROLE_STEPS = ['receiver' => [1], 'salesco' => [2], 'engineer' => [3, 4]];
-
 /** อยู่ในตำแหน่งนี้ไหม (receiver | salesco | engineer) — GM ใส่ / เอาออกที่หน้า ตั้งค่าเครื่องมือสอง */
 function insp_has_role(string $role): bool
 {
@@ -77,43 +74,30 @@ function insp_has_role(string $role): bool
     return $u !== null && in_array($role, $u['insp_roles'] ?? [], true);
 }
 
+/**
+ * งาน Inspect เห็นได้เฉพาะ Manager และคนที่ GM ใส่ในตำแหน่ง (ผู้รับเรื่อง / Sales Co / Service Engineer) — คนอื่นไม่เห็นเมนูเลย
+ * (2.2.1: สิทธิ์ "งาน Inspect" ในหน้าบัญชีผู้ใช้เลิกใช้ — ข้อมูลเดิมใน user_permissions คงไว้แต่ไม่มีผล)
+ */
 function can_view_inspect(): bool
 {
     $u = current_user();
-    return $u !== null && ($u['role'] === ROLE_MANAGER || $u['insp_view'] === 1 || !empty($u['insp_roles']));
+    return $u !== null && ($u['role'] === ROLE_MANAGER || !empty($u['insp_roles']));
 }
 
-/** ทำขั้นนี้ได้ไหม: Manager / สิทธิ์ "แก้ไขงาน Inspect" (ทุกขั้น) / คนในตำแหน่งของขั้นนั้น */
-function insp_can_step(int $step): bool
-{
-    if (can_edit_inspect()) return true;
-    foreach (INSP_ROLE_STEPS as $role => $steps) {
-        if (in_array($step, $steps, true) && insp_has_role($role)) return true;
-    }
-    return false;
-}
-
-function require_inspect_step(int $step): void
-{
-    require_inspect_view();
-    if (!insp_can_step($step)) throw new ForbiddenError('ขั้นนี้ทำได้เฉพาะผู้รับผิดชอบประจำตำแหน่งของขั้นนี้ หรือ Manager');
-}
-
+/** ไม่แบ่งขั้น: คนในตำแหน่งใดก็ได้กรอกได้ทุกขั้น (สลับกันกรอกจนจบงาน) · ตำแหน่งใช้กำหนดว่าใครได้แจ้งเตือน / งานรอ */
 function can_edit_inspect(): bool
 {
-    $u = current_user();
-    return $u !== null && ($u['role'] === ROLE_MANAGER || ($u['insp_view'] === 1 && $u['insp_edit'] === 1));
+    return can_view_inspect();
 }
 
 function require_inspect_view(): void
 {
-    if (!can_view_inspect()) throw new ForbiddenError('บัญชีนี้ยังไม่ได้รับสิทธิ์ใช้งานงาน Inspect — ติดต่อ Manager');
+    if (!can_view_inspect()) throw new ForbiddenError('งาน Inspect ใช้ได้เฉพาะผู้รับผิดชอบที่ GM ใส่ในตำแหน่ง — ติดต่อ GM');
 }
 
 function require_inspect_edit(): void
 {
     require_inspect_view();
-    if (!can_edit_inspect()) throw new ForbiddenError('บัญชีนี้มีสิทธิ์ดูงาน Inspect อย่างเดียว');
 }
 
 /** ผู้อนุมัติราคาใน cost sheet (Manager ที่รับผิดชอบต้นทุน) — GM เปลี่ยนได้ในหน้าตั้งค่าเครื่องมือสอง */

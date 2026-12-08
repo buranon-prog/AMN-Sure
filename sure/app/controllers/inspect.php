@@ -1,5 +1,5 @@
 <?php
-// เครื่องมือสอง: งาน Inspect (ผู้มีสิทธิ์ Inspect ดู/แก้ · ผู้รับผิดชอบประจำตำแหน่งทำขั้นของตัวเอง · Manager ทำได้ทุกอย่าง)
+// เครื่องมือสอง: งาน Inspect — ผู้รับผิดชอบประจำตำแหน่ง (GM ใส่) กรอกได้ทุกขั้น · Manager ทำได้ทุกอย่าง + ลบงาน · คนอื่นไม่เห็น
 
 function c_inspect_index(): void
 {
@@ -11,7 +11,7 @@ function c_inspect_index(): void
 
 function c_inspect_new(): void
 {
-    require_inspect_step(1);
+    require_inspect_edit();
     $year = (int) substr(sure_today(), 0, 4);
     render('inspect/new', ['title' => 'รับแจ้ง Inspect', 'nextCode' => insp_code(insp_next_seq($year), $year), 'customers' => insp_customer_options()]);
 }

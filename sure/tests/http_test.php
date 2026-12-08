@@ -620,21 +620,12 @@ if (!$isGm) {
     $m->get('users');
     preg_match('/r=users\.edit&amp;id=([0-9a-f-]{36})"><b>ทดสอบ staff<\/b><\/a><\/td><td>' . preg_quote($su, '/') . '</', $m->last['body'], $mm);
     $sid = $mm[1] ?? '';
+    // 2.2.1: เห็นงาน Inspect เฉพาะคนที่ GM ใส่ในตำแหน่ง (สิทธิ์ Inspect ในหน้าบัญชีผู้ใช้เลิกใช้) · ทุกตำแหน่งกรอกได้ทุกขั้น
+    $m->get('users.edit', ['id' => $sid]);
+    ok(strpos($m->last['body'], 'name="insp_view"') === false && strpos($m->last['body'], 'ไม่ได้อยู่ในตำแหน่งผู้รับผิดชอบ') !== false, 'หน้าบัญชีผู้ใช้ไม่มีช่องสิทธิ์ Inspect แล้ว — บอกว่าอยู่ในตำแหน่งไหน');
     $m->post('users.save', ['id' => $sid, 'name' => 'ทดสอบ staff', 'email' => $su, 'role' => 'EMPLOYEE', 'active' => '1', 'can_view' => '1', 'can_edit' => '1', 'insp_view' => '1', 'insp_edit' => '1']);
     $e->get('inspect');
-    ok($e->last['status'] === 200 && strpos($e->last['body'], 'r=inspect"') !== false, 'Manager ให้สิทธิ์ Inspect → พนักงานเปิดงาน Inspect ได้ทันที');
-    $e->post('inspect.create', ['clinic' => 'คลินิกทดสอบ ' . $suffix, 'phone' => '081-555-' . substr($suffix, -4), 'received_date' => $today]);
-    ok(preg_match('/r=inspect\.view&id=(\d+)/', (string) $e->last['location'], $mm) === 1, 'รับแจ้ง Inspect → เปิดหน้างาน');
-    $iid = $mm[1] ?? '0';
-    $e->follow();
-    ok(preg_match('/SURE-INS\d{3}\/' . substr($today, 0, 4) . '/', $e->last['body']) === 1 && strpos((string) $e->flashSuccess(), 'รับแจ้งแล้ว') === 0, 'ได้รหัส SURE-INS###/ปี');
-    $e->post('inspect.step', ['id' => $iid, 'step' => 2, 'serial' => 'HTTP-SN-' . $suffix, 'brand' => 'Candela', 'model' => 'GentleMax Pro', 'device_name' => 'Long Pulse Nd Yag / 755', 'amn_no' => 'A' . $suffix]);
-    $e->follow();
-    ok(strpos((string) $e->flashSuccess(), 'บันทึกขั้นที่ 2') === 0, 'Sales Co ลงข้อมูลเครื่อง');
-    // 2.2: ผู้รับผิดชอบประจำตำแหน่ง — พนักงานที่ไม่มีสิทธิ์ Inspect เลย ได้ทำขั้นของตัวเองเพราะอยู่ในตำแหน่ง
-    $m->post('users.save', ['id' => $sid, 'name' => 'ทดสอบ staff', 'email' => $su, 'role' => 'EMPLOYEE', 'active' => '1', 'can_view' => '1', 'can_edit' => '1']);
-    $e->get('inspect');
-    ok($e->last['status'] === 403, 'เอาสิทธิ์ Inspect ออก → พนักงานเปิดงาน Inspect ไม่ได้');
+    ok($e->last['status'] === 403 && strpos($e->last['body'], 'r=inspect"') === false, 'ไม่ได้อยู่ในตำแหน่ง → ไม่เห็นเมนูงาน Inspect (ส่งค่าสิทธิ์ Inspect แบบเดิมมาก็ไม่มีผล)');
     $m->get('cost.settings');
     ok(strpos($m->last['body'], 'name="roles[engineer][]"') !== false && strpos($m->last['body'], 'name="roles[salesco][]"') !== false && strpos($m->last['body'], 'name="roles[receiver][]"') !== false, 'GM เห็นฟอร์มผู้รับผิดชอบประจำตำแหน่ง 3 ตำแหน่ง');
     // เก็บคนที่อยู่ในตำแหน่งเดิมไว้ (ไม่ทับข้อมูลจริงของ server)
@@ -648,17 +639,23 @@ if (!$isGm) {
     $m->post('cost.insp_roles', ['roles' => $withMe]);
     $m->follow();
     ok($m->flashHas('บันทึกผู้รับผิดชอบงาน Inspect แล้ว') && preg_match('/value="' . preg_quote($sid, '/') . '" checked/', $m->last['body']) === 1, 'GM ใส่พนักงานเป็น Service Engineer ประจำตำแหน่ง');
+    $m->get('users.edit', ['id' => $sid]);
+    ok(strpos($m->last['body'], 'อยู่ในตำแหน่ง: <b>Service Engineer</b>') !== false, 'หน้าบัญชีผู้ใช้แสดงตำแหน่ง');
     $e->get('notifications');
     ok(strpos($e->last['body'], 'คุณได้รับมอบหมายเป็น Service Engineer ของงาน Inspect') !== false, 'พนักงานได้รับแจ้งว่าได้รับมอบหมาย');
     $e->get('inspect');
-    ok($e->last['status'] === 200 && strpos($e->last['body'], 'r=inspect"') !== false && strpos($e->last['body'], '+ รับแจ้ง Inspect') === false, 'อยู่ในตำแหน่ง → เห็นเมนูงาน Inspect (ไม่มีปุ่มรับแจ้ง เพราะไม่ใช่ผู้รับเรื่อง)');
-    $e->get('inspect.view', ['id' => $iid]);
-    ok(strpos($e->last['body'], 'name="step" value="3"') !== false && strpos($e->last['body'], 'name="step" value="4"') !== false && strpos($e->last['body'], 'name="step" value="2"') === false && strpos($e->last['body'], 'name="step" value="1"') === false, 'Service Engineer เห็นฟอร์มขั้น 3–4 เท่านั้น');
+    ok($e->last['status'] === 200 && strpos($e->last['body'], 'r=inspect"') !== false && strpos($e->last['body'], '+ รับแจ้ง Inspect') !== false, 'อยู่ในตำแหน่ง → เห็นเมนูงาน Inspect + ปุ่มรับแจ้ง');
+    // ไม่แบ่งขั้น: Service Engineer รับแจ้งและลงข้อมูลเครื่องเองได้ (สลับกันกรอกจนจบงาน)
+    $e->post('inspect.create', ['clinic' => 'คลินิกทดสอบ ' . $suffix, 'phone' => '081-555-' . substr($suffix, -4), 'received_date' => $today]);
+    ok(preg_match('/r=inspect\.view&id=(\d+)/', (string) $e->last['location'], $mm) === 1, 'รับแจ้ง Inspect → เปิดหน้างาน');
+    $iid = $mm[1] ?? '0';
+    $e->follow();
+    ok(preg_match('/SURE-INS\d{3}\/' . substr($today, 0, 4) . '/', $e->last['body']) === 1 && strpos((string) $e->flashSuccess(), 'รับแจ้งแล้ว') === 0, 'ได้รหัส SURE-INS###/ปี');
+    ok(strpos($e->last['body'], 'name="step" value="1"') !== false && strpos($e->last['body'], 'name="step" value="2"') !== false && strpos($e->last['body'], 'name="step" value="3"') !== false && strpos($e->last['body'], 'name="step" value="4"') !== false, 'เห็นฟอร์มครบทั้ง 4 ขั้น (ไม่แบ่งขั้นตามตำแหน่ง)');
     ok(preg_match('#<b>Service Engineer</b>.*?ประจำตำแหน่ง:</span>[^<]*ทดสอบ staff#s', $e->last['body']) === 1, 'กล่องผู้รับผิดชอบแสดงชื่อในตำแหน่ง');
-    $e->get('inspect.new');
-    ok($e->last['status'] === 403, 'Service Engineer รับแจ้งงานใหม่ไม่ได้');
-    $e->post('inspect.step', ['id' => $iid, 'step' => 2, 'serial' => 'X']);
-    ok($e->last['status'] === 403, 'Service Engineer แก้ข้อมูลเครื่อง (ขั้น 2) ไม่ได้');
+    $e->post('inspect.step', ['id' => $iid, 'step' => 2, 'serial' => 'HTTP-SN-' . $suffix, 'brand' => 'Candela', 'model' => 'GentleMax Pro', 'device_name' => 'Long Pulse Nd Yag / 755', 'amn_no' => 'A' . $suffix]);
+    $e->follow();
+    ok(strpos((string) $e->flashSuccess(), 'บันทึกขั้นที่ 2') === 0, 'Service Engineer ลงข้อมูลเครื่อง (ขั้น 2) แทน Sales Co ได้');
     $e->get('home');
     ok(strpos($e->last['body'], 'งาน Inspect ที่รอขั้นของฉัน') !== false, 'หน้าแรก: งาน Inspect ที่รอขั้นของฉัน');
     $e->get('inspect', ['mine' => 1]);

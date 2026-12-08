@@ -79,13 +79,13 @@ function insp_code(int $seq, int $year): string
     return 'SURE-INS' . str_pad((string) $seq, 3, '0', STR_PAD_LEFT) . '/' . $year;
 }
 
-/** ตำแหน่งผู้รับผิดชอบงาน Inspect [ตำแหน่ง => [ชื่อ, ขั้นที่รับผิดชอบ, คอลัมน์ที่บันทึกว่าใครทำงานนี้]] */
+/** ตำแหน่งผู้รับผิดชอบงาน Inspect [ตำแหน่ง => [ชื่อ, งานหลัก, คอลัมน์ที่บันทึกว่าใครรับผิดชอบงานนี้]] — ทุกตำแหน่งกรอกได้ทุกขั้น */
 function insp_roles(): array
 {
     return [
-        'receiver' => ['ผู้รับเรื่อง', 'ขั้น 1 รับแจ้ง', 'receiver_id'],
-        'salesco' => ['Sales Co', 'ขั้น 2 ข้อมูลเครื่อง', 'salesco_id'],
-        'engineer' => ['Service Engineer', 'ขั้น 3–4 ตรวจหลังบ้าน + หน้างาน', 'engineer_id'],
+        'receiver' => ['ผู้รับเรื่อง', 'งานหลัก: ขั้น 1 รับแจ้ง', 'receiver_id'],
+        'salesco' => ['Sales Co', 'งานหลัก: ขั้น 2 ข้อมูลเครื่อง', 'salesco_id'],
+        'engineer' => ['Service Engineer', 'งานหลัก: ขั้น 3–4 ตรวจหลังบ้าน + หน้างาน', 'engineer_id'],
     ];
 }
 
@@ -100,8 +100,8 @@ function insp_role_members(): array
 }
 
 /**
- * GM ตั้งผู้รับผิดชอบประจำตำแหน่ง ($d[ตำแหน่ง] = [user_id, …]) — งานประจำ: คนในตำแหน่งทำขั้นของตัวเองได้ทุกงานและได้แจ้งเตือน
- * จนกว่า GM เอาออก (เอาออกแล้วเมนู/ขั้นนั้นหายไปจากคนนั้นทันที ถ้าไม่มีสิทธิ์อื่น)
+ * GM ตั้งผู้รับผิดชอบประจำตำแหน่ง ($d[ตำแหน่ง] = [user_id, …]) — งานประจำ: คนในตำแหน่งเห็นงาน Inspect กรอกได้ทุกขั้นทุกงาน
+ * และได้แจ้งเตือนตามตำแหน่ง จนกว่า GM เอาออก (เอาออกจากทุกตำแหน่งแล้วเมนูหายทันที ยกเว้น Manager)
  */
 function insp_set_roles(array $d): void
 {
@@ -128,7 +128,7 @@ function insp_set_roles(array $d): void
         [$label, $stepLabel] = insp_roles()[$role];
         foreach (array_keys($uids) as $uid) {
             if (!isset($before[$role][$uid]) && $uid !== current_user_id()) {
-                notify($uid, 'inspect', 'คุณได้รับมอบหมายเป็น ' . $label . ' ของงาน Inspect', 'งานประจำ: ' . $stepLabel . ' ของทุกงาน · เมนู เครื่องมือสอง › งาน Inspect', ['inspect', ['mine' => 1]]);
+                notify($uid, 'inspect', 'คุณได้รับมอบหมายเป็น ' . $label . ' ของงาน Inspect', 'งานประจำ: เห็นเมนู เครื่องมือสอง › งาน Inspect และกรอกได้ทุกขั้น · ' . $stepLabel, ['inspect', ['mine' => 1]]);
             }
         }
     }
@@ -164,7 +164,7 @@ function insp_clean_link(?string $v): ?string
 /** รับแจ้งใหม่ คืน id */
 function insp_create(array $d): int
 {
-    require_inspect_step(1);
+    require_inspect_edit();
     $clinic = v_maxlen(s($d['clinic'] ?? null), 190, 'ชื่อคลินิก / ลูกค้า');
     $phone = v_maxlen(s($d['phone'] ?? null), 50, 'เบอร์ติดต่อ');
     if (!$clinic || !$phone) throw new AppError('กรุณากรอกชื่อคลินิก / ลูกค้า และเบอร์ติดต่อ');
@@ -195,7 +195,7 @@ function insp_create(array $d): int
  */
 function insp_save_step(int $id, int $step, array $d): void
 {
-    require_inspect_step($step);
+    require_inspect_edit();
     $before = insp_require($id);
     if ($why = insp_locked($before)) throw new AppError($why);
     $data = [];
@@ -232,9 +232,9 @@ function insp_save_step(int $id, int $step, array $d): void
         default:
             throw new AppError('ขั้นตอนไม่ถูกต้อง');
     }
-    // บันทึกว่าใครทำงานนี้ (ครั้งแรกที่ลงขั้นนั้น): Sales Co = คนลงขั้น 2 · ช่าง = คนลงขั้น 3/4
-    if ($step === 2 && !$before['salesco_id']) $data['salesco_id'] = current_user_id();
-    if (($step === 3 || $step === 4) && !$before['engineer_id']) $data['engineer_id'] = current_user_id();
+    // ผู้รับผิดชอบของงานนี้: Sales Co คนแรกที่ลงขั้น 2 · Service Engineer คนแรกที่ลงขั้น 3/4 (คนตำแหน่งอื่นกรอกแทนได้ แต่ไม่นับเป็นเจ้าของขั้นนั้น)
+    if ($step === 2 && !$before['salesco_id'] && insp_has_role('salesco')) $data['salesco_id'] = current_user_id();
+    if (($step === 3 || $step === 4) && !$before['engineer_id'] && insp_has_role('engineer')) $data['engineer_id'] = current_user_id();
     tx(function () use ($id, $data) {
         db_update('sure_inspections', 'id', $id, $data);
         insp_refresh_status($id);
@@ -255,7 +255,7 @@ function insp_save_step(int $id, int $step, array $d): void
 
 function insp_cancel(int $id, ?string $reason): void
 {
-    require_inspect_step(1);
+    require_inspect_edit();
     $r = insp_require($id);
     if ($why = insp_locked($r)) throw new AppError($why);
     db_update('sure_inspections', 'id', $id, ['cancelled_at' => now(), 'cancel_reason' => v_maxlen(s($reason), 255, 'เหตุผล')]);
@@ -264,7 +264,7 @@ function insp_cancel(int $id, ?string $reason): void
 
 function insp_restore(int $id): void
 {
-    require_inspect_step(1);
+    require_inspect_edit();
     insp_require($id);
     db_update('sure_inspections', 'id', $id, ['cancelled_at' => null, 'cancel_reason' => null]);
     insp_refresh_status($id);

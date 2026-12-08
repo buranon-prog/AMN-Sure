@@ -21,9 +21,8 @@
   </fieldset>
   <fieldset data-show-when="f_role=EMPLOYEE">
     <legend>งาน Inspect เครื่องมือสอง (สำหรับพนักงาน)</legend>
-    <?= f_checkbox('insp_view', 'ดูงาน Inspect', $u ? (bool) $u['insp_view'] : false) ?>
-    <?= f_checkbox('insp_edit', 'รับแจ้ง / ลงข้อมูลเครื่อง / ลงผลตรวจ (Sales Co, Service Engineer) — ต้องมีสิทธิ์ดูด้วย', $u ? (bool) $u['insp_edit'] : false) ?>
-    <p class="hint">Cost sheet และราคาเห็นเฉพาะ Manager / GM · ทุกคนมีเมนู HR ของตัวเองเสมอ</p>
+    <p class="mb-0"><?php if (!empty($inspRoles)): ?>อยู่ในตำแหน่ง: <b><?= e(implode(', ', $inspRoles)) ?></b> — เห็นเมนูงาน Inspect และกรอกได้ทุกขั้น<?php else: ?><span class="muted">ไม่ได้อยู่ในตำแหน่งผู้รับผิดชอบ — ไม่เห็นเมนูงาน Inspect</span><?php endif; ?></p>
+    <p class="hint">GM ใส่ / เอาออกจากตำแหน่ง ผู้รับเรื่อง · Sales Co · Service Engineer ที่<?php if (is_gm()): ?> <a href="<?= e(url('cost.settings')) ?>#insp-roles">ระบบ › ตั้งค่าเครื่องมือสอง</a><?php else: ?> ระบบ › ตั้งค่าเครื่องมือสอง<?php endif; ?> · Cost sheet และราคาเห็นเฉพาะ Manager / GM · ทุกคนมีเมนู HR ของตัวเองเสมอ</p>
   </fieldset>
   <div class="form-actions"><button class="btn primary" type="submit">บันทึก</button><a class="btn" href="<?= e(url('users')) ?>">กลับ</a></div>
 </form>

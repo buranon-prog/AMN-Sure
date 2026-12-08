@@ -14,7 +14,8 @@
   โควตาวันลา (`hr_leave_quotas` + `leave_quota_default` ใน `sure_settings`, `hr_leave_balance()`) · ผู้รับผิดชอบร่วม (`hr_task_members`) ·
   อัปเดตอัตโนมัติ `?r=live` (`app/lib/live.php`: แจ้งเตือนใหม่ + รหัสความเปลี่ยนแปลงของหน้า) — คำขอแบบนี้และการโหลดหน้าใหม่อัตโนมัติ (`&_live=1`) ตั้ง `$GLOBALS['__PASSIVE']` จึงไม่ยืดเวลา idle
 - **2.2 (schema รุ่น 6 — `app/sql/schema_v6.sql`)**: ผู้รับผิดชอบงาน Inspect **ประจำตำแหน่ง** `insp_role_members` (receiver / salesco / engineer, หลายคนต่อตำแหน่ง, GM ตั้งด้วย `insp_set_roles()`) —
-  คนในตำแหน่งได้ `can_view_inspect()` + `insp_can_step(n)` ตาม `INSP_ROLE_STEPS` และแจ้งเตือน (`insp_notify_role()`) จนกว่าจะถูกเอาออก · ค่า `insp_default_*` ของ 2.1 ย้ายเป็นตำแหน่งตอนอัปเกรด ·
+  คนในตำแหน่งใดก็ได้ `can_view_inspect()` = `can_edit_inspect()` (2.2.1: ไม่แบ่งขั้น กรอกได้ทุกขั้น) และแจ้งเตือนตามตำแหน่ง (`insp_notify_role()`) จนกว่าจะถูกเอาออก ·
+  นอกจาก Manager คนที่ไม่อยู่ในตำแหน่งไม่เห็น Inspect — สิทธิ์โมดูล `INSPECT` ใน `user_permissions` เลิกใช้ (แถวเดิมคงไว้ ไม่มีผล) · ค่า `insp_default_*` ของ 2.1 ย้ายเป็นตำแหน่งตอนอัปเกรด ·
   Manager ลบงานที่ลงผิดได้ `insp_delete()` (ลบงานล่าสุดของปี → รหัสกลับมาใช้ เพราะรหัสถัดไป = MAX(seq)+1)
 - session ไม่ใช้งาน 2 ชั่วโมงหลุด (เก็บไฟล์ session ใน `storage/sessions` ไม่ให้ GC กลางของ cPanel ลบก่อนเวลา)
 

@@ -82,18 +82,14 @@ function current_user_id(): ?string
 function load_user(string $id): ?array
 {
     $user = one('SELECT u.id, u.username, u.email, u.name, u.role, u.is_gm, u.active, u.must_change_password, u.session_version,
-                        COALESCE(p.can_view, 0) AS sure_view, COALESCE(p.can_edit, 0) AS sure_edit,
-                        COALESCE(pi.can_view, 0) AS insp_view, COALESCE(pi.can_edit, 0) AS insp_edit
+                        COALESCE(p.can_view, 0) AS sure_view, COALESCE(p.can_edit, 0) AS sure_edit
                  FROM users u LEFT JOIN user_permissions p ON p.user_id = u.id AND p.module = ?
-                 LEFT JOIN user_permissions pi ON pi.user_id = u.id AND pi.module = ?
-                 WHERE u.id = ?', [SURE_MODULE, INSPECT_MODULE, $id]);
+                 WHERE u.id = ?', [SURE_MODULE, $id]);
     if (!$user) return null;
     $user['active'] = (int) $user['active'];
     $user['is_gm'] = (int) $user['is_gm'];
     $user['sure_view'] = (int) $user['sure_view'];
     $user['sure_edit'] = (int) $user['sure_edit'];
-    $user['insp_view'] = (int) $user['insp_view'];
-    $user['insp_edit'] = (int) $user['insp_edit'];
     // ตำแหน่งผู้รับผิดชอบงาน Inspect (ก่อนอัปเกรดฐานข้อมูลรุ่น 6 ยังไม่มีตาราง)
     try {
         $user['insp_roles'] = array_column(all('SELECT role FROM insp_role_members WHERE user_id = ?', [$id]), 'role');

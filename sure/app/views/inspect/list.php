@@ -1,6 +1,6 @@
 <div class="page-head">
   <div><h1>งาน Inspect</h1><div class="sub">เครื่องมือสองที่รับแจ้งเข้ามาให้ช่างไปตรวจ · รหัส SURE-INS + ลำดับ / ปี</div></div>
-  <div class="actions"><?php if (insp_can_step(1)): ?><a class="btn primary" href="<?= e(url('inspect.new')) ?>">+ รับแจ้ง Inspect</a><?php endif; ?></div>
+  <div class="actions"><?php if (can_edit_inspect()): ?><a class="btn primary" href="<?= e(url('inspect.new')) ?>">+ รับแจ้ง Inspect</a><?php endif; ?></div>
 </div>
 
 <form class="filters card" method="get" action="">
@@ -18,7 +18,7 @@
 </form>
 
 <div class="card flush">
-  <?php if (!$rows): ?><div class="empty-state">ไม่พบงาน Inspect<?php if (insp_can_step(1)): ?> — กด "+ รับแจ้ง Inspect" เพื่อเริ่มงานแรก<?php endif; ?></div><?php else: ?>
+  <?php if (!$rows): ?><div class="empty-state">ไม่พบงาน Inspect<?php if (can_edit_inspect()): ?> — กด "+ รับแจ้ง Inspect" เพื่อเริ่มงานแรก<?php endif; ?></div><?php else: ?>
   <div class="table-wrap"><table class="table">
     <thead><tr><th>รหัส</th><th>วันที่รับแจ้ง</th><th>คลินิก / ลูกค้า</th><th>เครื่อง</th><th>Serial / AMN</th><th>Sales Co / ช่าง</th><th>นัดตรวจ</th><th>สถานะ</th></tr></thead>
     <tbody>

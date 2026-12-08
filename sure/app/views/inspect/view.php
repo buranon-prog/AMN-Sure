@@ -2,10 +2,7 @@
 $id = (int) $i['id'];
 $lockMsg = insp_locked($i);
 $open = $lockMsg === null;
-$edit1 = $open && insp_can_step(1);
-$edit2 = $open && insp_can_step(2);
-$edit3 = $open && insp_can_step(3);
-$edit4 = $open && insp_can_step(4);
+$edit = $open && can_edit_inspect(); // ไม่แบ่งขั้น: ผู้รับผิดชอบทุกตำแหน่งกรอกได้ทุกขั้น
 $canDelete = is_manager() && !$i['device_id'] && (!$cost || $cost['status'] === 'draft');
 $steps = insp_steps($i);
 $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">—</span>' : nl2br(e($v)); };
@@ -30,21 +27,21 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
     <?php foreach (insp_roles() as $role => [$label, $stepLabel, $col]): $did = $i[str_replace('_id', '_name', $col)] ?? null; ?>
       <li><b><?= e($label) ?></b> <span class="muted small"><?= e($stepLabel) ?></span>
         <div><span class="muted">ประจำตำแหน่ง:</span> <?= $roles[$role] ? e(implode(', ', $roles[$role])) : '<span class="muted">ยังไม่มีคนในตำแหน่งนี้</span>' ?>
-          <?php if ($did): ?><span class="muted"> · งานนี้ลงโดย:</span> <?= e($did) ?><?php endif; ?></div></li>
+          <?php if ($did): ?><span class="muted"> · รับผิดชอบงานนี้:</span> <?= e($did) ?><?php endif; ?></div></li>
     <?php endforeach; ?>
   </ul>
-  <p class="hint mb-0">งานประจำ: คนในตำแหน่งทำขั้นของตัวเองได้ทุกงานและได้รับแจ้งเตือนเมื่องานมาถึงขั้นของตน<?php if (is_gm()): ?> · <a href="<?= e(url('cost.settings')) ?>#insp-roles">ใส่ / เอาคนออกจากตำแหน่ง</a><?php else: ?> · GM เป็นผู้ใส่ / เอาคนออกจากตำแหน่ง<?php endif; ?></p>
+  <p class="hint mb-0">งานประจำ: คนในตำแหน่งกรอกได้ทุกขั้นทุกงาน (สลับกันกรอกได้) และได้รับแจ้งเตือนเมื่องานมาถึงงานหลักของตน<?php if (is_gm()): ?> · <a href="<?= e(url('cost.settings')) ?>#insp-roles">ใส่ / เอาคนออกจากตำแหน่ง</a><?php else: ?> · GM เป็นผู้ใส่ / เอาคนออกจากตำแหน่ง<?php endif; ?></p>
 </section>
 
 <?php if ($lockMsg && $i['status'] !== 'cancelled'): ?><div class="flash info"><?= e($lockMsg) ?></div><?php endif; ?>
 <?php if ($i['status'] === 'cancelled'): ?>
   <div class="card danger"><b>ยกเลิกแล้ว</b> <?= e(dt($i['cancelled_at'])) ?><?= $i['cancel_reason'] ? ' — ' . e($i['cancel_reason']) : '' ?>
-    <?php if (insp_can_step(1)): ?><?= post_button('inspect.restore', ['id' => $id], 'นำงานกลับมา', ['class' => 'sm']) ?><?php endif; ?></div>
+    <?php if (can_edit_inspect()): ?><?= post_button('inspect.restore', ['id' => $id], 'นำงานกลับมา', ['class' => 'sm']) ?><?php endif; ?></div>
 <?php endif; ?>
 
 <section class="card" id="step1">
   <h2>1) รับแจ้ง <span class="muted small">(ผู้รับเรื่อง<?= $i['receiver_name'] ? ': ' . e($i['receiver_name']) : '' ?>)</span></h2>
-  <?php if ($edit1): ?>
+  <?php if ($edit): ?>
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="1">
     <div class="form-grid">
       <?= f_input('clinic', 'ชื่อคลินิก / ลูกค้า', $i['clinic'], ['required' => true]) ?>
@@ -64,7 +61,7 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 
 <section class="card" id="step2">
   <h2>2) ข้อมูลเครื่อง <span class="muted small">(Sales Co<?= $i['salesco_name'] ? ': ' . e($i['salesco_name']) : '' ?>)</span></h2>
-  <?php if ($edit2): ?>
+  <?php if ($edit): ?>
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="2">
     <div class="form-grid three">
       <?= f_input('site', 'เครื่องของคลินิก / โรงพยาบาล', $i['site'], ['hint' => 'ถ้ามี']) ?>
@@ -85,10 +82,10 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 
 <section class="card" id="step3">
   <h2>3) ตรวจข้อมูลหลังบ้าน + นัดวันตรวจ <span class="muted small">(Service Engineer<?= $i['engineer_name'] ? ': ' . e($i['engineer_name']) : '' ?>)</span></h2>
-  <?php if ($edit3): ?>
+  <?php if ($edit): ?>
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="3">
     <div class="form-grid">
-      <div class="field"><label>ช่างผู้ตรวจ (Service Engineer)</label><div class="static"><?= $i['engineer_name'] ? e($i['engineer_name']) : '<span class="muted">ยังไม่มีช่างรับงานนี้ — ช่างคนแรกที่บันทึกขั้น 3 หรือ 4 จะเป็นช่างของงานนี้</span>' ?></div></div>
+      <div class="field"><label>ช่างผู้ตรวจ (Service Engineer)</label><div class="static"><?= $i['engineer_name'] ? e($i['engineer_name']) : '<span class="muted">ยังไม่มีช่างรับงานนี้ — Service Engineer คนแรกที่บันทึกขั้น 3 หรือ 4 จะเป็นช่างของงานนี้</span>' ?></div></div>
       <?= f_input('visit_date', 'วันที่จะเข้าไปตรวจเช็คเครื่องหน้างาน', $i['visit_date'], ['type' => 'date']) ?>
       <?= f_textarea('backend_condition', 'สภาพ (จากข้อมูลหลังบ้าน)', $i['backend_condition']) ?>
       <?= f_textarea('backend_history', 'ประวัติการซ่อม (จากข้อมูลหลังบ้าน)', $i['backend_history']) ?>
@@ -103,7 +100,7 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 
 <section class="card" id="step4">
   <h2>4) ตรวจหน้างาน <span class="muted small">(Service Engineer<?= $i['engineer_name'] ? ': ' . e($i['engineer_name']) : '' ?>)</span></h2>
-  <?php if ($edit4): ?>
+  <?php if ($edit): ?>
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="4">
     <div class="form-grid">
       <?= f_input('onsite_date', 'วันที่ตรวจหน้างาน', $i['onsite_date'], ['type' => 'date']) ?>
@@ -118,10 +115,10 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
     <dt>ลิงก์ Inspect</dt><dd><?= $i['drive_link'] ? '<a href="' . e($i['drive_link']) . '" target="_blank" rel="noopener noreferrer">เปิดลิงก์ Google Drive</a>' : '<span class="muted">—</span>' ?></dd>
     <dt>สภาพ</dt><dd><?= $val($i['onsite_condition']) ?></dd><dt>ประวัติการซ่อม</dt><dd><?= $val($i['onsite_history']) ?></dd></dl>
   <?php endif; ?>
-  <?php if ($edit4 && $i['drive_link']): ?><p class="mb-0"><a href="<?= e($i['drive_link']) ?>" target="_blank" rel="noopener noreferrer">เปิดลิงก์ Google Drive ↗</a></p><?php endif; ?>
+  <?php if ($edit && $i['drive_link']): ?><p class="mb-0"><a href="<?= e($i['drive_link']) ?>" target="_blank" rel="noopener noreferrer">เปิดลิงก์ Google Drive ↗</a></p><?php endif; ?>
 </section>
 
-<?php if ($edit1): ?>
+<?php if ($edit): ?>
 <details class="card">
   <summary>ยกเลิกงานนี้</summary>
   <p class="muted">สำหรับงานจริงที่ไม่ไปต่อ (เช่น ลูกค้าขายที่อื่น) — เก็บประวัติไว้ นำกลับมาได้ · รหัสงานไม่ถูกนำกลับมาใช้</p>

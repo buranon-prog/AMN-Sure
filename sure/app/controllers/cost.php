@@ -158,7 +158,10 @@ function c_cost_settings(): void
     $managers = [];
     foreach (all('SELECT id, name FROM users WHERE role = ? AND active = 1 ORDER BY name', [ROLE_MANAGER]) as $r) $managers[$r['id']] = $r['name'];
     render('cost/settings', ['title' => 'ตั้งค่าเครื่องมือสอง', 'managers' => $managers, 'approver' => cost_approver_id(),
-        'roles' => insp_role_members(), 'people' => hr_member_options()]);
+        'roles' => insp_role_members(), 'people' => hr_member_options(),
+        // พนักงานที่เคยได้สิทธิ์ "งาน Inspect" ในหน้าบัญชีผู้ใช้ (เลิกใช้ตั้งแต่ 2.2.1) — ช่วยให้ GM ไม่ลืมใส่ในตำแหน่ง
+        'legacy' => array_flip(array_column(all('SELECT p.user_id FROM user_permissions p JOIN users u ON u.id = p.user_id
+            WHERE p.module = ? AND p.can_view = 1 AND u.role = ? AND u.active = 1', [INSPECT_MODULE, ROLE_EMPLOYEE]), 'user_id'))]);
 }
 
 /** ผู้รับผิดชอบประจำตำแหน่งของงาน Inspect (งานประจำ) */
