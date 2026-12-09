@@ -21,6 +21,10 @@
 - **2.4**: รูปโปรไฟล์ `app/lib/avatar.php` (sure_files owner_type `avatar`, ครอปสี่เหลี่ยม 400px ด้วย GD = ตัด EXIF, `avatar_html()` ใช้ทั่วระบบ, route `hr.avatar` เก็บแคช 1 วันตาม `?v=file id`) · แบนเนอร์หน้าแรก ไอคอนแจ้งเตือน (`notif_icon()`), แถบเมนูล่างบนมือถือ · ไม่เปลี่ยนฐานข้อมูล
 - **2.4.1**: Manager / GM ไม่อยู่ในระบบ HR — `hr_people()` / ภาพรวมพนักงาน / ใบลา เฉพาะ role EMPLOYEE · `hr_require_staff()` กันการตั้งโควตา / KPI / ประวัติ / เอกสาร / ยื่นใบลาของ Manager · สั่งงานยังใช้ `hr_member_options()` (ทุกคน)
 - **2.5**: ปุ่มลัดหน้าแรก · `tr[data-href]` กดทั้งแถว · `table.cards` + `td[data-label]` เป็นการ์ดบนมือถือ · ตัวกรองพับ (`data-filter-toggle`) · flash หายเอง / ปุ่ม loading / `/` โฟกัสค้นหา (app.js) · แก้ตัวกรองสถานะ Inspect "ทั้งหมด" (`status=all`)
+- **2.6**: Web Push (`app/lib/push.php`: RFC 8291 aes128gcm + VAPID ES256 ด้วย openssl ล้วน, PHP 7.4+, ตาราง `push_subscriptions` schema รุ่น 7, ส่งหลังตอบหน้าเว็บผ่าน shutdown + `fastcgi_finish_request`, ปลายทาง allowlist กัน SSRF, `config['push_test_hosts']` สำหรับ test) · `sw.js` + `manifest.webmanifest` + `assets/icons/*` (`pwa_head()`) · `notifications.go` + กลับหน้าเดิมหลังเข้าสู่ระบบ (`remember_after_login`) · HSTS
+  · Inspect: ผู้รับผิดชอบล็อกหลังครบ 4 ขั้น (`insp_locked`) · `insp_delete` = GM + `insp_renumber_after` · Cost sheet ล็อกเมื่อมีเอกสารเซ็น (`cost_is_signed`, เลิก `cost_reopen`) · PDF หลังเซ็น = เอกสารที่เซ็น (`cost_pdf_add_signed` ผ่าน FPDI) · ต้นทุนเครื่องลิงก์ Cost sheet (`cost_save_device_cost`)
+  · แคตตาล็อก `?r=catalog` ทุกคน + ราคาเบื้องต้น · HR: Manager กลับมาในหน้า HR แต่ไม่นับ KPI / วันลา (`hr_staff_people`) · ไอคอน duotone
+  · test: `tests/push_sink.php` (บริการ Web Push จำลอง — `SURE_PUSH_SINK`, `SURE_PUSH_SINK_DIR`)
 - **2.5.1**: `cost.pdf` / `cost.pdf_all` เปิดแบบ inline เป็นค่าเริ่มต้น (`&dl=1` = attachment) และไม่ส่ง CSP กับ PDF (iPad / แอป LINE ดาวน์โหลดไฟล์แนบไม่ได้, Chrome/Safari ไม่แสดง PDF ที่ถูก CSP sandbox) · `file_send()` ไม่ใส่ sandbox ให้ PDF แบบเปิดดู · กดแถวไม่ทำงานในช่องที่มีปุ่ม
 - session ไม่ใช้งาน 2 ชั่วโมงหลุด (เก็บไฟล์ session ใน `storage/sessions` ไม่ให้ GC กลางของ cPanel ลบก่อนเวลา)
 

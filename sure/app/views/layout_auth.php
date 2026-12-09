@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($title ?? 'เข้าสู่ระบบ') ?> · <?= e(APP_NAME) ?></title>
 <link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
-<link rel="icon" href="<?= e(asset('favicon.svg')) ?>" type="image/svg+xml">
+<?= pwa_head() ?>
 </head>
 <body class="auth">
 <svg class="auth-rings" aria-hidden="true" viewBox="0 0 1200 1200" fill="none">
@@ -18,7 +18,7 @@
 </svg>
 <main class="auth-wrap">
   <div class="auth-brand">
-    <span class="auth-logo" aria-hidden="true">S</span>
+    <span class="auth-logo" aria-hidden="true"><?= logo_mark() ?></span>
     <div class="wordmark"><?= e(APP_NAME) ?></div>
     <span class="goldrule" aria-hidden="true"></span>
   </div>

@@ -117,6 +117,10 @@ function form_ctx(string $t, bool $isNew): array
             $ctx['fk_options']['dev'] = array_diff_key(fk_options('D'), $ds['T']);
         }
     }
+    if ($t === 'T' && is_manager()) {
+        $pk = $isNew ? null : (string) get('id');
+        $ctx['cost_link'] = ['linked' => $pk ? cost_linked_inspection($pk) : null, 'options' => cost_link_options($pk)];
+    }
     if ($t === 'A' || $t === 'S') $ctx['filter_by']['branch'] = 'cust';
     return $ctx;
 }
@@ -149,7 +153,8 @@ function t_post_save(string $t): void
     foreach ($def['fields'] as $k => $f) {
         if (array_key_exists($k, $_POST)) $input[$k] = $_POST[$k];
     }
-    $newPk = rec_save($t, $pk, $input);
+    // ต้นทุนเครื่อง: เลือกงาน Inspect แล้วต้นทุนดึงจาก Cost sheet (ลิงก์กันถาวร)
+    $newPk = $t === 'T' ? cost_save_device_cost($pk, $input, post('_insp')) : rec_save($t, $pk, $input);
     flash('success', ($pk ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่ม' . $def['title'] . 'แล้ว') . ($def['pk'] === 'id' && !empty($def['autoid']) ? '' : ' — ' . $newPk));
     redirect($def['route'] . '.edit', ['id' => $newPk]);
 }

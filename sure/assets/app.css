@@ -770,3 +770,70 @@ fieldset.card.mgr > legend { color: var(--purple); }
 @media (pointer: coarse) {
   .btn.sm { padding: 7px 14px; min-height: 36px; }
 }
+
+/* ================================================================ 2.6: ไอคอนแอป · แจ้งเตือนบนมือถือ · แคตตาล็อก · ไอคอนน่ารัก ใช้ง่าย */
+:root { --pink: #c0397a; --pink-soft: #fde9f2; --teal: #0e7c74; --teal-soft: #dff4f1; }
+.ic { stroke-width: 1.9; }
+.logo, .auth-logo { color: var(--gold); }
+.logo .logo-mark { width: 74%; height: 74%; display: block; }
+.auth-logo .logo-mark { width: 70%; height: 70%; display: block; }
+
+/* ทางลัดหน้าแรก: ไอคอนกลมสีพาสเทล 6 สีวนกัน */
+.qa-ic { border-radius: 50%; width: 42px; height: 42px; }
+.qa:nth-child(6n+1) .qa-ic { background: var(--teal-soft); color: var(--teal); }
+.qa:nth-child(6n+2) .qa-ic { background: var(--blue-soft); color: var(--blue); }
+.qa:nth-child(6n+3) .qa-ic { background: var(--amber-soft); color: var(--amber); }
+.qa:nth-child(6n+4) .qa-ic { background: var(--purple-soft); color: var(--purple); }
+.qa:nth-child(6n+5) .qa-ic { background: var(--pink-soft); color: var(--pink); }
+.qa:nth-child(6n+6) .qa-ic { background: var(--green-soft); color: var(--green); }
+.qa:hover .qa-ic { transform: scale(1.06); }
+.qa-ic { transition: transform .15s; }
+.qa-ic .ic { width: 22px; height: 22px; }
+
+/* แถบเมนูล่าง (มือถือ): แท็บที่เลือกมีพื้นหลังแคปซูล */
+@media (max-width: 960px) {
+  .bottom-nav a.on .ic { background: var(--brand-soft); border-radius: 999px; padding: 3px 14px; box-sizing: content-box; margin: -3px 0; }
+}
+
+/* แจ้งเตือนบนมือถือ */
+.push-card { display: grid; gap: 12px; border-color: #cfe8e4; background: linear-gradient(135deg, #f4fbfa 0%, #fff 60%); }
+.push-card[hidden] { display: none; }
+.push-card.is-on { background: var(--panel); border-color: var(--line); }
+.push-head { display: flex; align-items: center; gap: 12px; }
+.push-head h2 { margin: 0; font-size: 16px; }
+.push-ic { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--gold-soft); color: #9a7a2c; flex: none; }
+.push-card.is-on .push-ic { background: var(--green-soft); color: var(--green); }
+.push-ic .ic { width: 22px; height: 22px; }
+.push-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.push-actions:empty, .push-actions > [hidden] { display: none; }
+.push-ios { background: var(--bg); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; line-height: 1.7; }
+.push-ios[hidden] { display: none; }
+.kbd { display: inline-block; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; font-size: 12.5px; }
+
+/* แคตตาล็อกเครื่อง */
+nav.seg { margin: 0 0 14px; display: inline-flex; }
+nav.seg a { padding: 6px 14px; text-decoration: none; }
+.device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.device-card { display: grid; grid-template-columns: 46px minmax(0, 1fr); grid-template-areas: "ic body" "price price"; gap: 10px 12px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+.dc-icon { grid-area: ic; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--teal-soft); color: var(--teal); }
+.dc-icon .ic { width: 24px; height: 24px; }
+.device-card:nth-child(4n+2) .dc-icon { background: var(--blue-soft); color: var(--blue); }
+.device-card:nth-child(4n+3) .dc-icon { background: var(--purple-soft); color: var(--purple); }
+.device-card:nth-child(4n+4) .dc-icon { background: var(--amber-soft); color: var(--amber); }
+.dc-body { grid-area: body; min-width: 0; }
+.dc-body h3 { margin: 0 0 2px; font-size: 15.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.dc-meta { color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
+.dc-code { font-size: 12px; color: #8a9a9e; margin-top: 2px; }
+.dc-price { grid-area: price; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.dc-price b { font-size: 20px; color: var(--brand-dark); letter-spacing: -.01em; }
+.dc-price > span:not(.badge) { color: var(--muted); font-size: 13px; }
+.dc-price small { flex-basis: 100%; color: var(--muted); font-size: 12.5px; }
+
+/* ต้นทุนเครื่อง: ดึงจาก Cost sheet */
+.link-box { border-color: #cfe8e4; background: #f6fbfa; }
+.link-box .ic { color: var(--green); }
+input.ro[readonly] { background: var(--gray-soft, #f3f5f6); color: var(--text); }
+
+/* ลบทั้งงาน (GM) */
+.danger-zone { border-color: #f3c9c4; }
+.danger-zone > summary { color: var(--red); font-weight: 600; }

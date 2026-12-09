@@ -141,6 +141,28 @@ function csrf_field(): string
     return '<input type="hidden" name="_csrf" value="' . e(csrf_token()) . '">';
 }
 
+/** จำหน้าที่ตั้งใจเปิดก่อนถูกส่งไปหน้าเข้าสู่ระบบ (เฉพาะ GET ภายในระบบ ?r=…) */
+function remember_after_login(): void
+{
+    $qs = (string) ($_SERVER['QUERY_STRING'] ?? '');
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && strlen($qs) <= 300 && preg_match('/^r=[a-z_]+(\.[a-z_]+)?(&[A-Za-z0-9_]+=[A-Za-z0-9_%.\-]*)*$/', $qs)
+        && !preg_match('/^r=(auth|live|errors)[.&]/', $qs . '&')) {
+        $_SESSION['after_login'] = $qs;
+    }
+}
+
+/** หลังเข้าสู่ระบบสำเร็จ: ไปหน้าที่จำไว้ (ถ้ามี) ไม่งั้นหน้าแรก */
+function redirect_after_login(): void
+{
+    $qs = $_SESSION['after_login'] ?? null;
+    unset($_SESSION['after_login']);
+    if (is_string($qs) && preg_match('/^r=[a-z_]+(\.[a-z_]+)?(&[A-Za-z0-9_]+=[A-Za-z0-9_%.\-]*)*$/', $qs)) {
+        header('Location: ?' . $qs, true, 303);
+        throw new RedirectSignal();
+    }
+    redirect('home');
+}
+
 function csrf_check(): void
 {
     $sent = $_POST['_csrf'] ?? '';

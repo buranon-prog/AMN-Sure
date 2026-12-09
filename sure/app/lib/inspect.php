@@ -22,12 +22,16 @@ function insp_require_visible(int $id): array
 }
 
 /**
- * แคตตาล็อกเครื่องจากงาน Inspect (ทุกคนดูได้): เครื่องที่ตรวจเสร็จแล้วและยังอยู่ในสต็อก (ยังไม่ขาย / ไม่คืนเจ้าของ / ไม่ตัดจำหน่าย)
- * คืนเฉพาะข้อมูลเบื้องต้น — ไม่มีคลินิก เบอร์ Serial สภาพ ประวัติซ่อม ลิงก์ หรือราคา · ค้นหาได้เฉพาะช่องเหล่านี้ (ค้นด้วยชื่อคลินิกไม่ได้)
+ * แคตตาล็อกเครื่องจากงาน Inspect (ทุกคนดูได้ รวม GM / Manager): เครื่องที่ตรวจเสร็จแล้วและยังอยู่ในสต็อก (ยังไม่ขาย / ไม่คืนเจ้าของ / ไม่ตัดจำหน่าย)
+ * คืนเฉพาะข้อมูลเบื้องต้น + ราคาขายเบื้องต้น — ไม่มีคลินิก เบอร์ Serial สภาพ ประวัติซ่อม ลิงก์ หรือต้นทุน · ค้นหาได้เฉพาะช่องเหล่านี้
+ * ราคาเบื้องต้น (ก่อน VAT) = ราคาตั้งขายของเครื่องใน SURE ถ้ามี ไม่งั้นใช้ราคาขายที่อนุมัติใน Cost sheet · ยังไม่อนุมัติ = null (รอราคา)
+ * $f['price'] = '1' เฉพาะที่มีราคาแล้ว · '0' เฉพาะที่รอราคา
  */
 function insp_catalog(array $f = []): array
 {
     require_inspect_view();
+    $lp = fcol(tdef('D')['fields']['listprice'], 'listprice');
+    $price = "COALESCE(d.`$lp`, CASE WHEN c.status = 'approved' THEN c.approved_price END)";
     $p = array_merge(INSP_DONE_STATUSES, [SURE_CANCELLED], INSP_CATALOG_OUT_STOCK);
     $in = function (array $a) { return implode(', ', array_fill(0, count($a), '?')); };
     $where = 'i.status IN (' . $in(INSP_DONE_STATUSES) . ')
@@ -38,8 +42,11 @@ function insp_catalog(array $f = []): array
         $like = '%' . $q . '%';
         array_push($p, $like, $like, $like, $like, $like);
     }
-    return all('SELECT i.id, i.code, i.device_name, i.brand, i.model, i.year_made FROM sure_inspections i
-                LEFT JOIN sure_devices d ON d.id = i.device_id WHERE ' . $where . ' ORDER BY i.year DESC, i.seq DESC LIMIT 500', $p);
+    if (($f['price'] ?? '') === '1') $where .= " AND $price IS NOT NULL";
+    if (($f['price'] ?? '') === '0') $where .= " AND $price IS NULL";
+    return all("SELECT i.id, i.code, i.device_name, i.brand, i.model, i.year_made, $price AS price FROM sure_inspections i
+                LEFT JOIN sure_devices d ON d.id = i.device_id LEFT JOIN sure_cost_sheets c ON c.inspection_id = i.id
+                WHERE " . $where . ' ORDER BY i.year DESC, i.seq DESC LIMIT 500', $p);
 }
 
 function insp_status_labels(): array
@@ -100,11 +107,17 @@ function insp_require(int $id): array
     return $r;
 }
 
-/** แก้ข้อมูลงาน Inspect ได้ไหม (ยกเลิกแล้ว / ส่งอนุมัติหรืออนุมัติแล้ว = ล็อก) */
+/**
+ * แก้ข้อมูลงาน Inspect ได้ไหม (null = แก้ได้)
+ * - ยกเลิกแล้ว = ล็อก
+ * - แนบเอกสาร Cost sheet ที่เซ็นแล้ว = ล็อกทุกคน (GM ลบงานได้อย่างเดียว)
+ * - ผู้รับผิดชอบบันทึกครบ 4 ขั้นแล้ว (พร้อมทำ Cost sheet ขึ้นไป) = ผู้รับผิดชอบดูได้อย่างเดียว · Manager / GM ยังแก้ได้จนกว่าจะแนบเอกสารที่เซ็น
+ */
 function insp_locked(array $r): ?string
 {
     if ($r['status'] === 'cancelled') return 'งานนี้ยกเลิกแล้ว';
-    if (in_array($r['status'], ['submitted', 'approved'], true)) return 'Cost sheet ส่งอนุมัติ/อนุมัติแล้ว ข้อมูลงาน Inspect จึงถูกล็อก — ให้ผู้อนุมัติเปิดแก้ไข Cost sheet ก่อน';
+    if (cost_is_signed((int) $r['id'])) return 'Cost sheet แนบเอกสารที่เซ็นแล้ว ข้อมูลงานนี้ถูกล็อก — แก้ไม่ได้ (GM ลบงานได้อย่างเดียว)';
+    if (!is_manager() && in_array($r['status'], INSP_DONE_STATUSES, true)) return 'บันทึกครบ 4 ขั้นแล้ว — ดูได้อย่างเดียว (แก้ไขได้เฉพาะ Manager / GM)';
     return null;
 }
 
@@ -315,9 +328,12 @@ function insp_list(array $f): array
     require_inspect_edit(); // คนอื่นใช้ insp_catalog()
     $where = ['1 = 1'];
     $p = [];
-    if (($f['status'] ?? '') === 'open') {
-        $where[] = "i.status NOT IN ('approved', 'cancelled')";
-    } elseif (s($f['status'] ?? null) !== null && $f['status'] !== 'all') { // 'all' = ทุกสถานะ (ค่าว่างใน URL ถูกแทนด้วยค่าเริ่มต้น 'open')
+    $st = (string) ($f['status'] ?? 'all');
+    if ($st === 'open') { // กำลังตรวจ = ยังบันทึกไม่ครบ 4 ขั้น
+        $where[] = "i.status IN ('received', 'device', 'visit')";
+    } elseif ($st === 'done') { // ตรวจครบ 4 ขั้นแล้ว (ส่งไป Cost sheet แล้ว) — ผู้รับผิดชอบดูย้อนหลังได้
+        $where[] = "i.status IN ('" . implode("', '", INSP_DONE_STATUSES) . "')";
+    } elseif ($st !== '' && $st !== 'all') { // 'all' = ทุกสถานะ (ค่าเริ่มต้น)
         $where[] = 'i.status = ?';
         $p[] = $f['status'];
     }
@@ -349,25 +365,58 @@ function insp_waiting_for(string $uid): int
 }
 
 /**
- * ลบงานที่ลงผิด / ลงทดสอบ (Manager) คืน [รหัส, รหัสนี้จะถูกใช้กับงานถัดไปไหม]
- * รหัสถัดไป = ลำดับสูงสุดของปี + 1 → ลบงานล่าสุดของปี รหัสนั้นกลับมาใช้ได้ · ลบงานที่มีงานใหม่กว่าแล้ว = เลขนั้นข้ามไป (ไม่เอากลับมาใช้)
- * งานจริงที่ไม่ไปต่อ ใช้ "ยกเลิก" (เก็บประวัติไว้)
+ * ลบทั้งงาน (งาน Inspect + Cost sheet + เอกสารที่แนบ) — GM เท่านั้น ใช้ได้ทุกสถานะ (รวม Cost sheet ที่เซ็นแล้ว)
+ * แล้วรันเลขถอย: งานที่ใหม่กว่าในปีเดียวกันเลื่อนขึ้นมาแทน เช่น ลบ SURE-INS002/2026 → 003 เป็น 002, 004 เป็น 003
+ * ยกเว้นงานที่ลิงก์กับเครื่องใน SURE แล้ว (ลบเครื่อง / ต้นทุนเครื่องใน SURE ก่อน)
+ * คืน [รหัสที่ลบ, [[รหัสเดิม, รหัสใหม่], …]]
  */
 function insp_delete(int $id): array
 {
-    require_manager();
+    require_gm();
     $i = insp_require($id);
-    if ($i['device_id']) throw new AppError('งานนี้รับเข้า SURE เป็นเครื่อง ' . $i['device_id'] . ' แล้ว ลบไม่ได้ — ใช้ "ยกเลิกงาน" แทน');
-    $cs = cost_find($id);
-    if ($cs && $cs['status'] !== 'draft') throw new AppError('Cost sheet ของงานนี้ส่งอนุมัติ / อนุมัติแล้ว ลบไม่ได้ — ใช้ "ยกเลิกงาน" หรือให้ผู้อนุมัติเปิดแก้ไขก่อน');
+    if ($i['device_id']) throw new AppError('งานนี้ลิงก์กับเครื่อง ' . $i['device_id'] . ' ใน SURE แล้ว — ลบเครื่องนั้นใน SURE ก่อน (หรือใช้ "ยกเลิกงาน")');
     $files = all("SELECT * FROM sure_files WHERE owner_type = 'cost' AND owner_id = ?", [(string) $id]);
-    tx(function () use ($id) {
+    $moved = tx(function () use ($id, $i) {
+        $year = (int) $i['year'];
+        q('SELECT id FROM sure_inspections WHERE year = ? FOR UPDATE', [$year]); // กันรับแจ้งงานใหม่ปีเดียวกันระหว่างเลื่อนเลข
         q("DELETE FROM sure_files WHERE owner_type = 'cost' AND owner_id = ?", [(string) $id]);
         q('DELETE FROM notifications WHERE link IN (?, ?)', [url('inspect.view', ['id' => $id]), url('cost.edit', ['id' => $id])]);
-        q('DELETE FROM sure_inspections WHERE id = ?', [$id]); // Cost sheet (ร่าง) + รายการ + ประวัติ ลบตามกันอัตโนมัติ
+        q('DELETE FROM sure_inspections WHERE id = ?', [$id]); // Cost sheet + รายการ + ประวัติ ลบตามกันอัตโนมัติ
+        return insp_renumber_after($year, (int) $i['seq'], $i['code']);
     });
     foreach ($files as $f) @unlink(file_path($f)); // ลบไฟล์จริงหลังลบในฐานข้อมูลสำเร็จแล้ว
-    return [$i['code'], insp_next_seq((int) $i['year']) === (int) $i['seq']];
+    return [$i['code'], $moved];
+}
+
+/**
+ * เลื่อนรหัสงานที่ใหม่กว่า (ปีเดียวกัน) ขึ้นมาแทนเลขที่ว่าง — ทำทีละงานจากเลขน้อยไปมาก จึงไม่ชนรหัสกัน
+ * อัปเดตข้อความที่อ้างรหัสเดิมด้วย: แจ้งเตือนของงานนั้น · เลขที่แบบฟอร์มประเมิน / หมายเหตุของเครื่องและต้นทุนเครื่องใน SURE
+ */
+function insp_renumber_after(int $year, int $seq, string $deletedCode): array
+{
+    $moved = [];
+    $dFields = tdef('D')['fields'];
+    $tFields = tdef('T')['fields'];
+    foreach (all('SELECT id, seq, code, device_id FROM sure_inspections WHERE year = ? AND seq > ? ORDER BY seq', [$year, $seq]) as $r) {
+        $newSeq = (int) $r['seq'] - 1;
+        $old = $r['code'];
+        $new = insp_code($newSeq, $year);
+        q('UPDATE sure_inspections SET seq = ?, code = ? WHERE id = ?', [$newSeq, $new, $r['id']]);
+        q('UPDATE notifications SET title = REPLACE(title, ?, ?), body = REPLACE(body, ?, ?) WHERE link IN (?, ?)',
+            [$old, $new, $old, $new, url('inspect.view', ['id' => $r['id']]), url('cost.edit', ['id' => $r['id']])]);
+        if ($r['device_id']) {
+            $ef = fcol($dFields['evalform'], 'evalform');
+            $dn = fcol($dFields['note'], 'note');
+            q("UPDATE sure_devices SET `$ef` = ? WHERE id = ? AND `$ef` = ?", [$new, $r['device_id'], $old]);
+            q("UPDATE sure_devices SET `$dn` = REPLACE(`$dn`, ?, ?) WHERE id = ?", [$old, $new, $r['device_id']]);
+            $tn = fcol($tFields['note'], 'note');
+            q("UPDATE sure_costs SET `$tn` = REPLACE(`$tn`, ?, ?) WHERE dev = ?", [$old, $new, $r['device_id']]);
+        }
+        cost_log((int) $r['id'], 'renumber', $old . ' → ' . $new . ' (GM ลบงาน ' . $deletedCode . ')');
+        $moved[] = [$old, $new];
+    }
+    if ($moved) ds_reset();
+    return $moved;
 }
 
 /** ความคืบหน้า 4 ขั้นของงาน (ใช้แสดงแถบขั้นตอน) */

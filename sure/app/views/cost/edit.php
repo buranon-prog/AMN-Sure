@@ -5,6 +5,7 @@ $estEdit = cost_can_edit_est($c);
 $realEdit = cost_can_edit_real();
 $canSave = $estEdit || $realEdit;
 $approver = is_cost_approver();
+$signed = (bool) $signedDocs; // แนบเอกสารที่เซ็นแล้ว = ล็อกถาวร
 [$stLabel, $stColor] = cost_status_label($c['status']);
 $m = function ($v) { return $v === null ? '' : number_format((float) $v, 2); };
 $show = function ($v) { return $v === null ? '<span class="muted">—</span>' : number_format((float) $v, 2); };
@@ -24,7 +25,7 @@ $vat = (float) $calc['vat'];
     <div class="sub"><span class="ref"><?= e($i['code']) ?></span> <span class="badge <?= e($stColor) ?>"><?= e($stLabel) ?></span> <?= e($i['clinic']) ?>
       · ผู้อนุมัติ: <b><?= e($approverId ? user_name($approverId) : 'ยังไม่ได้กำหนด') ?></b></div></div>
   <div class="actions">
-    <?php if ($c['status'] === 'approved'): ?><a class="btn primary" href="<?= e(url('cost.pdf', ['id' => $id])) ?>" target="_blank" rel="noopener">เปิด PDF</a><a class="btn" href="<?= e(url('cost.pdf', ['id' => $id, 'dl' => 1])) ?>">ดาวน์โหลด PDF</a><?php endif; ?>
+    <?php if ($c['status'] === 'approved'): ?><a class="btn primary" href="<?= e(url('cost.pdf', ['id' => $id])) ?>" target="_blank" rel="noopener"><?= $signed ? 'เปิด PDF ที่เซ็นแล้ว' : 'เปิด PDF' ?></a><a class="btn" href="<?= e(url('cost.pdf', ['id' => $id, 'dl' => 1])) ?>">ดาวน์โหลด PDF</a><?php endif; ?>
     <a class="btn" href="<?= e(url('inspect.view', ['id' => $id])) ?>">ข้อมูลงาน Inspect</a>
     <?php if ($i['drive_link']): ?><a class="btn" href="<?= e($i['drive_link']) ?>" target="_blank" rel="noopener noreferrer">ลิงก์ Inspect หน้างาน ↗</a><?php endif; ?>
   </div>
@@ -33,7 +34,8 @@ $vat = (float) $calc['vat'];
   · <b>ราคาประเมิน</b> = ประเมินจากข้อมูลของช่าง (worst case) · <b>ราคาจริง</b> = <?= e($approverId ? user_name($approverId) : 'ผู้อนุมัติ') ?> ลงหลังซ่อมจริง</p>
 
 <?php if ($c['reject_note'] && $c['status'] === 'draft'): ?><div class="flash warning">ถูกตีกลับ: <?= e($c['reject_note']) ?></div><?php endif; ?>
-<?php if (!$estEdit && $c['status'] !== 'draft'): ?><div class="flash info">ราคาประเมินถูกล็อก<?= $c['status'] === 'approved' ? 'หลังอนุมัติ' : 'ระหว่างรออนุมัติ' ?><?= $realEdit ? ' — คุณแก้ราคาจริงและสถานะงานได้' : '' ?></div><?php endif; ?>
+<?php if ($signed): ?><div class="flash info"><b>เซ็นแล้ว — Cost sheet ล็อก</b> แก้ไม่ได้<?= $realEdit ? ' · คุณยังลงราคาจริงหลังซ่อมได้' : '' ?> · ลบได้เฉพาะ GM (ลบทั้งงาน)</div>
+<?php elseif ($estEdit && $c['status'] !== 'draft'): ?><div class="flash info"><?= $c['status'] === 'approved' ? 'อนุมัติแล้ว' : 'รออนุมัติ' ?> — ยังแก้ได้จนกว่าจะแนบเอกสารที่เซ็น<?= $c['status'] === 'approved' ? ' (แก้แล้วระบบแจ้งผู้อนุมัติ)' : '' ?></div><?php endif; ?>
 
 <form method="post" action="<?= e(url('cost.save')) ?>" id="costform" class="costsheet" data-vat="<?= e($vat) ?>">
   <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
@@ -182,26 +184,30 @@ $vat = (float) $calc['vat'];
   <h2>การอนุมัติราคา</h2>
   <?php if ($c['status'] === 'approved'): ?>
     <p>อนุมัติโดย <b><?= e($approverName) ?></b> เมื่อ <?= e(dt($c['approved_at'])) ?> · ราคาขายที่อนุมัติ <b><?= e(money($c['approved_price'])) ?></b> บาท (ก่อน VAT) · รวม VAT <?= e(money((float) $c['approved_price'] * (1 + $vat / 100))) ?> บาท<?= $c['approve_note'] ? ' · ' . e($c['approve_note']) : '' ?></p>
-    <?php if ($approver || is_gm()): ?>
-      <details><summary>เปิดแก้ไขใหม่ (ยกเลิกการอนุมัตินี้)</summary>
-        <form method="post" action="<?= e(url('cost.reopen')) ?>" class="mt" data-confirm="ยกเลิกการอนุมัติแล้วเปิดแก้ไข? ต้องอนุมัติใหม่อีกครั้ง"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
-          <?= f_input('reopen_note', 'เหตุผล', null, ['required' => true]) ?><button class="btn warn" type="submit">เปิดแก้ไขใหม่</button></form></details>
+    <?php if ($approver && !$signed): ?>
+      <details><summary>แก้ราคาขายที่อนุมัติ (ก่อนแนบเอกสารที่เซ็น)</summary>
+        <form method="post" action="<?= e(url('cost.approve')) ?>" class="mt" data-confirm="เปลี่ยนราคาขายที่อนุมัติ?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+          <div class="form-grid">
+            <?= f_input('approved_price', 'ราคาขายที่อนุมัติ (ก่อน VAT, บาท)', $c['approved_price'], ['type' => 'money', 'required' => true]) ?>
+            <?= f_input('approve_note', 'หมายเหตุ', $c['approve_note']) ?>
+          </div>
+          <button class="btn primary sm" type="submit">บันทึกราคาที่อนุมัติ</button></form></details>
     <?php endif; ?>
     <div id="signed" class="mt">
       <h3>เอกสารอนุมัติที่เซ็นแล้ว</h3>
       <?php if (!$signedDocs): ?>
-        <div class="flash warning">ยังไม่ได้แนบ — กด <b>ดาวน์โหลด PDF</b> → พิมพ์ → ให้ผู้บริหารเซ็น → สแกนหรือถ่ายรูปแล้วอัปโหลดด้านล่าง</div>
+        <div class="flash warning">ยังไม่ได้แนบ — กด <b>เปิด PDF</b> → พิมพ์ → ให้ผู้บริหารเซ็น → สแกนหรือถ่ายรูปแล้วอัปโหลดด้านล่าง · <b>แนบแล้ว Cost sheet จะล็อก แก้ไม่ได้</b></div>
       <?php else: ?>
         <ul class="list-plain">
         <?php foreach ($signedDocs as $sd): ?>
           <li><span class="badge green">เซ็นแล้ว</span> <a href="<?= e(url('cost.signed', ['f' => $sd['id']])) ?>" target="_blank" rel="noopener"><?= e($sd['orig_name']) ?></a>
             <span class="muted small"><?= e(human_size((int) $sd['size'])) ?> · แนบโดย <?= e($sd['uploader'] ?? '—') ?> <?= e(dt($sd['created_at'])) ?></span>
             <a class="small" href="<?= e(url('cost.signed', ['f' => $sd['id'], 'dl' => 1])) ?>">ดาวน์โหลด</a>
-            <?php if ($sd['created_by'] === current_user_id() || $approver || is_gm()): ?><?= post_button('cost.signed_delete', ['f' => $sd['id']], 'ลบ', ['class' => 'sm', 'confirm' => 'ลบเอกสารนี้?']) ?><?php endif; ?></li>
+            <?php if (is_gm()): ?><?= post_button('cost.signed_delete', ['f' => $sd['id']], 'ลบ', ['class' => 'sm', 'confirm' => 'ลบเอกสารที่เซ็นนี้? (ลบไฟล์สุดท้ายแล้ว Cost sheet กลับมาแก้ได้)']) ?><?php endif; ?></li>
         <?php endforeach; ?>
         </ul>
       <?php endif; ?>
-      <form method="post" action="<?= e(url('cost.signed')) ?>" enctype="multipart/form-data" class="upload-row"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+      <form method="post" action="<?= e(url('cost.signed')) ?>" enctype="multipart/form-data" class="upload-row"<?= $signed ? '' : ' data-confirm="แนบเอกสารที่เซ็นแล้ว? หลังแนบ Cost sheet จะล็อก แก้ไม่ได้"' ?>><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
         <input type="file" name="file" accept="application/pdf,image/jpeg,image/png,image/webp" required aria-label="ไฟล์เอกสารที่เซ็นแล้ว">
         <button class="btn sm primary" type="submit">อัปโหลดเอกสารที่เซ็นแล้ว</button></form>
       <p class="hint">PDF หรือรูปภาพ (JPG / PNG) ไม่เกิน 10 MB · หลายหน้าอัปโหลดทีละไฟล์ได้</p>
@@ -229,7 +235,8 @@ $vat = (float) $calc['vat'];
   <?php if ($history): ?>
   <h3 class="mt">ประวัติ</h3>
   <ul class="list-plain small">
-    <?php $act = ['submit' => 'ส่งขออนุมัติ', 'approve' => 'อนุมัติ', 'reject' => 'ตีกลับ', 'reopen' => 'เปิดแก้ไขใหม่', 'merge' => 'รับเข้า SURE', 'signed' => 'แนบเอกสารที่เซ็นแล้ว', 'signed_del' => 'ลบเอกสารที่เซ็นแล้ว']; ?>
+    <?php $act = ['submit' => 'ส่งขออนุมัติ', 'approve' => 'อนุมัติ', 'reapprove' => 'แก้ราคาที่อนุมัติ', 'reject' => 'ตีกลับ', 'reopen' => 'เปิดแก้ไขใหม่', 'edit_approved' => 'แก้ไขหลังอนุมัติ',
+        'merge' => 'รับเข้า SURE', 'link' => 'ลิงก์ต้นทุนเครื่อง', 'signed' => 'แนบเอกสารที่เซ็นแล้ว', 'signed_del' => 'ลบเอกสารที่เซ็นแล้ว', 'renumber' => 'เปลี่ยนรหัส']; ?>
     <?php foreach ($history as $h): ?><li><?= e(dt($h['created_at'])) ?> · <b><?= e($act[$h['action']] ?? $h['action']) ?></b> โดย <?= e($h['name'] ?? '—') ?><?= $h['amount'] !== null ? ' · ' . e(money($h['amount'])) . ' บาท' : '' ?><?= $h['note'] ? ' · ' . e($h['note']) : '' ?></li><?php endforeach; ?>
   </ul>
   <?php endif; ?>
@@ -257,3 +264,16 @@ $vat = (float) $calc['vat'];
 </section>
 <?php endif; ?>
 <p class="muted small">บันทึกโดย <?= e(user_name($c['created_by'])) ?> <?= e(dt($c['created_at'])) ?> · แก้ไขล่าสุดโดย <?= e(user_name($c['updated_by'])) ?> <?= e(dt($c['updated_at'])) ?></p>
+<?php if (is_gm()): ?>
+<details class="card danger-zone" id="delete">
+  <summary>ลบทั้งงาน (GM)</summary>
+  <?php if ($i['device_id']): ?>
+    <p class="muted mt">งานนี้ลิงก์กับเครื่อง <?= e($i['device_id']) ?> ใน SURE แล้ว — ลบเครื่องนั้นใน SURE ก่อน จึงจะลบงานนี้ได้</p>
+  <?php else: $later = (int) val('SELECT COUNT(*) FROM sure_inspections WHERE year = ? AND seq > ?', [$i['year'], $i['seq']]); ?>
+    <p class="muted mt">ลบงาน Inspect + Cost sheet + เอกสารที่แนบ · กู้คืนไม่ได้<?= $later ? '<br>งานที่ใหม่กว่าในปี ' . (int) $i['year'] . ' อีก ' . $later . ' งานจะเลื่อนรหัสขึ้นมาแทน' : '' ?></p>
+    <form method="post" action="<?= e(url('inspect.delete')) ?>" data-confirm="ลบงาน <?= e($i['code']) ?> ทั้งงานถาวร?<?= $later ? ' รหัสงานที่ใหม่กว่าจะเลื่อนขึ้นมาแทน' : '' ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="from" value="cost">
+      <button class="btn danger" type="submit">ลบทั้งงานถาวร</button>
+    </form>
+  <?php endif; ?>
+</details>
+<?php endif; ?>

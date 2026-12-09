@@ -8,6 +8,7 @@ function install_schema(PDO $pdo): void
     run_sql_file($pdo, APP_DIR . '/sql/schema_v4.sql');
     schema_v5_apply($pdo);
     run_sql_file($pdo, APP_DIR . '/sql/schema_v6.sql');
+    run_sql_file($pdo, APP_DIR . '/sql/schema_v7.sql');
 }
 
 /** รุ่น 5 (2.1): ผู้รับเรื่อง + Sales Co ของงาน Inspect (เพิ่มคอลัมน์ ไม่แก้ข้อมูลเดิม) + ตารางโควตาวันลา / ผู้รับผิดชอบร่วม */
@@ -147,7 +148,7 @@ function db_assert_ours(): void
 }
 
 /** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
@@ -219,6 +220,9 @@ function schema_upgrade(): void
             }
             if ($uid !== null) q('DELETE FROM sure_settings WHERE setting_key = ?', [$key]);
         }
+    }
+    if ($v < 7) {
+        run_sql_file(db(), APP_DIR . '/sql/schema_v7.sql'); // 2.6: แจ้งเตือนบนมือถือ (Web Push)
     }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }

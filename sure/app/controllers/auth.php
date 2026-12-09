@@ -19,7 +19,7 @@ function c_auth_post_login(): void
     }
     if (!email_2fa_enabled()) {
         complete_login($r['user']);
-        redirect('home');
+        redirect_after_login();
     }
     try {
         start_login_challenge($r['user']);
@@ -44,7 +44,7 @@ function c_auth_verify(): void
 function c_auth_post_verify(): void
 {
     $err = verify_login_code((string) ($_POST['code'] ?? ''));
-    if ($err === null) redirect('home');
+    if ($err === null) redirect_after_login();
     flash('error', $err);
     redirect(pending_login() ? 'auth.verify' : 'auth.login');
 }

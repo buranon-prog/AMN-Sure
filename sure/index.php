@@ -12,6 +12,8 @@ header('X-Robots-Tag: noindex, nofollow');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'");
 header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
 header('Cache-Control: no-store');
+// 2.6: เปิดผ่าน https แล้ว → ให้เบราว์เซอร์ใช้ https เสมอ (180 วัน · เฉพาะ subdomain นี้ ไม่กระทบเว็บอื่นของบริษัท)
+if (is_https()) header('Strict-Transport-Security: max-age=15552000');
 
 if (!app_installed()) {
     header('Location: install.php');
@@ -73,6 +75,7 @@ try {
         }
         if (!$user && !in_array("$module.$action", $publicRoutes, true)) {
             if ($isPost) throw new ForbiddenError('หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่');
+            remember_after_login();
             redirect('auth.login');
         }
         if ($user && (int) $user['must_change_password'] === 1 && !in_array("$module.$action", ['auth.password', 'auth.logout'], true)) {

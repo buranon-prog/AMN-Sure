@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($title ?? 'เข้าสู่ระบบ') ?> · <?= e(APP_NAME) ?></title>
 <link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
-<link rel="icon" href="<?= e(asset('favicon.svg')) ?>" type="image/svg+xml">
+<?= pwa_head() ?>
 </head>
 <body class="plain">
 <main class="plain-wrap<?= !empty($wide) ? ' wide' : '' ?>">

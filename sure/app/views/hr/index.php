@@ -22,7 +22,7 @@ $goalRows = function (array $goals, array $m) use ($defs) {
   <div class="stat"><div class="l">งานที่ทำเสร็จ</div><div class="n"><?= (int) $metrics['tasks_done'] ?> / <?= (int) $metrics['tasks_total'] ?></div><div class="s">งานที่ครบกำหนดในรอบนี้</div></div>
   <div class="stat"><div class="l">เสร็จตรงเวลา</div><div class="n"><?= $metrics['tasks_ontime_pct'] === null ? '—' : e(number_format($metrics['tasks_ontime_pct'], 1)) . '%' ?></div><div class="s"><?= (int) $metrics['tasks_ontime'] ?> งาน</div></div>
   <div class="stat<?= $metrics['tasks_overdue'] ? ' alert' : '' ?>"><div class="l">งานเลยกำหนด</div><div class="n"><?= (int) $metrics['tasks_overdue'] ?></div><div class="s">ยังไม่เสร็จ</div></div>
-  <div class="stat"><div class="l">วันลา (อนุมัติแล้ว)</div><div class="n"><?= e(fmt_num($metrics['leave_total'], 1)) ?></div><div class="s"><?= $metrics['leave'] ? e(implode(' · ', array_map(function ($k, $v) { return $k . ' ' . rtrim(rtrim(number_format($v, 1), '0'), '.'); }, array_keys($metrics['leave']), $metrics['leave']))) : 'ไม่มี' ?></div></div>
+  <?php if ($isStaff): ?><div class="stat"><div class="l">วันลา (อนุมัติแล้ว)</div><div class="n"><?= e(fmt_num($metrics['leave_total'], 1)) ?></div><div class="s"><?= $metrics['leave'] ? e(implode(' · ', array_map(function ($k, $v) { return $k . ' ' . rtrim(rtrim(number_format($v, 1), '0'), '.'); }, array_keys($metrics['leave']), $metrics['leave']))) : 'ไม่มี' ?></div></div><?php endif; ?>
   <?php if ($metrics['staff_name']): ?>
   <div class="stat"><div class="l">ปิดการขาย</div><div class="n"><?= (int) $metrics['sales_count'] ?></div><div class="s">รายการ (ไม่รวมยกเลิก)</div></div>
   <div class="stat"><div class="l">ยอดขาย ก่อน VAT</div><div class="n"><?= e(money($metrics['sales_amount'])) ?></div><div class="s">บาท</div></div>
@@ -32,6 +32,9 @@ $goalRows = function (array $goals, array $m) use ($defs) {
 </div>
 
 
+<?php if (!$isStaff): ?>
+<p class="hint">Manager (outsource) — ไม่มี Goal / KPI และวันลา</p>
+<?php else: ?>
 <section class="card flush" id="goals">
   <div class="card-head"><h2>Goal / KPI — <?= e(hr_period_label($period)) ?></h2></div>
   <?php $rows = array_merge($goalRows($goals, $metrics), $yearGoals ? $goalRows($yearGoals, $yearMetrics) : []); ?>
@@ -66,17 +69,18 @@ $goalRows = function (array $goals, array $m) use ($defs) {
   </form>
 </details>
 <?php endif; ?>
+<?php endif; /* isStaff */ ?>
 
 <?php if ($monthly): ?>
 <section class="card flush">
   <div class="card-head"><h2>รายเดือน ปี <?= e($period) ?></h2></div>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>เดือน</th><th class="num">งานเสร็จ</th><th class="num">ตรงเวลา</th><th class="num">เลยกำหนด</th><th class="num">วันลา</th><?php if ($metrics['staff_name']): ?><th class="num">ปิดการขาย</th><th class="num">ยอดขาย</th><th class="num">งานบริการ</th><?php endif; ?><th class="num">ตรวจเครื่อง</th></tr></thead>
+    <thead><tr><th>เดือน</th><th class="num">งานเสร็จ</th><th class="num">ตรงเวลา</th><th class="num">เลยกำหนด</th><?php if ($isStaff): ?><th class="num">วันลา</th><?php endif; ?><?php if ($metrics['staff_name']): ?><th class="num">ปิดการขาย</th><th class="num">ยอดขาย</th><th class="num">งานบริการ</th><?php endif; ?><th class="num">ตรวจเครื่อง</th></tr></thead>
     <tbody>
     <?php foreach ($monthly as $p => $mm): ?>
       <tr><td><a href="<?= e(url('hr', $extra + ['period' => $p])) ?>"><?= e(hr_period_label($p)) ?></a></td><td class="num"><?= (int) $mm['tasks_done'] ?> / <?= (int) $mm['tasks_total'] ?></td>
         <td class="num"><?= $mm['tasks_ontime_pct'] === null ? '—' : e(number_format($mm['tasks_ontime_pct'], 0)) . '%' ?></td><td class="num<?= $mm['tasks_overdue'] ? ' neg' : '' ?>"><?= (int) $mm['tasks_overdue'] ?></td>
-        <td class="num"><?= e(fmt_num($mm['leave_total'], 1)) ?></td>
+        <?php if ($isStaff): ?><td class="num"><?= e(fmt_num($mm['leave_total'], 1)) ?></td><?php endif; ?>
         <?php if ($metrics['staff_name']): ?><td class="num"><?= (int) $mm['sales_count'] ?></td><td class="num"><?= e(money($mm['sales_amount'])) ?></td><td class="num"><?= (int) $mm['services_done'] ?></td><?php endif; ?>
         <td class="num"><?= (int) $mm['inspections_done'] ?></td></tr>
     <?php endforeach; ?>

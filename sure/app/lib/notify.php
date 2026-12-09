@@ -1,5 +1,6 @@
 <?php
-// แจ้งเตือน: เก็บในตาราง notifications (แสดงที่หน้าแรก + กระดิ่งด้านบน) และส่งเข้า LINE OA ถ้าผู้ใช้ผูก LINE ไว้
+// แจ้งเตือน: เก็บในตาราง notifications (แสดงที่หน้าแรก + กระดิ่งด้านบน) · เด้งบนมือถือ / คอมที่เปิดการแจ้งเตือนไว้ (Web Push)
+// และส่งเข้า LINE OA ถ้าผู้ใช้ผูก LINE ไว้ (พักไว้)
 
 /**
  * แจ้งเตือนผู้ใช้ 1 คน · $link = route + params ภายในระบบ เช่น ['hr.tasks', ['id' => 5]]
@@ -22,6 +23,7 @@ function notify(string $userId, string $kind, string $title, ?string $body = nul
         throw $e;
     }
     notify_line($id, $userId, $title, $body, $href);
+    push_queue($userId, $title, $body, $href, $id); // เด้งบนมือถือ — ส่งหลังตอบหน้าเว็บแล้ว
     return $id;
 }
 

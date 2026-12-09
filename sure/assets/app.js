@@ -409,6 +409,156 @@
       }, 7000);
     }
   });
+  // ---------------------------------------------------------------- 2.6: ต้นทุนเครื่องดึงจาก Cost sheet
+  // เลือกงาน Inspect → เติมต้นทุน 3 ช่องจาก Cost sheet และล็อกช่องไว้ (server คำนวณซ้ำตอนบันทึก) · Serial ตรงกับเครื่องใน SURE → เลือกรหัสเครื่องให้
+  (function () {
+    var form = document.querySelector('#cost-link') && document.querySelector('#cost-link').closest('form');
+    if (!form) return;
+    var names = ['cost', 'refurb', 'other'];
+    function lock(on, vals) {
+      names.forEach(function (n) {
+        var el = form.querySelector('input[name="' + n + '"]');
+        if (!el) return;
+        if (vals) el.value = fmtMoney(vals[n], false);
+        el.readOnly = on;
+        el.classList.toggle('ro', on);
+      });
+    }
+    if (form.querySelector('[data-cost-link-fixed]')) { lock(true); return; }
+    var sel = form.querySelector('select[data-cost-link]');
+    if (!sel) return;
+    sel.addEventListener('change', function () {
+      var o = sel.options[sel.selectedIndex];
+      if (!o || !o.value) { lock(false); return; }
+      lock(true, { cost: o.getAttribute('data-cost'), refurb: o.getAttribute('data-refurb'), other: o.getAttribute('data-other') });
+      var dev = o.getAttribute('data-dev'), devSel = form.querySelector('select[name="dev"]');
+      if (dev && devSel && !devSel.value && Array.prototype.some.call(devSel.options, function (x) { return x.value === dev; })) {
+        devSel.value = dev;
+        devSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  })();
+
+  // ---------------------------------------------------------------- 2.6: แจ้งเตือนบนมือถือ / คอม (Web Push)
+  // ลงทะเบียน Service Worker ทุกหน้า · เคยอนุญาตแล้ว → ส่งข้อมูลเครื่องให้เซิร์ฟเวอร์อีกครั้ง (กันกรณีเครื่องเปลี่ยนคนใช้ / เซิร์ฟเวอร์ลบไป)
+  (function () {
+    var body = document.body, key = body.getAttribute('data-push-key');
+    var cards = document.querySelectorAll('[data-push-card]');
+    var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    var hasPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+    var regP = null;
+    if ('serviceWorker' in navigator && body.getAttribute('data-sw')) {
+      regP = navigator.serviceWorker.register(body.getAttribute('data-sw'), { scope: './' }).catch(function () { return null; });
+    }
+    function b64uToBytes(s) {
+      var pad = '='.repeat((4 - s.length % 4) % 4), raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+      var out = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+    function bytesToB64u(buf) {
+      var b = new Uint8Array(buf), s = '';
+      for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+      return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    function post(url, data) {
+      var f = new URLSearchParams(); f.append('_csrf', csrf);
+      Object.keys(data || {}).forEach(function (k) { f.append(k, data[k]); });
+      return fetch(url, { method: 'POST', body: f, credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'เซิร์ฟเวอร์ตอบไม่ถูกต้อง (' + r.status + ')' }; }); });
+    }
+    function sendSub(sub) {
+      var j = sub.toJSON();
+      return post(body.getAttribute('data-push-sub'), { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }).then(function (res) {
+        if (res && res.ok) { try { localStorage.setItem('sure_push_sync', body.getAttribute('data-push-user') + '|' + j.endpoint + '|' + Date.now()); } catch (e) {} }
+        return res;
+      });
+    }
+    // ส่งข้อมูลเครื่องซ้ำเฉพาะเมื่อเปลี่ยนคนใช้ / เปลี่ยนเครื่อง หรือเกิน 6 ชั่วโมง (ไม่ส่งทุกหน้า)
+    function syncSub(sub) {
+      var last = '';
+      try { last = localStorage.getItem('sure_push_sync') || ''; } catch (e) {}
+      var p = last.split('|'), fresh = p.length === 3 && p[0] === body.getAttribute('data-push-user') && p[1] === sub.endpoint && Date.now() - parseInt(p[2], 10) < 6 * 3600 * 1000;
+      return fresh ? Promise.resolve({ ok: true }) : sendSub(sub);
+    }
+    function getSub() {
+      return (regP || Promise.resolve(null)).then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; });
+    }
+    function ui(state, msg) {
+      cards.forEach(function (c) {
+        var compact = c.hasAttribute('data-push-compact');
+        var dismissed = false;
+        try { dismissed = localStorage.getItem('sure_push_dismiss') === '1'; } catch (e) {}
+        c.hidden = compact && (state === 'on' || state === 'denied' || state === 'unsupported' || dismissed);
+        c.querySelector('[data-push-status]').textContent = msg;
+        c.querySelector('[data-push-on]').hidden = state !== 'off';
+        c.querySelector('[data-push-off]').hidden = state !== 'on';
+        c.querySelector('[data-push-test-btn]').hidden = state !== 'on';
+        c.querySelector('[data-push-ios]').hidden = state !== 'ios';
+        c.classList.toggle('is-on', state === 'on');
+      });
+    }
+    function refresh() {
+      if (!key) return ui('unsupported', 'เซิร์ฟเวอร์ยังไม่พร้อมส่งแจ้งเตือน');
+      if (ios && !standalone && !hasPush) return ui('ios', 'บน iPhone / iPad ต้องเพิ่มแอปไว้ที่หน้าจอโฮมก่อน');
+      if (!hasPush) return ui('unsupported', 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน — ใช้ Chrome / Safari / Edge รุ่นใหม่');
+      if (Notification.permission === 'denied') return ui('denied', 'เครื่องนี้ปิดการแจ้งเตือนของเว็บไว้ — เปิดได้ที่การตั้งค่าของเบราว์เซอร์ / แอป');
+      getSub().then(function (sub) {
+        if (sub && Notification.permission === 'granted') {
+          ui('on', 'เปิดอยู่ — งานใหม่ / งานใกล้ครบกำหนด / อนุมัติ จะเด้งบนเครื่องนี้');
+          syncSub(sub).catch(function () {});
+        } else {
+          ui('off', 'ยังไม่ได้เปิดบนเครื่องนี้');
+        }
+      });
+    }
+    if (cards.length) {
+      cards.forEach(function (c) {
+        c.querySelector('[data-push-on]').addEventListener('click', function () {
+          var btn = this;
+          btn.disabled = true;
+          Notification.requestPermission().then(function (perm) {
+            if (perm !== 'granted') { btn.disabled = false; return refresh(); }
+            return regP.then(function (reg) {
+              return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(key) });
+            }).then(sendSub).then(function (res) {
+              btn.disabled = false;
+              if (!res.ok) ui('off', res.error || 'เปิดไม่สำเร็จ');
+              else refresh();
+            });
+          }).catch(function (e) { btn.disabled = false; ui('off', 'เปิดไม่สำเร็จ: ' + (e && e.message ? e.message : e)); });
+        });
+        c.querySelector('[data-push-off]').addEventListener('click', function () {
+          getSub().then(function (sub) {
+            if (!sub) return refresh();
+            var ep = sub.endpoint;
+            return sub.unsubscribe().then(function () { return post(body.getAttribute('data-push-unsub'), { endpoint: ep }); }).then(refresh);
+          });
+        });
+        c.querySelector('[data-push-test-btn]').addEventListener('click', function () {
+          var st = c.querySelector('[data-push-status]');
+          st.textContent = 'กำลังส่ง…';
+          post(body.getAttribute('data-push-test')).then(function (res) {
+            st.textContent = res.ok ? 'ส่งแล้ว ' + res.sent + ' เครื่อง — ควรเด้งภายในไม่กี่วินาที' : 'ส่งไม่สำเร็จ' + (res.errors && res.errors.length ? ': ' + res.errors.join(', ') : (res.error ? ': ' + res.error : ''));
+          });
+        });
+        var d = c.querySelector('[data-push-dismiss]');
+        if (d) d.addEventListener('click', function () { try { localStorage.setItem('sure_push_dismiss', '1'); } catch (e) {} c.hidden = true; });
+      });
+      refresh();
+    } else if (key && hasPush && Notification.permission === 'granted') {
+      getSub().then(function (sub) { if (sub) syncSub(sub).catch(function () {}); });
+    }
+    // ตัวเลขบนไอคอนแอป = แจ้งเตือนที่ยังไม่อ่าน
+    if ('setAppBadge' in navigator) {
+      var cnt = document.querySelector('.bottom-nav .count, .notif-btn .count');
+      var n = cnt ? parseInt(cnt.textContent, 10) || 0 : 0;
+      (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {});
+    }
+  })();
+
   // กด / เพื่อไปที่ช่องค้นหาด้านบน
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey) return;

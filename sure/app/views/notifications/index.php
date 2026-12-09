@@ -2,6 +2,7 @@
   <div><h1>แจ้งเตือน</h1><div class="sub">ล่าสุด 200 รายการ</div></div>
   <div class="actions"><?= post_button('notifications.read_all', [], 'ทำเครื่องหมายว่าอ่านทั้งหมด') ?></div>
 </div>
+<?php partial('push_card'); ?>
 <div class="card flush">
   <?php if (!$rows): ?><div class="empty-state"><?= icon('bell') ?><div>ยังไม่มีแจ้งเตือน</div></div><?php else: ?>
   <ul class="notif-list">

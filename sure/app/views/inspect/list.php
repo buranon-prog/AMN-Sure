@@ -1,14 +1,15 @@
 <div class="page-head">
   <div><h1>งาน Inspect</h1><div class="sub">เครื่องมือสองที่รับแจ้งให้ช่างตรวจ</div></div>
-  <div class="actions"><?php if (can_edit_inspect()): ?><a class="btn primary" href="<?= e(url('inspect.new')) ?>">+ รับแจ้ง Inspect</a><?php endif; ?></div>
+  <div class="actions"><a class="btn" href="<?= e(url('catalog')) ?>"><?= icon('device') ?> แคตตาล็อก</a><?php if (can_edit_inspect()): ?><a class="btn primary" href="<?= e(url('inspect.new')) ?>">+ รับแจ้ง Inspect</a><?php endif; ?></div>
 </div>
 
 <form class="filters card" method="get" action="">
   <input type="hidden" name="r" value="inspect">
   <div class="field field-search"><label for="q">ค้นหา</label><input type="search" id="q" name="q" value="<?= e($f['q']) ?>" placeholder="รหัส คลินิก Serial AMN รุ่น"></div>
   <div class="field"><label for="flt_status">สถานะ</label><select id="flt_status" name="status" data-autosubmit>
-    <option value="open"<?= $f['status'] === 'open' ? ' selected' : '' ?>>ยังไม่เสร็จ</option>
     <option value="all"<?= $f['status'] === 'all' ? ' selected' : '' ?>>ทั้งหมด</option>
+    <option value="open"<?= $f['status'] === 'open' ? ' selected' : '' ?>>กำลังตรวจ (ยังไม่ครบ 4 ขั้น)</option>
+    <option value="done"<?= $f['status'] === 'done' ? ' selected' : '' ?>>ตรวจครบแล้ว (ดูย้อนหลัง)</option>
     <?php foreach (insp_status_labels() as $k => [$label]): ?><option value="<?= e($k) ?>"<?= $f['status'] === $k ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
   </select></div>
   <div class="field"><label for="flt_year">ปี</label><select id="flt_year" name="year" data-autosubmit><option value="">ทุกปี</option>

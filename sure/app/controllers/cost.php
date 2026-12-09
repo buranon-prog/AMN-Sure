@@ -56,14 +56,6 @@ function c_cost_post_reject(): void
     redirect('cost.edit', ['id' => $id]);
 }
 
-function c_cost_post_reopen(): void
-{
-    $id = (int) post('id', 0);
-    cost_reopen($id, post('reopen_note'));
-    flash('success', 'เปิดแก้ไขแล้ว — ต้องอนุมัติใหม่อีกครั้ง');
-    redirect('cost.edit', ['id' => $id]);
-}
-
 function c_cost_post_photo(): void
 {
     $id = (int) post('id', 0);
@@ -110,7 +102,19 @@ function c_cost_pdf(): void
     $id = (int) get('id', 0);
     $i = insp_require($id);
     // ค่าเริ่มต้น = เปิดดูในเบราว์เซอร์ (iPad / iPhone / แอป LINE ดาวน์โหลดไฟล์แบบแนบไม่ได้ — เปิดแล้วกดแชร์ › บันทึกไปยังไฟล์ / พิมพ์) · &dl=1 = ดาวน์โหลด
-    cost_pdf([$id], 'CostSheet_' . str_replace('/', '-', $i['code']) . '.pdf', get('dl') === '1' ? 'D' : 'I');
+    $name = 'CostSheet_' . str_replace('/', '-', $i['code']);
+    $dest = get('dl') === '1' ? 'D' : 'I';
+    // เซ็นแล้ว → ให้เอกสารที่เซ็น: PDF ไฟล์เดียวส่งตามเดิม · รูป / หลายไฟล์รวมเป็น PDF เดียว (รวมไม่ได้ = ส่งไฟล์แรก)
+    $docs = cost_signed_docs($id);
+    if ($docs) {
+        if (count($docs) === 1 && $docs[0]['mime'] === 'application/pdf') file_send($docs[0], $dest === 'I');
+        $mpdf = cost_mpdf($name . '_signed.pdf');
+        if (!cost_pdf_add_signed($mpdf, $docs)) file_send($docs[0], $dest === 'I');
+        header_remove('Content-Security-Policy');
+        $mpdf->Output($name . '_signed.pdf', $dest === 'I' ? \Mpdf\Output\Destination::INLINE : \Mpdf\Output\Destination::DOWNLOAD);
+        exit;
+    }
+    cost_pdf([$id], $name . '.pdf', $dest);
     exit;
 }
 
@@ -130,7 +134,14 @@ function c_cost_pdf_all(): void
         $zip->open($zipPath, ZipArchive::OVERWRITE);
         foreach ($ids as $id) {
             $code = (string) val('SELECT code FROM sure_inspections WHERE id = ?', [$id]);
-            $zip->addFromString('CostSheet_' . str_replace('/', '-', $code) . '.pdf', cost_pdf([$id], $code, 'S'));
+            $name = 'CostSheet_' . str_replace('/', '-', $code);
+            // เซ็นแล้ว: PDF ไฟล์เดียวใส่ไฟล์ที่เซ็นตามเดิม (ไม่ต้องแปลง) · รูป / หลายไฟล์รวมเป็น PDF เดียว
+            $docs = cost_signed_docs((int) $id);
+            if (count($docs) === 1 && $docs[0]['mime'] === 'application/pdf' && is_file(file_path($docs[0]))) {
+                $zip->addFile(file_path($docs[0]), $name . '_signed.pdf');
+                continue;
+            }
+            $zip->addFromString($name . ($docs ? '_signed' : '') . '.pdf', cost_pdf([$id], $code, 'S'));
         }
         $zip->close();
         while (ob_get_level()) ob_end_clean();

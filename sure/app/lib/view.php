@@ -28,6 +28,26 @@ function notif_icon(?string $kind): string
     return '<i class="ni ni-' . e($k) . '">' . icon($map[$kind] ?? 'bell') . '</i>';
 }
 
+/** โลโก้ AMN SURE (ตัว S + เครื่องหมายบวก) — สีตาม color ของกล่องที่ครอบ */
+function logo_mark(): string
+{
+    return '<svg viewBox="0 0 64 64" aria-hidden="true" class="logo-mark"><path d="M41.6 21.2C39.7 17.4 36 15.6 31.4 15.6C25.3 15.6 21.3 19 21.3 23.7C21.3 28.7 25.7 30.5 31.4 32C37.1 33.5 41.5 35.4 41.5 40.4C41.5 45.1 37.4 48.4 31.4 48.4C26.6 48.4 22.9 46.5 21.1 42.8" fill="none" stroke="currentColor" stroke-width="6.2" stroke-linecap="round"/><path d="M47 12.6v6M44 15.6h6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+}
+
+/** แท็กใน <head>: ไอคอนแอป (เพิ่มไปยังหน้าจอโฮม iPhone / iPad / Android) + manifest + สีแถบด้านบน */
+function pwa_head(): string
+{
+    return '<link rel="icon" href="' . e(asset('favicon.svg')) . '" type="image/svg+xml">' . "\n"
+        . '<link rel="icon" href="' . e(asset('icons/favicon-32.png')) . '" sizes="32x32" type="image/png">' . "\n"
+        . '<link rel="apple-touch-icon" href="' . e(asset('icons/apple-touch-icon.png')) . '">' . "\n"
+        . '<link rel="manifest" href="manifest.webmanifest">' . "\n"
+        . '<meta name="theme-color" content="#0b2a30">' . "\n"
+        . '<meta name="mobile-web-app-capable" content="yes">' . "\n"
+        . '<meta name="apple-mobile-web-app-capable" content="yes">' . "\n"
+        . '<meta name="apple-mobile-web-app-title" content="' . e(APP_NAME) . '">' . "\n"
+        . '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
+}
+
 function asset(string $path): string
 {
     $file = ROOT_DIR . '/assets/' . $path;

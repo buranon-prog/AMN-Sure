@@ -20,6 +20,19 @@ function c_notifications_post_open(): void
     redirect('notifications');
 }
 
+/** เปิดจากการแจ้งเตือนที่เด้งบนมือถือ (GET) — ทำเครื่องหมายว่าอ่านแล้ว แล้วไปหน้าที่เกี่ยวข้อง (หลุดจากระบบอยู่ → เข้าสู่ระบบแล้วกลับมาที่นี่) */
+function c_notifications_go(): void
+{
+    $n = one('SELECT * FROM notifications WHERE id = ? AND user_id = ?', [(int) get('id', 0), current_user_id()]);
+    if (!$n) redirect('notifications');
+    notifications_mark_read((int) $n['id']);
+    if ($n['link'] && strpos($n['link'], '?r=') === 0) {
+        header('Location: ' . notify_link_fix($n['link']), true, 303);
+        throw new RedirectSignal();
+    }
+    redirect('notifications');
+}
+
 function c_notifications_post_read_all(): void
 {
     notifications_mark_read(null);

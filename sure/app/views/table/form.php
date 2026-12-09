@@ -20,6 +20,27 @@ $pkVal = $row[$def['pk']] ?? null;
 <?php else: ?>
 <div class="readonly-record">
 <?php endif; ?>
+  <?php if (isset($ctx['cost_link'])): $cl = $ctx['cost_link']; ?>
+    <fieldset class="card link-box" id="cost-link">
+      <legend>ดึงต้นทุนจาก Cost sheet</legend>
+      <?php if ($cl['linked']): ?>
+        <p class="mb-0"><?= icon('check') ?> ลิงก์กับ Cost sheet <a href="<?= e(url('cost.edit', ['id' => $cl['linked']['id']])) ?>"><b><?= e($cl['linked']['code']) ?></b></a> — ต้นทุนรับซื้อ / ค่าซ่อม / ค่าใช้จ่ายอื่น ดึงจาก Cost sheet อัตโนมัติ (ราคาจริงถ้ามี ไม่งั้นราคาประเมิน)</p>
+        <?php if ($editable): ?><input type="hidden" name="_insp" value="<?= (int) $cl['linked']['id'] ?>" data-cost-link-fixed><?php endif; ?>
+      <?php elseif ($editable): ?>
+        <div class="form-grid">
+          <div class="field full"><label for="f__insp">งาน Inspect (Cost sheet ที่อนุมัติแล้ว)</label>
+            <select id="f__insp" name="_insp" data-cost-link data-search="1">
+              <option value="">— ไม่ดึง (กรอกต้นทุนเอง) —</option>
+              <?php foreach ($cl['options'] as $oid => $o): ?><option value="<?= (int) $oid ?>" data-cost="<?= e(fmt2($o['amt']['cost'])) ?>" data-refurb="<?= e(fmt2($o['amt']['refurb'])) ?>" data-other="<?= e(fmt2($o['amt']['other'])) ?>"<?= $o['dev'] ? ' data-dev="' . e($o['dev']) . '"' : '' ?>><?= e($o['label']) ?></option><?php endforeach; ?>
+            </select>
+            <div class="hint">เลือกแล้วต้นทุนจะดึงจาก Cost sheet และลิงก์กันถาวร · ถ้ามีเครื่องใน SURE ที่ Serial ตรงกัน ระบบเลือกรหัสเครื่องให้</div></div>
+        </div>
+        <?php if (!$cl['options']): ?><p class="muted small mb-0">ยังไม่มี Cost sheet ที่อนุมัติแล้วซึ่งยังไม่ลิงก์กับเครื่อง</p><?php endif; ?>
+      <?php else: ?>
+        <p class="muted mb-0">ยังไม่ลิงก์กับ Cost sheet</p>
+      <?php endif; ?>
+    </fieldset>
+  <?php endif; ?>
   <?php foreach ($def['groups'] as $g):
       $keys = array_values(array_filter($g[1], function ($k) use ($fields) { return isset($fields[$k]); }));
       if (!$keys) continue;

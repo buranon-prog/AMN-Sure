@@ -32,19 +32,29 @@ function hr_target_user(): string
     return $uid;
 }
 
-/** พนักงานทั้งหมดที่ใช้งานอยู่ (GM ใช้เลือกคน) [id => ชื่อ] */
 /**
- * พนักงานที่นับใน HR (ภาพรวมทุกคน · KPI · โควตาวันลา · ข้อมูลพนักงาน) = บัญชีพนักงาน (EMPLOYEE) ที่ใช้งานอยู่
- * Manager / GM ส่วนใหญ่เป็น outsource → ไม่ขึ้นในหน้า HR และไม่ถูกสรุปรวม เพื่อให้เห็น performance ของพนักงานประจำจริง ๆ (2.4.1)
+ * ทุกคนที่ใช้งานอยู่ (GM ใช้เลือกคน) [id => ชื่อ] — Manager / GM ขึ้นในหน้า HR ตามปกติ (ภาพรวม ข้อมูลพนักงาน ประวัติ เอกสาร งาน)
+ * แต่ไม่นับใน KPI และวันลา (ดู hr_staff_people / hr_is_staff)
  */
 function hr_people(): array
+{
+    $out = [];
+    foreach (all('SELECT id, name FROM users WHERE active = 1 ORDER BY name') as $r) $out[$r['id']] = $r['name'];
+    return $out;
+}
+
+/** พนักงานประจำ (EMPLOYEE) ที่ใช้งานอยู่ — ใช้กับ KPI / วันลา [id => ชื่อ] */
+function hr_staff_people(): array
 {
     $out = [];
     foreach (all('SELECT id, name FROM users WHERE active = 1 AND role = ? ORDER BY name', [ROLE_EMPLOYEE]) as $r) $out[$r['id']] = $r['name'];
     return $out;
 }
 
-/** เป็นพนักงานที่นับใน HR ไหม (ไม่ใช่ Manager / GM) */
+/**
+ * นับใน KPI และวันลาไหม = พนักงานประจำ (EMPLOYEE)
+ * Manager / GM ส่วนใหญ่เป็น outsource → ไม่มี Goal / KPI ไม่มีโควตาวันลา ไม่ยื่นใบลา และไม่ถูกรวมในยอดสรุปวันลา / KPI
+ */
 function hr_is_staff(?string $userId): bool
 {
     return $userId !== null && val('SELECT role FROM users WHERE id = ?', [$userId]) === ROLE_EMPLOYEE;
@@ -52,7 +62,7 @@ function hr_is_staff(?string $userId): bool
 
 function hr_require_staff(string $userId): void
 {
-    if (!hr_is_staff($userId)) throw new AppError('Manager ไม่อยู่ในระบบ HR (ไม่มีโควตาวันลา / KPI / ประวัติพนักงาน)');
+    if (!hr_is_staff($userId)) throw new AppError('Manager (outsource) ไม่นับใน KPI และวันลา — ไม่มี Goal / KPI และโควตาวันลา');
 }
 
 function hr_profile(string $userId): array
@@ -75,7 +85,7 @@ function hr_save_profile(string $userId, array $d): void
         'phone' => v_maxlen(s($d['phone'] ?? null), 50, 'เบอร์โทร'),
         'emergency' => v_maxlen(s($d['emergency'] ?? null), 255, 'ผู้ติดต่อฉุกเฉิน'),
     ];
-    if (is_gm() && hr_is_staff($userId)) {
+    if (is_gm()) {
         $data += [
             'emp_code' => v_maxlen(s($d['emp_code'] ?? null), 30, 'รหัสพนักงาน'),
             'position' => v_maxlen(s($d['position'] ?? null), 190, 'ตำแหน่ง'),
@@ -110,7 +120,6 @@ function hr_add_history(string $userId, array $d): void
 {
     require_gm();
     hr_require_see($userId);
-    hr_require_staff($userId);
     $title = v_maxlen(s($d['title'] ?? null), 190, 'หัวข้อ');
     if ($title === null) throw new AppError('กรุณากรอกหัวข้อประวัติการทำงาน');
     db_insert('hr_history', ['user_id' => $userId, 'event_date' => v_date($d['event_date'] ?? null, 'วันที่', true), 'title' => $title, 'detail' => s($d['detail'] ?? null)]);
@@ -133,7 +142,6 @@ function hr_docs(string $userId): array
 function hr_upload_doc(string $userId, string $field, array $d): void
 {
     hr_require_see($userId);
-    hr_require_staff($userId);
     $title = v_maxlen(s($d['title'] ?? null), 190, 'ชื่อเอกสาร');
     $cat = v_in($d['category'] ?? null, option_values('doccat'), 'หมวดเอกสาร', false);
     $f = file_store_upload($field, 'hrdoc', $userId, 'document', false, ['title' => $title, 'category' => $cat]);
@@ -172,7 +180,7 @@ function hr_leave_request(array $d): int
 {
     $uid = (string) current_user_id();
     if (!$uid) throw new ForbiddenError('กรุณาเข้าสู่ระบบ');
-    if (!hr_is_staff($uid)) throw new AppError('Manager ไม่ต้องยื่นใบลาในระบบ HR');
+    if (!hr_is_staff($uid)) throw new AppError('Manager (outsource) ไม่ยื่นใบลาและไม่มีโควตาวันลาในระบบ');
     $type = v_in($d['type'] ?? null, option_values('leavetype'), 'ประเภทการลา');
     $from = v_date($d['start_date'] ?? null, 'ลาตั้งแต่วันที่', true);
     $to = v_date($d['end_date'] ?? null, 'ถึงวันที่') ?? $from;
@@ -230,7 +238,7 @@ function hr_leave_decide(int $id, bool $approve, ?string $note): void
 
 function hr_leaves(?string $userId, ?string $status, ?int $year): array
 {
-    $where = ['u.role = ?']; // เฉพาะพนักงาน (Manager ไม่อยู่ในระบบ HR)
+    $where = ['u.role = ?']; // เฉพาะพนักงานประจำ (Manager ไม่นับวันลา)
     $p = [ROLE_EMPLOYEE];
     if ($userId !== null) { $where[] = 'l.user_id = ?'; $p[] = $userId; }
     if ($status !== null) { $where[] = 'l.status = ?'; $p[] = $status; }

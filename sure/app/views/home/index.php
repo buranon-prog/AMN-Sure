@@ -22,11 +22,13 @@ if (can_edit_sure()) {
 if (can_edit_inspect()) $qa[] = [url('inspect.new'), 'รับแจ้ง Inspect', 'clipboard'];
 $qa[] = [url('hr.tasks', ['new' => 1]), 'เพิ่มงาน', 'calendar'];
 if ($u['role'] === ROLE_EMPLOYEE) $qa[] = [url('hr.leave'), 'ขอลา', 'sun'];
+$qa[] = [url('catalog'), 'แคตตาล็อก', 'device'];
 if (can_view_sure()) $qa[] = [url('search'), 'ค้นหา', 'search'];
 ?>
 <nav class="quick-actions" aria-label="ทางลัด">
   <?php foreach ($qa as [$href, $label, $ic]): ?><a class="qa" href="<?= e($href) ?>"><span class="qa-ic"><?= icon($ic) ?></span><span><?= e($label) ?></span></a><?php endforeach; ?>
 </nav>
+<?php partial('push_card', ['compact' => true]); /* ชวนเปิดแจ้งเตือนบนมือถือ — ซ่อนเองเมื่อเปิดแล้ว / กด "ไว้ทีหลัง" */ ?>
 
 <?php if ($waiting): ?>
 <div class="grid-4 kpis">

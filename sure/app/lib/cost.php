@@ -148,10 +148,19 @@ function cost_calc(array $c, array $items): array
     return $out;
 }
 
-/** แก้ราคาประเมินได้ไหม (ร่างเท่านั้น) */
+/** แนบเอกสารอนุมัติที่เซ็นแล้วหรือยัง — แนบแล้ว = Cost sheet ล็อกถาวร (GM ลบทั้งงานได้อย่างเดียว) */
+function cost_is_signed(int $id): bool
+{
+    return (bool) val('SELECT 1 FROM sure_files WHERE owner_type = ? AND owner_id = ? AND purpose = ? LIMIT 1', ['cost', (string) $id, 'signed']);
+}
+
+/**
+ * แก้ Cost sheet (ราคาประเมิน + ข้อมูลทั้งหมด) ได้ไหม: Manager / GM แก้ได้ทุกสถานะ (ร่าง / รออนุมัติ / อนุมัติแล้ว)
+ * จนกว่าจะแนบเอกสารที่เซ็น — แก้หลังอนุมัติ ระบบแจ้งผู้อนุมัติ
+ */
 function cost_can_edit_est(array $c): bool
 {
-    return is_manager() && $c['status'] === 'draft';
+    return is_manager() && !cost_is_signed((int) $c['inspection_id']);
 }
 
 /** แก้ราคาจริงได้ไหม (ผู้อนุมัติเท่านั้น) */
@@ -176,7 +185,7 @@ function cost_save(int $id, array $post): void
     if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
     $est = cost_can_edit_est($c);
     $real = cost_can_edit_real();
-    if (!$est && !$real) throw new ForbiddenError($c['status'] === 'draft' ? 'ไม่มีสิทธิ์แก้ Cost sheet' : 'Cost sheet นี้ส่งอนุมัติ/อนุมัติแล้ว — แก้ได้เฉพาะราคาจริงโดยผู้อนุมัติ');
+    if (!$est && !$real) throw new ForbiddenError('Cost sheet นี้แนบเอกสารที่เซ็นแล้ว — ล็อก แก้ไม่ได้ (ผู้อนุมัติลงราคาจริงได้ · GM ลบทั้งงานได้)');
 
     $data = [];
     if ($est) {
@@ -247,8 +256,15 @@ function cost_save(int $id, array $post): void
                 }
             }
         }
-        if ($real) cost_sync_sure_cost($id);
+        if ($est && $c['status'] === 'approved') cost_log($id, 'edit_approved');
+        cost_sync_sure_cost($id); // ลิงก์กับต้นทุนเครื่องใน SURE แล้ว → ต้นทุนตรงกับ Cost sheet เสมอ
     });
+    // แก้หลังอนุมัติ (ก่อนแนบเอกสารที่เซ็น) → แจ้งผู้อนุมัติให้ตรวจก่อนเซ็น
+    $approver = cost_approver_id();
+    if ($est && $c['status'] === 'approved' && $approver && $approver !== current_user_id()) {
+        $i = insp_require($id);
+        notify($approver, 'cost', 'แก้ Cost sheet หลังอนุมัติ: ' . $i['code'], user_name(current_user_id()) . ' แก้ไขก่อนแนบเอกสารที่เซ็น — ตรวจก่อนเซ็น', ['cost.edit', ['id' => $id]]);
+    }
 }
 
 function cost_percent($v, string $label): ?string
@@ -298,27 +314,32 @@ function cost_submit(int $id): void
     if ($approver !== current_user_id()) notify($approver, 'cost', 'ขออนุมัติราคา: ' . $i['code'], $i['clinic'] . ' — ' . trim(($c['brand'] ?? '') . ' ' . ($c['model'] ?? '')), ['cost.edit', ['id' => $id]]);
 }
 
-/** อนุมัติ: ผู้อนุมัติใส่ราคาขาย · ราคาประเมินถูกล็อกและเก็บสำเนาไว้ · ลายเซ็นจริงเซ็นบน PDF ที่พิมพ์ออกมา */
+/**
+ * อนุมัติ: ผู้อนุมัติใส่ราคาขาย · เก็บสำเนาราคาประเมิน ณ ตอนอนุมัติ · ลายเซ็นจริงเซ็นบน PDF ที่พิมพ์ออกมา
+ * อนุมัติแล้วแต่ยังไม่แนบเอกสารที่เซ็น → ผู้อนุมัติแก้ราคาที่อนุมัติได้ (อนุมัติซ้ำ)
+ */
 function cost_approve(int $id, $price, ?string $note): void
 {
     if (!is_cost_approver()) throw new ForbiddenError('อนุมัติได้เฉพาะ Manager ผู้รับผิดชอบต้นทุน (' . user_name(cost_approver_id()) . ')');
     $c = cost_find($id);
     if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
-    if ($c['status'] === 'approved') throw new AppError('อนุมัติไปแล้ว');
+    if (cost_is_signed($id)) throw new AppError('แนบเอกสารที่เซ็นแล้ว — Cost sheet ล็อก เปลี่ยนราคาที่อนุมัติไม่ได้');
+    $again = $c['status'] === 'approved';
     if ($c['buy_est'] === null) throw new AppError('กรุณากรอกราคาเสนอซื้อ / ราคาทุนเครื่อง (ประเมิน) ก่อนอนุมัติ');
     $price = v_money($price, 'ราคาขายที่อนุมัติ (ก่อน VAT)', true);
     if ((float) $price <= 0) throw new AppError('ราคาขายที่อนุมัติต้องมากกว่า 0');
     $calc = cost_calc($c, cost_items($id));
-    tx(function () use ($id, $c, $price, $note, $calc) {
+    tx(function () use ($id, $c, $price, $note, $calc, $again) {
         db_update('sure_cost_sheets', 'inspection_id', $id, [
             'status' => 'approved', 'approved_at' => now(), 'approved_by' => current_user_id(), 'approved_price' => $price,
             'approve_note' => v_maxlen(s($note), 255, 'หมายเหตุการอนุมัติ'), 'signature' => null, 'reject_note' => null,
             'snapshot' => json_encode(['est' => $calc['est'], 'rows' => $calc['rows'], 'vat' => $calc['vat']], JSON_UNESCAPED_UNICODE),
             'submitted_at' => $c['submitted_at'] ?? now(), 'submitted_by' => $c['submitted_by'] ?? current_user_id(),
         ]);
-        cost_log($id, 'approve', s($note), $price);
+        cost_log($id, $again ? 'reapprove' : 'approve', s($note), $price);
         insp_refresh_status($id);
     });
+    if ($again) return; // แก้ราคาที่อนุมัติ — ไม่ต้องแจ้งซ้ำ
     $i = insp_require($id);
     $msg = 'ราคาขาย ' . money($price) . ' บาท (ก่อน VAT)';
     if ($c['submitted_by'] && $c['submitted_by'] !== current_user_id()) notify($c['submitted_by'], 'cost', 'อนุมัติแล้ว: ' . $i['code'], $msg, ['cost.edit', ['id' => $id]]);
@@ -342,22 +363,6 @@ function cost_reject(int $id, ?string $note): void
     if ($c['submitted_by'] && $c['submitted_by'] !== current_user_id()) notify($c['submitted_by'], 'cost', 'ตีกลับ Cost sheet: ' . $i['code'], $note, ['cost.edit', ['id' => $id]]);
 }
 
-/** เปิดแก้ไขใหม่หลังอนุมัติ (ผู้อนุมัติ หรือ GM) — การอนุมัติเดิมถูกยกเลิก ต้องอนุมัติใหม่ ประวัติยังอยู่ */
-function cost_reopen(int $id, ?string $note): void
-{
-    if (!is_cost_approver() && !is_gm()) throw new ForbiddenError('เปิดแก้ไขได้เฉพาะผู้อนุมัติหรือ GM');
-    $c = cost_find($id);
-    if (!$c || !in_array($c['status'], ['approved', 'submitted'], true)) throw new AppError('Cost sheet นี้เป็นร่างอยู่แล้ว');
-    $note = v_maxlen(s($note), 255, 'เหตุผล');
-    if ($note === null) throw new AppError('กรุณาระบุเหตุผลที่เปิดแก้ไข');
-    tx(function () use ($id, $note) {
-        db_update('sure_cost_sheets', 'inspection_id', $id, ['status' => 'draft', 'approved_at' => null, 'approved_by' => null,
-            'approved_price' => null, 'approve_note' => null, 'signature' => null, 'snapshot' => null]);
-        cost_log($id, 'reopen', $note);
-        insp_refresh_status($id);
-    });
-}
-
 function cost_set_approver(string $userId): void
 {
     require_gm();
@@ -379,7 +384,7 @@ function cost_upload_photo(int $id, string $purpose, string $field): void
     if (!in_array($purpose, ['photo_device', 'photo_plate'], true)) throw new AppError('ประเภทรูปไม่ถูกต้อง');
     $c = cost_find($id);
     if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
-    if (!cost_can_edit_est($c)) throw new AppError('Cost sheet ส่งอนุมัติ/อนุมัติแล้ว เปลี่ยนรูปไม่ได้');
+    if (!cost_can_edit_est($c)) throw new AppError('Cost sheet แนบเอกสารที่เซ็นแล้ว — ล็อก เปลี่ยนรูปไม่ได้');
     $old = cost_photo($id, $purpose);
     file_store_upload($field, 'cost', (string) $id, $purpose, true);
     if ($old) file_delete($old);
@@ -436,11 +441,11 @@ function cost_signed_require(int $fileId): array
     return $f;
 }
 
-/** ลบเอกสารที่เซ็นแล้ว: ผู้แนบ ผู้อนุมัติ หรือ GM */
+/** ลบเอกสารที่เซ็นแล้ว: GM เท่านั้น (ลบไฟล์สุดท้ายแล้ว Cost sheet กลับมาแก้ได้) */
 function cost_delete_signed(int $fileId): array
 {
     $f = cost_signed_require($fileId);
-    if ($f['created_by'] !== current_user_id() && !is_cost_approver() && !is_gm()) throw new ForbiddenError('ลบได้เฉพาะผู้แนบ ผู้อนุมัติ หรือ GM');
+    if (!is_gm()) throw new ForbiddenError('เอกสารที่เซ็นแล้วลบได้เฉพาะ GM');
     file_delete($f);
     cost_log((int) $f['owner_id'], 'signed_del', mb_substr($f['orig_name'], 0, 255));
     return $f;
@@ -518,6 +523,79 @@ function cost_sync_sure_cost(int $id): void
         'paidseller' => $t['paidseller'] ?? null, 'note' => $t['note'] ?? null]);
 }
 
+// ---------------------------------------------------------------- ต้นทุนเครื่อง (T) ลิงก์กับ Cost sheet
+// ผู้บริหารเลือกงาน Inspect ที่ Cost sheet อนุมัติแล้ว → ต้นทุนรับซื้อ / ค่าซ่อม / ค่าใช้จ่ายอื่น ดึงจาก Cost sheet และตรงกันเสมอ
+// (ราคาจริงถ้ามี ไม่งั้นราคาประเมิน — ผู้อนุมัติลงราคาจริงแล้วต้นทุนเครื่องอัปเดตตาม)
+
+/** งาน Inspect ที่ลิงก์กับเครื่องนี้ (null = ยังไม่ลิงก์) */
+function cost_linked_inspection(string $dev): ?array
+{
+    $r = one('SELECT i.id, i.code FROM sure_inspections i WHERE i.device_id = ? ORDER BY i.id LIMIT 1', [$dev]);
+    return $r ?: null;
+}
+
+/**
+ * ตัวเลือกงาน Inspect สำหรับฟอร์มต้นทุนเครื่อง: Cost sheet อนุมัติแล้ว ไม่ยกเลิก และยังไม่ลิงก์กับเครื่องอื่น
+ * [id => ['code', 'label', 'serial', 'amt' => [cost, refurb, other], 'dev' => เครื่องใน SURE ที่ Serial ตรงกัน (ช่วยเลือกให้)]]
+ */
+function cost_link_options(?string $dev = null): array
+{
+    require_manager();
+    $serials = [];
+    foreach (all('SELECT d.id, d.serial FROM sure_devices d LEFT JOIN sure_costs t ON t.dev = d.id WHERE t.dev IS NULL OR d.id = ?', [(string) $dev]) as $d) {
+        if (s($d['serial']) !== null) $serials[mb_strtolower(trim($d['serial']))] = $d['id'];
+    }
+    $out = [];
+    $rows = all("SELECT c.*, i.id AS insp_id, i.code, i.device_id FROM sure_inspections i JOIN sure_cost_sheets c ON c.inspection_id = i.id
+                 WHERE c.status = 'approved' AND i.cancelled_at IS NULL AND (i.device_id IS NULL OR i.device_id = ?) ORDER BY i.year DESC, i.seq DESC LIMIT 300", [(string) $dev]);
+    foreach ($rows as $r) {
+        $id = (int) $r['insp_id'];
+        $amt = cost_sure_amounts(cost_calc($r, cost_items($id)));
+        $bm = trim(($r['brand'] ?? '') . ' ' . ($r['model'] ?? ''));
+        $out[$id] = ['code' => $r['code'], 'serial' => $r['serial'], 'amt' => $amt,
+            'label' => $r['code'] . ' · ' . ($bm !== '' ? $bm : ($r['device_name'] ?? '—')) . ($r['serial'] ? ' · S/N ' . $r['serial'] : '') . ' · ต้นทุนรวม ' . money(array_sum($amt)),
+            'dev' => $r['device_id'] ?: ($r['serial'] ? ($serials[mb_strtolower(trim($r['serial']))] ?? null) : null)];
+    }
+    return $out;
+}
+
+/**
+ * บันทึกต้นทุนเครื่อง (T) — ถ้าเลือกงาน Inspect (หรือเครื่องลิงก์ไว้แล้ว) ต้นทุนทั้ง 3 ช่องมาจาก Cost sheet (ผู้ใช้แก้เองไม่ได้)
+ * และผูกงาน Inspect กับเครื่องนี้ (เติมเลขที่แบบฟอร์มประเมิน / ผู้อนุมัติ / ราคาตั้งขายของเครื่องถ้ายังว่าง)
+ */
+function cost_save_device_cost(?string $pk, array $input, ?string $inspId): string
+{
+    require_manager();
+    $dev = s($pk) ?? strtoupper((string) s($input['dev'] ?? null));
+    $linked = $dev !== '' ? cost_linked_inspection($dev) : null;
+    $want = s($inspId) !== null ? (int) $inspId : ($linked ? (int) $linked['id'] : 0);
+    if (!$want) return rec_save('T', $pk, $input);
+    if ($linked && (int) $linked['id'] !== $want) throw new AppError('เครื่อง ' . $dev . ' ลิงก์กับ Cost sheet ' . $linked['code'] . ' อยู่แล้ว');
+    $i = insp_require($want);
+    $c = cost_find($want);
+    if (!$c || $c['status'] !== 'approved') throw new AppError('Cost sheet ' . $i['code'] . ' ยังไม่อนุมัติ — ดึงต้นทุนได้หลังอนุมัติ');
+    if ($i['status'] === 'cancelled') throw new AppError('งาน ' . $i['code'] . ' ยกเลิกแล้ว');
+    if ($i['device_id'] && $i['device_id'] !== $dev) throw new AppError('Cost sheet ' . $i['code'] . ' ลิงก์กับเครื่อง ' . $i['device_id'] . ' แล้ว');
+    $amt = cost_sure_amounts(cost_calc($c, cost_items($want)));
+    $input['cost'] = fmt2($amt['cost']);
+    $input['refurb'] = fmt2($amt['refurb']);
+    $input['other'] = fmt2($amt['other']);
+    return tx(function () use ($pk, $input, $i, $c, $want, $linked) {
+        $saved = rec_save('T', $pk, $input);
+        if (!$linked) {
+            db_update('sure_inspections', 'id', $want, ['device_id' => $saved]);
+            $df = tdef('D')['fields'];
+            foreach (['evalform' => $i['code'], 'approver' => user_name($c['approved_by']), 'listprice' => fmt2($c['approved_price'])] as $k => $v) {
+                $col = fcol($df[$k], $k);
+                q("UPDATE sure_devices SET `$col` = ? WHERE id = ? AND (`$col` IS NULL OR `$col` = '')", [$v, $saved]);
+            }
+            cost_log($want, 'link', 'ต้นทุนเครื่อง ' . $saved . ' ดึงจาก Cost sheet นี้');
+            ds_reset();
+        }
+        return $saved;
+    });
+}
+
 /** รายการ cost sheet สำหรับหน้า "Cost sheet" (Manager / GM) */
 function cost_list(array $f): array
 {
@@ -550,14 +628,8 @@ function pdf_available(): bool
     return is_file(ROOT_DIR . '/vendor/autoload.php');
 }
 
-/**
- * สร้าง PDF ของ cost sheet ที่อนุมัติแล้ว (1 เครื่องต่อหน้าขึ้นไป) · $dest = 'D' ดาวน์โหลด, 'S' คืนเป็น string
- * ฟอนต์ไทย Garuda ฝังในไฟล์ PDF (ตัดคำ/วางสระวรรณยุกต์ถูกต้อง) · ☐☑ ใช้ฟอนต์ DejaVu แทน
- */
-/** $dest: D = ดาวน์โหลด · I = เปิดดูในเบราว์เซอร์ · S = คืนเป็นข้อความ (ใส่ใน ZIP) */
-function cost_pdf(array $ids, string $filename, string $dest = 'D')
+function cost_mpdf(string $title): \Mpdf\Mpdf
 {
-    require_manager();
     if (!pdf_available()) throw new AppError('ไม่พบไลบรารีสร้าง PDF (โฟลเดอร์ vendor) — อัปโหลดไฟล์ zip เวอร์ชันล่าสุดให้ครบ');
     if (!extension_loaded('gd')) throw new AppError('โฮสต์นี้ไม่มี PHP extension gd (ต้องใช้สร้าง PDF) — เปิดใน cPanel › Select PHP Version › Extensions');
     require_once ROOT_DIR . '/vendor/autoload.php';
@@ -570,14 +642,81 @@ function cost_pdf(array $ids, string $filename, string $dest = 'D')
         'default_font' => 'garuda', 'useSubstitutions' => true, 'backupSubsFont' => ['dejavusanscondensed'],
         'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 14, 'margin_bottom' => 14,
     ]);
-    $mpdf->SetTitle($filename);
+    $mpdf->SetTitle($title);
     $mpdf->SetAuthor(APP_NAME);
+    return $mpdf;
+}
+
+/**
+ * เพิ่มเอกสารที่เซ็นแล้วลงใน PDF: รูป (JPG / PNG / WebP) = 1 หน้า A4 ย่อให้พอดี · PDF = นำเข้าทุกหน้าตามขนาดเดิม
+ * ตรวจทุกไฟล์ก่อนเพิ่มหน้า — ถ้ามีไฟล์ที่อ่านไม่ได้ (PDF เข้ารหัส / บีบอัดแบบที่ตัวอ่านไม่รองรับ) คืน false โดยไม่เพิ่มอะไรเลย
+ */
+function cost_pdf_add_signed(\Mpdf\Mpdf $mpdf, array $docs): bool
+{
+    $plan = [];
+    try {
+        foreach ($docs as $f) {
+            $path = file_path($f);
+            if (!is_file($path)) return false;
+            if ($f['mime'] === 'application/pdf') {
+                $n = $mpdf->setSourceFile($path);
+                if ($n < 1) return false;
+                $plan[] = ['pdf', $path, $n];
+            } else {
+                $size = @getimagesize($path);
+                if (!$size || $size[0] < 1 || $size[1] < 1) return false;
+                $plan[] = ['img', $path, $size];
+            }
+        }
+        foreach ($plan as [$kind, $path, $info]) {
+            if ($kind === 'pdf') {
+                $mpdf->setSourceFile($path);
+                for ($p = 1; $p <= $info; $p++) {
+                    $tpl = $mpdf->importPage($p);
+                    $sz = $mpdf->getTemplateSize($tpl);
+                    $mpdf->AddPageByArray(['orientation' => $sz['width'] > $sz['height'] ? 'L' : 'P', 'sheet-size' => [$sz['width'], $sz['height']]]);
+                    $mpdf->useTemplate($tpl);
+                }
+            } else {
+                [$w, $h] = $info;
+                $land = $w > $h;
+                $mpdf->AddPageByArray(['orientation' => $land ? 'L' : 'P', 'sheet-size' => 'A4']);
+                $pw = $land ? 297 : 210;
+                $ph = $land ? 210 : 297;
+                $scale = min(($pw - 10) / $w, ($ph - 10) / $h);
+                $iw = $w * $scale;
+                $ih = $h * $scale;
+                $mpdf->Image($path, ($pw - $iw) / 2, ($ph - $ih) / 2, $iw, $ih, '', '', true, false);
+            }
+        }
+    } catch (\Throwable $e) {
+        error_log('cost_pdf_add_signed: ' . $e->getMessage());
+        return false;
+    }
+    return true;
+}
+
+/**
+ * PDF ของ cost sheet ที่อนุมัติแล้ว (หลายเครื่องรวมไฟล์เดียวได้) — ใบที่แนบเอกสารที่เซ็นแล้ว ใช้เอกสารที่เซ็นแทนใบที่ระบบสร้าง
+ * (ถ้าเอกสารที่เซ็นรวมเข้า PDF ไม่ได้ ใช้ใบที่ระบบสร้างแทนใบนั้น)
+ * ฟอนต์ไทย Garuda ฝังในไฟล์ PDF (ตัดคำ/วางสระวรรณยุกต์ถูกต้อง) · ☐☑ ใช้ฟอนต์ DejaVu แทน
+ * $dest: D = ดาวน์โหลด · I = เปิดดูในเบราว์เซอร์ · S = คืนเป็นข้อความ (ใส่ใน ZIP)
+ */
+function cost_pdf(array $ids, string $filename, string $dest = 'D')
+{
+    require_manager();
+    $mpdf = cost_mpdf($filename);
     $first = true;
     foreach ($ids as $id) {
         $c = cost_find((int) $id);
         if (!$c || $c['status'] !== 'approved') continue;
+        $docs = cost_signed_docs((int) $id);
+        if ($docs && cost_pdf_add_signed($mpdf, $docs)) {
+            $first = false;
+            continue;
+        }
         $html = render_to_string('cost/pdf', cost_view_data((int) $id));
-        if (!$first) $mpdf->AddPage();
+        if (!$first) $mpdf->AddPageByArray(['orientation' => 'P', 'sheet-size' => 'A4']);
         $mpdf->WriteHTML($html);
         $first = false;
     }

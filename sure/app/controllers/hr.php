@@ -14,18 +14,15 @@ function c_hr_index(): void
 {
     $uid = hr_target_user();
     $period = hr_period_param();
-    // Manager / GM ไม่อยู่ในระบบ HR (ไม่มี KPI ของตัวเอง) → GM ไปหน้าภาพรวมพนักงาน · Manager ไปหน้างาน & ปฏิทิน
-    if (!hr_is_staff($uid)) {
-        if (is_gm()) redirect('hr.team', ['period' => $period]);
-        redirect('hr.tasks');
-    }
+    // Manager / GM (outsource): เห็นภาพรวมงานของตัวเองได้ แต่ไม่มี Goal / KPI และวันลา
+    $isStaff = hr_is_staff($uid);
     [$from, $to] = hr_period_range($period);
     $metrics = hr_metrics($uid, $from, $to);
-    $goals = hr_goals($uid, $period);
+    $goals = $isStaff ? hr_goals($uid, $period) : [];
     // goal รายปีแสดงในหน้ารายเดือนด้วย (เทียบกับยอดทั้งปี)
-    $yearGoals = strlen($period) === 7 ? hr_goals($uid, substr($period, 0, 4)) : [];
+    $yearGoals = $isStaff && strlen($period) === 7 ? hr_goals($uid, substr($period, 0, 4)) : [];
     $yearMetrics = $yearGoals ? hr_metrics($uid, ...hr_period_range(substr($period, 0, 4))) : null;
-    render('hr/index', ['title' => 'ภาพรวม HR', 'uid' => $uid, 'person' => hr_require_see($uid), 'profile' => hr_profile($uid), 'period' => $period,
+    render('hr/index', ['title' => 'ภาพรวม HR', 'uid' => $uid, 'isStaff' => $isStaff, 'person' => hr_require_see($uid), 'profile' => hr_profile($uid), 'period' => $period,
         'metrics' => $metrics, 'goals' => $goals, 'yearGoals' => $yearGoals, 'yearMetrics' => $yearMetrics,
         'monthly' => strlen($period) === 4 ? hr_monthly_series($uid, $period) : null, 'people' => is_gm() ? hr_people() : []]);
 }
@@ -48,10 +45,10 @@ function c_hr_team(): void
     $period = hr_period_param();
     [$from, $to] = hr_period_range($period);
     $rows = [];
-    // เฉพาะพนักงานประจำ (Manager / GM ส่วนใหญ่เป็น outsource — ไม่นำมาสรุปรวม)
-    foreach (all('SELECT u.id, u.name, u.role, u.is_gm, p.position FROM users u LEFT JOIN hr_profiles p ON p.user_id = u.id WHERE u.active = 1 AND u.role = ? ORDER BY u.name', [ROLE_EMPLOYEE]) as $u) {
+    // ทุกคน — Manager / GM (outsource) แยกตารางไว้ด้านล่าง และไม่นับ Goal / KPI และวันลา
+    foreach (all('SELECT u.id, u.name, u.role, u.is_gm, p.position FROM users u LEFT JOIN hr_profiles p ON p.user_id = u.id WHERE u.active = 1 ORDER BY u.role = ?, u.name', [ROLE_MANAGER]) as $u) {
         $m = hr_metrics($u['id'], $from, $to);
-        $goals = hr_goals($u['id'], $period);
+        $goals = $u['role'] === ROLE_EMPLOYEE ? hr_goals($u['id'], $period) : [];
         $hit = 0;
         foreach ($goals as $g) {
             $a = hr_goal_actual($g, $m);
@@ -68,9 +65,7 @@ function c_hr_team(): void
 function c_hr_employee(): void
 {
     $uid = hr_target_user();
-    $isStaff = hr_is_staff($uid);
-    // Manager ไม่อยู่ในระบบ HR: เปิดได้เฉพาะหน้าของตัวเอง (รูปโปรไฟล์ + ข้อมูลติดต่อ)
-    if (!$isStaff && $uid !== current_user_id()) throw new ForbiddenError('Manager ไม่อยู่ในระบบ HR');
+    $isStaff = hr_is_staff($uid); // Manager / GM: ไม่มีส่วนวันลา
     render('hr/profile', ['title' => 'ข้อมูลพนักงาน', 'uid' => $uid, 'isStaff' => $isStaff, 'person' => hr_require_see($uid), 'p' => hr_profile($uid),
         'history' => hr_history($uid), 'docs' => hr_docs($uid), 'people' => is_gm() ? hr_people() : [],
         'line' => line_link_row($uid), 'balance' => hr_leave_balance($uid, (int) date('Y')), 'quotaOwn' => hr_leave_quota_overrides($uid, (int) date('Y')),
@@ -185,7 +180,7 @@ function c_hr_leave(): void
             if ($l['status'] === 'pending' && !isset($pendingBalance[$k])) $pendingBalance[$k] = hr_leave_balance($l['user_id'], (int) substr($l['start_date'], 0, 4));
         }
     }
-    render('hr/leave', ['title' => 'การลา', 'rows' => $rows, 'status' => $status, 'year' => $year, 'people' => is_gm() ? hr_people() : [], 'isStaff' => hr_is_staff((string) current_user_id()),
+    render('hr/leave', ['title' => 'การลา', 'rows' => $rows, 'status' => $status, 'year' => $year, 'people' => is_gm() ? hr_staff_people() : [], 'isStaff' => hr_is_staff((string) current_user_id()),
         'balance' => hr_leave_balance((string) current_user_id(), $year), 'types' => option_values('leavetype'),
         'quotaDefaults' => leave_quota_defaults(), 'pendingBalance' => $pendingBalance]);
 }

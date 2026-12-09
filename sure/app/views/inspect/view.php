@@ -2,8 +2,9 @@
 $id = (int) $i['id'];
 $lockMsg = insp_locked($i);
 $open = $lockMsg === null;
-$edit = $open && can_edit_inspect(); // ไม่แบ่งขั้น: ผู้รับผิดชอบทุกตำแหน่งกรอกได้ทุกขั้น
-$canDelete = is_manager() && !$i['device_id'] && (!$cost || $cost['status'] === 'draft');
+$edit = $open && can_edit_inspect(); // ไม่แบ่งขั้น: ผู้รับผิดชอบทุกตำแหน่งกรอกได้ทุกขั้น (จนบันทึกครบ 4 ขั้น)
+$canDelete = is_gm() && !$i['device_id']; // ลบทั้งงาน = GM เท่านั้น (รันเลขถอย)
+$later = $canDelete ? (int) val('SELECT COUNT(*) FROM sure_inspections WHERE year = ? AND seq > ?', [$i['year'], $i['seq']]) : 0;
 $steps = insp_steps($i);
 $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">—</span>' : nl2br(e($v)); };
 ?>
@@ -130,10 +131,11 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 <?php endif; ?>
 <?php if ($canDelete): ?>
 <details class="card">
-  <summary>ลบงานนี้ (ลงผิด / ลงทดสอบ)</summary>
-  <p class="muted mt">กู้คืนไม่ได้ · <?= insp_next_seq((int) $i['year']) === (int) $i['seq'] + 1 ? 'งานที่รับแจ้งถัดไปจะใช้รหัส <b>' . e($i['code']) . '</b>' : 'รหัส ' . e($i['code']) . ' จะว่างไว้' ?></p>
-  <form method="post" action="<?= e(url('inspect.delete')) ?>" data-confirm="ลบงาน <?= e($i['code']) ?> ถาวร? กู้คืนไม่ได้"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
-    <button class="btn danger" type="submit">ลบงานถาวร</button>
+  <summary>ลบทั้งงาน (GM)</summary>
+  <p class="muted mt">ลบงาน Inspect + Cost sheet + เอกสารที่แนบ · กู้คืนไม่ได้<br>
+    <?= $later ? 'งานที่ใหม่กว่าในปี ' . (int) $i['year'] . ' อีก ' . $later . ' งานจะเลื่อนรหัสขึ้นมาแทน (เช่น ' . e(insp_code((int) $i['seq'] + 1, (int) $i['year'])) . ' → ' . e($i['code']) . ')' : 'งานที่รับแจ้งถัดไปจะใช้รหัส <b>' . e($i['code']) . '</b>' ?></p>
+  <form method="post" action="<?= e(url('inspect.delete')) ?>" data-confirm="ลบงาน <?= e($i['code']) ?> ทั้งงานถาวร?<?= $later ? ' รหัสงานที่ใหม่กว่าจะเลื่อนขึ้นมาแทน' : '' ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+    <button class="btn danger" type="submit">ลบทั้งงานถาวร</button>
   </form>
 </details>
 <?php endif; ?>
