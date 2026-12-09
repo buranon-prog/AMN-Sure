@@ -377,6 +377,9 @@
   document.addEventListener('click', function (ev) {
     var tr = ev.target.closest && ev.target.closest('tr[data-href]');
     if (!tr || ev.target.closest('a, button, input, select, textarea, label, form')) return;
+    // แตะโดนขอบปุ่มในช่องที่มีปุ่ม (เช่น PDF / ยกเลิก) บนจอสัมผัส — ไม่ต้องเปิดรายการ
+    var td = ev.target.closest('td');
+    if (td && td.querySelector('a.btn, button, form')) return;
     if (window.getSelection && String(window.getSelection()).length) return;
     if (ev.ctrlKey || ev.metaKey) { window.open(tr.getAttribute('data-href'), '_blank'); return; }
     window.location.href = tr.getAttribute('data-href');

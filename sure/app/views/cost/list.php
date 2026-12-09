@@ -1,7 +1,7 @@
 <div class="page-head">
   <div><h1>Cost sheet</h1><div class="sub">ผู้อนุมัติ <b><?= e(cost_approver_id() ? user_name(cost_approver_id()) : 'ยังไม่ได้กำหนด') ?></b></div></div>
   <div class="actions">
-    <a class="btn" href="<?= e(url('cost.pdf_all', ['year' => $f['year'] ?: null])) ?>">PDF รวมทุกเครื่องที่อนุมัติ<?= $f['year'] ? ' ปี ' . e($f['year']) : '' ?></a>
+    <a class="btn" href="<?= e(url('cost.pdf_all', ['year' => $f['year'] ?: null])) ?>" target="_blank" rel="noopener">PDF รวมทุกเครื่องที่อนุมัติ<?= $f['year'] ? ' ปี ' . e($f['year']) : '' ?></a>
     <?php if (class_exists('ZipArchive')): ?><a class="btn" href="<?= e(url('cost.pdf_all', ['year' => $f['year'] ?: null, 'format' => 'zip'])) ?>">ZIP แยกไฟล์</a><?php endif; ?>
   </div>
 </div>
@@ -31,7 +31,7 @@
         <td data-label="ราคาขายเป้าหมาย" class="num"><?= $r['target_price'] !== null ? e(money($r['target_price'])) : '—' ?></td>
         <td data-label="ราคาที่อนุมัติ" class="num"><?= $r['approved_price'] !== null ? e(money($r['approved_price'])) : '—' ?></td>
         <td data-label="สถานะ"><?= insp_status_badge($r['status']) ?><?php if ($r['status'] === 'approved'): ?> <?= (int) $r['signed_docs'] > 0 ? '<span class="badge green">เซ็นแล้ว</span>' : '<span class="badge amber">รอเอกสารเซ็น</span>' ?><?php endif; ?><?= $r['device_id'] ? ' <span class="badge gray">' . e($r['device_id']) . '</span>' : '' ?></td>
-        <td data-label="" class="nowrap"><?php if ($r['status'] === 'approved'): ?><a class="btn sm" href="<?= e(url('cost.pdf', ['id' => $r['id']])) ?>">PDF</a><?php endif; ?></td>
+        <td data-label="" class="nowrap"><?php if ($r['status'] === 'approved'): ?><a class="btn sm" href="<?= e(url('cost.pdf', ['id' => $r['id']])) ?>" target="_blank" rel="noopener">PDF</a><?php endif; ?></td>
       </tr>
     <?php endforeach; ?>
     </tbody>

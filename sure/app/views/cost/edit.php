@@ -24,7 +24,7 @@ $vat = (float) $calc['vat'];
     <div class="sub"><span class="ref"><?= e($i['code']) ?></span> <span class="badge <?= e($stColor) ?>"><?= e($stLabel) ?></span> <?= e($i['clinic']) ?>
       · ผู้อนุมัติ: <b><?= e($approverId ? user_name($approverId) : 'ยังไม่ได้กำหนด') ?></b></div></div>
   <div class="actions">
-    <?php if ($c['status'] === 'approved'): ?><a class="btn" href="<?= e(url('cost.pdf', ['id' => $id])) ?>">ดาวน์โหลด PDF</a><?php endif; ?>
+    <?php if ($c['status'] === 'approved'): ?><a class="btn primary" href="<?= e(url('cost.pdf', ['id' => $id])) ?>" target="_blank" rel="noopener">เปิด PDF</a><a class="btn" href="<?= e(url('cost.pdf', ['id' => $id, 'dl' => 1])) ?>">ดาวน์โหลด PDF</a><?php endif; ?>
     <a class="btn" href="<?= e(url('inspect.view', ['id' => $id])) ?>">ข้อมูลงาน Inspect</a>
     <?php if ($i['drive_link']): ?><a class="btn" href="<?= e($i['drive_link']) ?>" target="_blank" rel="noopener noreferrer">ลิงก์ Inspect หน้างาน ↗</a><?php endif; ?>
   </div>

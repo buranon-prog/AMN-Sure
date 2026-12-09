@@ -109,7 +109,8 @@ function c_cost_pdf(): void
     require_manager();
     $id = (int) get('id', 0);
     $i = insp_require($id);
-    cost_pdf([$id], 'CostSheet_' . str_replace('/', '-', $i['code']) . '.pdf');
+    // ค่าเริ่มต้น = เปิดดูในเบราว์เซอร์ (iPad / iPhone / แอป LINE ดาวน์โหลดไฟล์แบบแนบไม่ได้ — เปิดแล้วกดแชร์ › บันทึกไปยังไฟล์ / พิมพ์) · &dl=1 = ดาวน์โหลด
+    cost_pdf([$id], 'CostSheet_' . str_replace('/', '-', $i['code']) . '.pdf', get('dl') === '1' ? 'D' : 'I');
     exit;
 }
 
@@ -140,7 +141,7 @@ function c_cost_pdf_all(): void
         @unlink($zipPath);
         exit;
     }
-    cost_pdf($ids, 'CostSheets_' . $label . '.pdf');
+    cost_pdf($ids, 'CostSheets_' . $label . '.pdf', get('dl') === '1' ? 'D' : 'I');
     exit;
 }
 

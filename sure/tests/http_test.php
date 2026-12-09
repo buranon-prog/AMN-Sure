@@ -748,6 +748,11 @@ if (!$isGm) {
     ok(strpos($m->last['body'], 'ดาวน์โหลด PDF') !== false, 'อนุมัติแล้วมีปุ่มดาวน์โหลด PDF ไปพิมพ์และเซ็น');
     $m->get('cost.pdf', ['id' => $iid]);
     ok($m->last['status'] === 200 && stripos($m->last['headers'], 'application/pdf') !== false && strpos($m->last['body'], '%PDF') === 0, 'ดาวน์โหลด PDF ของเครื่องนี้');
+    ok(preg_match('/^Content-disposition:\s*inline/mi', $m->last['headers']) === 1 && stripos($m->last['headers'], 'Content-Security-Policy') === false, 'PDF เปิดดูในเบราว์เซอร์ได้ (inline · ไม่มี CSP — iPad / แอป LINE เปิดได้)');
+    $pdfBody = $m->last['body'];
+    $m->get('cost.pdf', ['id' => $iid, 'dl' => 1]);
+    ok($m->last['status'] === 200 && preg_match('/^Content-disposition:\s*attachment/mi', $m->last['headers']) === 1 && strpos($m->last['body'], '%PDF') === 0, 'ปุ่มดาวน์โหลด PDF (attachment) ยังใช้ได้');
+    $m->last['body'] = $pdfBody;
     // พิมพ์ → ผู้บริหารเซ็น → สแกนแล้วอัปโหลดกลับ (ใช้ PDF ที่ดาวน์โหลดแทนไฟล์สแกน)
     $signedPdf = sys_get_temp_dir() . '/sure-signed-' . getmypid() . '.pdf';
     file_put_contents($signedPdf, $m->last['body']);
@@ -762,6 +767,7 @@ if (!$isGm) {
     $signedId = $sm[1] ?? '0';
     $m->get('cost.signed', ['f' => $signedId]);
     ok($m->last['status'] === 200 && strpos($m->last['body'], '%PDF') === 0, 'เปิดเอกสารที่เซ็นแล้วได้');
+    ok(stripos($m->last['headers'], 'sandbox') === false && preg_match('/^Content-Disposition:\s*inline/mi', $m->last['headers']) === 1, 'เอกสาร PDF ที่เซ็นแล้วเปิดดูในเบราว์เซอร์ได้ (ไม่ถูก sandbox บล็อกการแสดง PDF)');
     $e->get('cost.signed', ['f' => $signedId]);
     ok($e->last['status'] === 403, 'พนักงานเปิดเอกสารที่เซ็นแล้วไม่ได้ → 403');
     $m->get('cost', ['status' => 'approved']);

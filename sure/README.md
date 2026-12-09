@@ -21,6 +21,7 @@
 - **2.4**: รูปโปรไฟล์ `app/lib/avatar.php` (sure_files owner_type `avatar`, ครอปสี่เหลี่ยม 400px ด้วย GD = ตัด EXIF, `avatar_html()` ใช้ทั่วระบบ, route `hr.avatar` เก็บแคช 1 วันตาม `?v=file id`) · แบนเนอร์หน้าแรก ไอคอนแจ้งเตือน (`notif_icon()`), แถบเมนูล่างบนมือถือ · ไม่เปลี่ยนฐานข้อมูล
 - **2.4.1**: Manager / GM ไม่อยู่ในระบบ HR — `hr_people()` / ภาพรวมพนักงาน / ใบลา เฉพาะ role EMPLOYEE · `hr_require_staff()` กันการตั้งโควตา / KPI / ประวัติ / เอกสาร / ยื่นใบลาของ Manager · สั่งงานยังใช้ `hr_member_options()` (ทุกคน)
 - **2.5**: ปุ่มลัดหน้าแรก · `tr[data-href]` กดทั้งแถว · `table.cards` + `td[data-label]` เป็นการ์ดบนมือถือ · ตัวกรองพับ (`data-filter-toggle`) · flash หายเอง / ปุ่ม loading / `/` โฟกัสค้นหา (app.js) · แก้ตัวกรองสถานะ Inspect "ทั้งหมด" (`status=all`)
+- **2.5.1**: `cost.pdf` / `cost.pdf_all` เปิดแบบ inline เป็นค่าเริ่มต้น (`&dl=1` = attachment) และไม่ส่ง CSP กับ PDF (iPad / แอป LINE ดาวน์โหลดไฟล์แนบไม่ได้, Chrome/Safari ไม่แสดง PDF ที่ถูก CSP sandbox) · `file_send()` ไม่ใส่ sandbox ให้ PDF แบบเปิดดู · กดแถวไม่ทำงานในช่องที่มีปุ่ม
 - session ไม่ใช้งาน 2 ชั่วโมงหลุด (เก็บไฟล์ session ใน `storage/sessions` ไม่ให้ GC กลางของ cPanel ลบก่อนเวลา)
 
 ## โครงสร้าง

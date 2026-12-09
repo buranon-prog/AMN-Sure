@@ -766,3 +766,7 @@ fieldset.card.mgr > legend { color: var(--purple); }
   table.cards td.empty::before { display: none; }
   table.cards td .muted.small, table.cards td div { text-align: right; }
 }
+/* จอสัมผัส (iPad / มือถือ): ปุ่มเล็กกดง่ายขึ้น */
+@media (pointer: coarse) {
+  .btn.sm { padding: 7px 14px; min-height: 36px; }
+}

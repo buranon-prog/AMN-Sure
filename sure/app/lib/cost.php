@@ -554,6 +554,7 @@ function pdf_available(): bool
  * สร้าง PDF ของ cost sheet ที่อนุมัติแล้ว (1 เครื่องต่อหน้าขึ้นไป) · $dest = 'D' ดาวน์โหลด, 'S' คืนเป็น string
  * ฟอนต์ไทย Garuda ฝังในไฟล์ PDF (ตัดคำ/วางสระวรรณยุกต์ถูกต้อง) · ☐☑ ใช้ฟอนต์ DejaVu แทน
  */
+/** $dest: D = ดาวน์โหลด · I = เปิดดูในเบราว์เซอร์ · S = คืนเป็นข้อความ (ใส่ใน ZIP) */
 function cost_pdf(array $ids, string $filename, string $dest = 'D')
 {
     require_manager();
@@ -581,7 +582,10 @@ function cost_pdf(array $ids, string $filename, string $dest = 'D')
         $first = false;
     }
     if ($first) throw new AppError('ไม่มี Cost sheet ที่อนุมัติแล้วให้สร้าง PDF');
-    return $mpdf->Output($filename, $dest === 'S' ? \Mpdf\Output\Destination::STRING_RETURN : \Mpdf\Output\Destination::DOWNLOAD);
+    if ($dest === 'S') return $mpdf->Output($filename, \Mpdf\Output\Destination::STRING_RETURN);
+    // ไฟล์ที่ระบบสร้างเอง: ไม่ส่ง CSP ของหน้าเว็บ (บางเบราว์เซอร์ไม่ยอมแสดง PDF เมื่อมี CSP) · I = เปิดดูในเบราว์เซอร์ (iPad / มือถือ / แอป LINE) · D = ดาวน์โหลด
+    header_remove('Content-Security-Policy');
+    return $mpdf->Output($filename, $dest === 'I' ? \Mpdf\Output\Destination::INLINE : \Mpdf\Output\Destination::DOWNLOAD);
 }
 
 /** ข้อมูลทั้งหมดของหน้า cost sheet / PDF */

@@ -136,7 +136,9 @@ function file_send(array $f, bool $inline = false, int $cacheSeconds = 0): void
     header('Content-Type: ' . $f['mime']);
     header('Content-Length: ' . filesize($path));
     header('X-Content-Type-Options: nosniff');
-    header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    // ไฟล์ที่ผู้ใช้อัปโหลด: กันสคริปต์ด้วย CSP sandbox — ยกเว้น PDF ที่เปิดดูในเบราว์เซอร์ (Chrome / Safari ไม่ยอมแสดง PDF ในหน้าที่ถูก sandbox)
+    if ($inline && $f['mime'] === 'application/pdf') header_remove('Content-Security-Policy');
+    else header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
     $name = $f['orig_name'];
     header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', $name) . '"; filename*=UTF-8\'\'' . rawurlencode($name));
     header('Cache-Control: ' . ($cacheSeconds > 0 ? 'private, max-age=' . $cacheSeconds : 'private, no-store'));
