@@ -31,6 +31,6 @@ function c_home_index(): void
         'notes' => my_notifications(8, true),
         'tasks' => hr_open_tasks($uid, 7),
         'waiting' => $waiting,
-        'visits' => all("SELECT id, code, clinic, visit_date FROM sure_inspections WHERE engineer_id = ? AND cancelled_at IS NULL AND visit_date >= ? AND drive_link IS NULL ORDER BY visit_date LIMIT 5", [$uid, today()]),
+        'visits' => all("SELECT id, code, clinic, visit_date FROM sure_inspections WHERE engineer_id = ? AND cancelled_at IS NULL AND visit_date >= ? AND sent_at IS NULL ORDER BY visit_date LIMIT 5", [$uid, today()]),
     ]);
 }

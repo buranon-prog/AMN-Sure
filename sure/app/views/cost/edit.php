@@ -23,7 +23,7 @@ $vat = (float) $calc['vat'];
 <div class="page-head">
   <div><h1>Cost Sheet: ประเมินต้นทุนเครื่องมือแพทย์</h1>
     <div class="sub"><span class="ref"><?= e($i['code']) ?></span> <span class="badge <?= e($stColor) ?>"><?= e($stLabel) ?></span> <?= e($i['clinic']) ?>
-      · ผู้อนุมัติ: <b><?= e($approverId ? user_name($approverId) : 'ยังไม่ได้กำหนด') ?></b></div></div>
+      · ผู้อนุมัติ: <b><?= e(cost_approver_label()) ?></b></div></div>
   <div class="actions">
     <?php if ($c['status'] === 'approved'): ?><a class="btn primary" href="<?= e(url('cost.pdf', ['id' => $id])) ?>" target="_blank" rel="noopener"><?= $signed ? 'เปิด PDF ที่เซ็นแล้ว' : 'เปิด PDF' ?></a><a class="btn" href="<?= e(url('cost.pdf', ['id' => $id, 'dl' => 1])) ?>">ดาวน์โหลด PDF</a><?php endif; ?>
     <a class="btn" href="<?= e(url('inspect.view', ['id' => $id])) ?>">ข้อมูลงาน Inspect</a>
@@ -31,7 +31,7 @@ $vat = (float) $calc['vat'];
   </div>
 </div>
 <p class="lead">ใช้สำหรับประเมินต้นทุนการจัดซื้อ ซ่อมแซม ปรับสภาพ และกำหนดช่วงราคาขายของเครื่องมือแพทย์มือสอง/เครื่องปรับสภาพ
-  · <b>ราคาประเมิน</b> = ประเมินจากข้อมูลของช่าง (worst case) · <b>ราคาจริง</b> = <?= e($approverId ? user_name($approverId) : 'ผู้อนุมัติ') ?> ลงหลังซ่อมจริง</p>
+  · <b>ราคาประเมิน</b> = ประเมินจากข้อมูลของช่าง (worst case) · <b>ราคาจริง</b> = ผู้อนุมัติ (<?= e(cost_approver_label()) ?>) ลงหลังซ่อมจริง</p>
 
 <?php if ($c['reject_note'] && $c['status'] === 'draft'): ?><div class="flash warning">ถูกตีกลับ: <?= e($c['reject_note']) ?></div><?php endif; ?>
 <?php if ($signed): ?><div class="flash info"><b>เซ็นแล้ว — Cost sheet ล็อก</b> แก้ไม่ได้<?= $realEdit ? ' · คุณยังลงราคาจริงหลังซ่อมได้' : '' ?> · ลบได้เฉพาะ GM (ลบทั้งงาน)</div>
@@ -227,7 +227,7 @@ $vat = (float) $calc['vat'];
           <?= f_input('reject_note', 'เหตุผลที่ตีกลับ', null, ['required' => true]) ?><button class="btn warn" type="submit">ตีกลับ</button></form></details>
       <?php endif; ?>
   <?php elseif ($c['status'] === 'submitted'): ?>
-    <p>ส่งขออนุมัติเมื่อ <?= e(dt($c['submitted_at'])) ?> โดย <?= e(user_name($c['submitted_by'])) ?> — รอ <?= e(user_name($approverId)) ?> อนุมัติ</p>
+    <p>ส่งขออนุมัติเมื่อ <?= e(dt($c['submitted_at'])) ?> โดย <?= e(user_name($c['submitted_by'])) ?> — รอ <?= e(cost_approver_label()) ?> อนุมัติ</p>
   <?php else: ?>
     <p class="muted">ยังไม่ได้ส่งอนุมัติ</p>
   <?php endif; ?>

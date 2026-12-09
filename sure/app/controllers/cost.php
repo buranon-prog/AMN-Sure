@@ -36,7 +36,7 @@ function c_cost_post_submit(): void
     $id = (int) post('id', 0);
     if (post('save_first') === '1') cost_save($id, $_POST);
     cost_submit($id);
-    flash('success', 'ส่งให้ ' . user_name(cost_approver_id()) . ' อนุมัติแล้ว');
+    flash('success', 'ส่งให้ ' . cost_approver_label() . ' อนุมัติแล้ว');
     redirect('cost.edit', ['id' => $id]);
 }
 

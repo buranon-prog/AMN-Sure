@@ -105,7 +105,7 @@ function cron_daily(?string $today = null): array
             if (notify($uid, 'task', 'งานเลยกำหนด: ' . $t['title'], 'ครบกำหนด ' . d($t['due_date']), ['hr.tasks', ['id' => $t['id']]], 'task_overdue:' . $t['id'] . ':' . $t['due_date'] . $sfx)) $n['overdue']++;
         }
     }
-    foreach (all('SELECT * FROM sure_inspections WHERE visit_date = ? AND engineer_id IS NOT NULL AND cancelled_at IS NULL AND drive_link IS NULL', [$tomorrow]) as $i) {
+    foreach (all('SELECT * FROM sure_inspections WHERE visit_date = ? AND engineer_id IS NOT NULL AND cancelled_at IS NULL AND sent_at IS NULL', [$tomorrow]) as $i) {
         if (notify($i['engineer_id'], 'inspect', 'พรุ่งนี้นัดตรวจเครื่อง ' . $i['code'], $i['clinic'] . ' · โทร ' . $i['phone'], ['inspect.view', ['id' => $i['id']]], 'visit:' . $i['id'] . ':' . $i['visit_date'])) $n['visit_tomorrow']++;
     }
     $n['pruned'] = q('DELETE FROM notifications WHERE read_at IS NOT NULL AND created_at < ?', [date('Y-m-d H:i:s', strtotime($today . ' -180 days'))])->rowCount();

@@ -837,3 +837,10 @@ input.ro[readonly] { background: var(--gray-soft, #f3f5f6); color: var(--text); 
 /* ลบทั้งงาน (GM) */
 .danger-zone { border-color: #f3c9c4; }
 .danger-zone > summary { color: var(--red); font-weight: 600; }
+
+/* 2.7: ขั้น 4 งาน Inspect — รายการช่องที่ต้องกรอกครบก่อนส่งไป Cost sheet */
+.checklist { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.checklist li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; background: var(--amber-soft); color: var(--amber); font-size: 13px; font-weight: 600; }
+.checklist li.ok { background: var(--green-soft); color: var(--green); }
+.checklist li .ic { width: 16px; height: 16px; }
+.checklist .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; margin: 0 3px; }

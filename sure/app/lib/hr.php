@@ -558,7 +558,9 @@ function hr_metrics(string $userId, string $from, string $to): array
         'tasks_total' => (int) $t['total'], 'tasks_done' => $done, 'tasks_ontime' => (int) $t['ontime'], 'tasks_overdue' => (int) $t['overdue'],
         'tasks_ontime_pct' => $done ? round((int) $t['ontime'] * 100 / $done, 1) : null,
         'leave' => hr_leave_days($userId, $from, $to),
-        'inspections_done' => (int) val('SELECT COUNT(*) FROM sure_inspections WHERE engineer_id = ? AND drive_link IS NOT NULL AND onsite_date BETWEEN ? AND ?', [$userId, $from, $to]),
+        // 2.7: นับเมื่อกด "ส่งไปทำ Cost sheet" (ขั้น 4 ครบ) — นับให้ช่าง Sales Co และคนที่กดส่งของงานนั้น
+        'inspections_done' => (int) val('SELECT COUNT(*) FROM sure_inspections WHERE (engineer_id = ? OR salesco_id = ? OR sent_by = ?) AND sent_at >= ? AND sent_at < DATE_ADD(?, INTERVAL 1 DAY) AND cancelled_at IS NULL',
+            [$userId, $userId, $userId, $from, $to]),
         'staff_name' => hr_profile($userId)['staff_name'],
         'sales_count' => null, 'sales_amount' => null, 'services_done' => null,
     ];

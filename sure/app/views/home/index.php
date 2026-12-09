@@ -8,7 +8,7 @@
   </div>
   <div class="hero-stats">
     <a href="<?= e(url('notifications')) ?>"><b><?= count($notes) ?></b><span>แจ้งเตือนใหม่</span></a>
-    <a href="<?= e(url('hr.tasks')) ?>"><b><?= count($tasks) ?></b><span>งานค้าง 7 วัน</span></a>
+    <a href="<?= e(url('hr.tasks')) ?>"><b><?= count($tasks) ?></b><span>งานภายใน 7 วัน</span></a>
   </div>
 </section>
 <?php

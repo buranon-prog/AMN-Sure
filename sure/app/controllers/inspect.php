@@ -38,7 +38,12 @@ function c_inspect_post_step(): void
     $id = (int) post('id', 0);
     $step = (int) post('step', 0);
     insp_save_step($id, $step, $_POST);
-    flash('success', 'บันทึกขั้นที่ ' . $step . ' แล้ว');
+    if ($step === 4 && post('send') === '1') {
+        insp_send($id); // ไม่ครบ → แจ้งช่องที่ขาด (ข้อมูลที่กรอกบันทึกไว้แล้ว)
+        flash('success', 'ส่งไปทำ Cost sheet แล้ว — แจ้ง Manager แล้ว');
+        redirect('inspect.view', ['id' => $id]);
+    }
+    flash('success', 'บันทึกขั้นที่ ' . $step . ' แล้ว' . ($step === 4 ? ' (ยังไม่ส่ง — กรอกครบแล้วกด "ส่งไปทำ Cost sheet")' : ''));
     redirect('inspect.view', ['id' => $id], 'step' . $step);
 }
 

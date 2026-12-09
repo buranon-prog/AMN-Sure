@@ -101,7 +101,16 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 </section>
 
 <section class="card" id="step4">
-  <h2>4) ตรวจหน้างาน <span class="muted small">(Service Engineer<?= $i['engineer_name'] ? ': ' . e($i['engineer_name']) : '' ?>)</span></h2>
+  <h2>4) ตรวจหน้างาน + ส่งไปทำ Cost sheet <span class="muted small">(Service Engineer + Sales Co<?= $i['engineer_name'] ? ' · ช่าง: ' . e($i['engineer_name']) : '' ?>)</span></h2>
+  <?php $missing4 = insp_step4_missing($i); ?>
+  <?php if (!empty($i['sent_at'])): ?>
+    <div class="flash success"><?= icon('check') ?> ส่งไปทำ Cost sheet แล้ว <?= e(dt($i['sent_at'])) ?><?= $i['sent_by'] ? ' โดย ' . e(user_name($i['sent_by'])) : '' ?></div>
+  <?php elseif ($i['status'] !== 'cancelled'): ?>
+    <ul class="checklist">
+      <?php foreach (INSP_STEP4_FIELDS as $k => $label): $okf = s($i[$k] ?? null) !== null; ?><li class="<?= $okf ? 'ok' : '' ?>"><?= $okf ? icon('check') : '<span class="dot"></span>' ?><?= e($label) ?></li><?php endforeach; ?>
+    </ul>
+    <p class="hint">บันทึกไว้บางส่วนก่อนได้ ให้อีกแผนกมากรอกต่อ · กรอกครบทุกช่องแล้วกด <b>ส่งไปทำ Cost sheet</b> (ส่งแล้วแก้ไม่ได้)</p>
+  <?php endif; ?>
   <?php if ($edit): ?>
   <form method="post" action="<?= e(url('inspect.step')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="step" value="4">
     <div class="form-grid">
@@ -110,7 +119,14 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
       <?= f_textarea('onsite_condition', 'สภาพ (ที่พบหน้างาน)', $i['onsite_condition']) ?>
       <?= f_textarea('onsite_history', 'ประวัติการซ่อม (ที่พบหน้างาน)', $i['onsite_history']) ?>
     </div>
-    <div class="form-actions"><button class="btn primary" type="submit">บันทึกขั้นที่ 4</button></div>
+    <div class="form-actions">
+      <?php if (empty($i['sent_at'])): ?>
+        <button class="btn" type="submit">บันทึก (ยังไม่ส่ง)</button>
+        <button class="btn primary" type="submit" name="send" value="1" data-confirm-click="ส่งไปทำ Cost sheet? ขั้น 4 ต้องกรอกครบทุกช่อง และส่งแล้วผู้รับผิดชอบแก้ไม่ได้">บันทึกและส่งไปทำ Cost sheet</button>
+      <?php else: ?>
+        <button class="btn primary" type="submit">บันทึกขั้นที่ 4</button>
+      <?php endif; ?>
+    </div>
   </form>
   <?php else: ?>
   <dl class="kv"><dt>วันที่ตรวจหน้างาน</dt><dd><?= $val(d($i['onsite_date']) === '—' ? null : d($i['onsite_date'])) ?></dd>

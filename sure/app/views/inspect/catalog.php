@@ -10,8 +10,8 @@ $tabs = ['' => 'ทั้งหมด', '1' => 'มีราคาแล้ว',
 <form class="filters card" method="get" action="">
   <input type="hidden" name="r" value="catalog">
   <?php if ($price !== ''): ?><input type="hidden" name="price" value="<?= e($price) ?>"><?php endif; ?>
-  <div class="field grow"><label for="q">ค้นหา</label><input type="search" id="q" name="q" value="<?= e($q) ?>" placeholder="ชื่อเครื่อง ยี่ห้อ รุ่น ปี"></div>
-  <div class="field"><button class="btn" type="submit">ค้นหา</button><?php if ($q !== ''): ?> <a class="btn link" href="<?= e(url('catalog', $price !== '' ? ['price' => $price] : [])) ?>">ล้าง</a><?php endif; ?></div>
+  <div class="field field-search"><label for="q">ค้นหา</label><input type="search" id="q" name="q" value="<?= e($q) ?>" placeholder="ชื่อเครื่อง ยี่ห้อ รุ่น ปี"></div>
+  <div class="field field-submit"><button class="btn" type="submit">ค้นหา</button><?php if ($q !== ''): ?> <a class="btn link" href="<?= e(url('catalog', $price !== '' ? ['price' => $price] : [])) ?>">ล้าง</a><?php endif; ?></div>
 </form>
 
 <nav class="seg" aria-label="กรองตามราคา">
@@ -33,8 +33,7 @@ $tabs = ['' => 'ทั้งหมด', '1' => 'มีราคาแล้ว',
       </div>
       <div class="dc-price">
         <?php if ($r['price'] !== null): ?>
-          <b><?= e(money($r['price'])) ?></b><span>บาท + VAT</span>
-          <small>รวม VAT <?= e(money((float) $r['price'] * (1 + $vat / 100))) ?></small>
+          <b><?= e(money(round((float) $r['price'] * (1 + $vat / 100), 2))) ?></b><span>บาท (รวม VAT แล้ว)</span>
         <?php else: ?>
           <span class="badge amber">รอราคา</span>
         <?php endif; ?>

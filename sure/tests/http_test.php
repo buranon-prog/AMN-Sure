@@ -675,9 +675,17 @@ if (!$isGm) {
     $e->get('inspect', ['mine' => 1]);
     ok(strpos($e->last['body'], 'คลินิกทดสอบ ' . $suffix) !== false, 'งานขึ้นใน "งานของฉัน"');
     $e->post('inspect.step', ['id' => $iid, 'step' => 3, 'visit_date' => $today, 'backend_condition' => 'ใช้งานได้ 80%']);
+    // 2.7: ขั้น 4 บันทึกบางส่วนได้ · ส่งไปทำ Cost sheet ต้องกรอกครบทุกช่อง
     $e->post('inspect.step', ['id' => $iid, 'step' => 4, 'onsite_date' => $today, 'onsite_condition' => 'Laser head อ่อน', 'drive_link' => 'https://drive.google.com/drive/folders/test' . $suffix]);
     $e->follow();
-    ok(strpos($e->last['body'], 'พร้อมทำ Cost sheet') !== false, 'ช่างแนบลิงก์ Drive → พร้อมทำ Cost sheet');
+    ok($e->flashHas('บันทึกขั้นที่ 4 แล้ว (ยังไม่ส่ง') && strpos($e->last['body'], 'กรอกผลหน้างานแล้วบางส่วน') !== false && strpos($e->last['body'], 'name="send" value="1"') !== false, 'ขั้น 4 บันทึกบางส่วน (แนบลิงก์แล้ว) → ยังไม่ไป Cost sheet + มีปุ่มส่ง');
+    $e->post('inspect.step', ['id' => $iid, 'step' => 4, 'send' => '1', 'onsite_date' => $today, 'onsite_condition' => 'Laser head อ่อน', 'drive_link' => 'https://drive.google.com/drive/folders/test' . $suffix]);
+    $e->follow();
+    ok(strpos((string) $e->flashError(), 'ประวัติการซ่อม (ที่พบหน้างาน)') !== false && strpos($e->last['body'], 'พร้อมทำ Cost sheet') === false, 'กดส่งทั้งที่ยังไม่ครบ → บอกช่องที่ขาด (ไม่ส่ง)');
+    $e->post('inspect.step', ['id' => $iid, 'step' => 4, 'send' => '1', 'onsite_date' => $today, 'onsite_condition' => 'Laser head อ่อน', 'onsite_history' => 'เปลี่ยนเลนส์ 2024', 'drive_link' => 'https://drive.google.com/drive/folders/test' . $suffix]);
+    $e->follow();
+    ok(strpos((string) $e->flashSuccess(), 'ส่งไปทำ Cost sheet แล้ว') === 0 && strpos($e->last['body'], 'พร้อมทำ Cost sheet') !== false, 'กรอกครบแล้วกดส่ง → พร้อมทำ Cost sheet');
+    ok(strpos($e->last['body'], 'name="step" value="4"') === false && strpos($e->last['body'], 'ส่งไปทำ Cost sheet แล้ว') !== false, 'ส่งแล้ว: ผู้รับผิดชอบดูได้อย่างเดียว');
     ok(strpos($e->last['body'], 'เริ่มทำ Cost sheet') === false && strpos($e->last['body'], 'r=cost.edit') === false, 'พนักงานไม่เห็นปุ่ม Cost sheet');
     $e->get('cost.edit', ['id' => $iid]);
     ok($e->last['status'] === 403, 'พนักงานเปิด Cost sheet → 403');
@@ -747,6 +755,11 @@ if (!$isGm) {
     $m->get('hr.employee');
     preg_match('/name="user" value="([0-9a-f-]{36})"/', $m->last['body'], $mm);
     $myId = $mm[1] ?? '';
+    if ($isGm && $origApprover !== '' && $origApprover !== $myId) {
+        // 2.7: GM เป็นผู้อนุมัติ Cost sheet อัตโนมัติ (แม้ตั้งคนอื่นเป็นผู้อนุมัติไว้)
+        $m->get('cost.edit', ['id' => $iid]);
+        ok(strpos($m->last['body'], 'name="approved_price"') !== false && strpos($m->last['body'], 'หรือ GM') !== false, 'GM เห็นฟอร์มอนุมัติเองได้ (ผู้อนุมัติ: … หรือ GM)');
+    }
     $m->post('cost.settings', ['approver_id' => $myId]);
     $m->follow();
     ok(strpos((string) $m->flashSuccess(), 'เปลี่ยนผู้อนุมัติ') === 0, 'GM เปลี่ยนผู้อนุมัติ Cost sheet ได้');
@@ -758,6 +771,8 @@ if (!$isGm) {
     $m->follow();
     ok($m->flashHas('อนุมัติแล้ว') && strpos($m->last['body'], '980,000.00') !== false, 'ผู้อนุมัติใส่ราคาขายและเซ็นอนุมัติ');
     ok(strpos($m->last['body'], 'ดาวน์โหลด PDF') !== false, 'อนุมัติแล้วมีปุ่มดาวน์โหลด PDF ไปพิมพ์และเซ็น');
+    $e->get('catalog', ['q' => 'GentleMax']);
+    ok(strpos($e->last['body'], '1,048,600.00') !== false && strpos($e->last['body'], 'รวม VAT แล้ว') !== false, '2.7: แคตตาล็อก — ราคารวม VAT แล้ว (980,000 × 1.07 = 1,048,600.00)');
     ok(strpos($m->last['body'], 'อนุมัติแล้ว — ยังแก้ได้จนกว่าจะแนบเอกสารที่เซ็น') !== false && strpos($m->last['body'], 'เปิดแก้ไขใหม่') === false, '2.6: อนุมัติแล้วยังแก้ได้จนกว่าจะแนบเอกสารที่เซ็น (ไม่มีปุ่มเปิดแก้ไขใหม่)');
     $m->post('cost.save', ['id' => $iid, 'buy_est' => '500,000', 'margin_est' => '40', 'target_price' => '1,000,000', 'cond' => 'ใช้งานได้บางส่วน', 'brand' => 'Candela', 'model' => 'GentleMax Pro', 'serial' => 'HTTP-SN-' . $suffix, 'repair_time' => '4 สัปดาห์']);
     $m->follow();

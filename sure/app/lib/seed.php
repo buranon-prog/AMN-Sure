@@ -9,6 +9,18 @@ function install_schema(PDO $pdo): void
     schema_v5_apply($pdo);
     run_sql_file($pdo, APP_DIR . '/sql/schema_v6.sql');
     run_sql_file($pdo, APP_DIR . '/sql/schema_v7.sql');
+    schema_v8_apply($pdo);
+}
+
+/** รุ่น 8 (2.7): ส่งงาน Inspect ไปทำ Cost sheet เป็นขั้นแยก (sent_at / sent_by) — งานเดิมที่แนบลิงก์แล้วถือว่าส่งแล้ว */
+function schema_v8_apply(PDO $pdo): void
+{
+    $st = $pdo->prepare("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name = 'sent_at'");
+    $st->execute();
+    if ((int) $st->fetchColumn() > 0) return;
+    $pdo->exec('ALTER TABLE sure_inspections ADD COLUMN sent_at DATETIME NULL AFTER drive_link, ADD COLUMN sent_by CHAR(36) NULL AFTER sent_at,
+        ADD KEY ix_insp_sent (sent_at), ADD CONSTRAINT fk_insp_sentby FOREIGN KEY (sent_by) REFERENCES users (id) ON DELETE SET NULL');
+    $pdo->exec("UPDATE sure_inspections SET sent_at = COALESCE(updated_at, created_at) WHERE drive_link IS NOT NULL AND drive_link <> ''");
 }
 
 /** รุ่น 5 (2.1): ผู้รับเรื่อง + Sales Co ของงาน Inspect (เพิ่มคอลัมน์ ไม่แก้ข้อมูลเดิม) + ตารางโควตาวันลา / ผู้รับผิดชอบร่วม */
@@ -148,7 +160,7 @@ function db_assert_ours(): void
 }
 
 /** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
@@ -223,6 +235,10 @@ function schema_upgrade(): void
     }
     if ($v < 7) {
         run_sql_file(db(), APP_DIR . '/sql/schema_v7.sql'); // 2.6: แจ้งเตือนบนมือถือ (Web Push)
+    }
+    if ($v < 8) {
+        schema_v8_apply(db()); // 2.7: ส่งงาน Inspect ไป Cost sheet เป็นขั้นแยก
+        foreach (all('SELECT id FROM sure_inspections') as $r) insp_refresh_status((int) $r['id']);
     }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }

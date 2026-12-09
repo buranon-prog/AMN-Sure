@@ -626,7 +626,8 @@ eq((int) val('SELECT COUNT(*) FROM users WHERE is_gm = 1'), 1, 'มี GM คน
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'activated_at'") === 1, 'เพิ่มคอลัมน์ activated_at');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'auth_tokens'") === 1, 'สร้างตาราง auth_tokens');
 eq((int) val('SELECT COUNT(*) FROM users WHERE activated_at IS NULL'), 0, 'บัญชีเดิมถือว่าเปิดใช้งานแล้ว');
-eq(setting('schema_version'), '7', 'schema_version = 7');
+eq(setting('schema_version'), '8', 'schema_version = 8');
+ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name = 'sent_at'") === 1, 'รุ่น 8: งาน Inspect มีเวลาที่ส่งไปทำ Cost sheet');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'insp_role_members'") === 1, 'รุ่น 6: ตารางผู้รับผิดชอบงาน Inspect ประจำตำแหน่ง');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'push_subscriptions'") === 1, 'รุ่น 7: ตารางเครื่องที่รับแจ้งเตือน (Web Push)');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('hr_leave_quotas', 'hr_task_members')") === 2, 'รุ่น 5: ตารางโควตาวันลา + ผู้รับผิดชอบร่วม');
@@ -876,7 +877,8 @@ ok((int) val('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = ?
 ok((int) val("SELECT COUNT(*) FROM sure_cost_log WHERE inspection_id = ? AND action = 'renumber' AND note LIKE ?", [$insA, $codeA . ' → ' . $code5 . '%']) === 1, 'บันทึกประวัติการเปลี่ยนรหัส');
 as_user($staff);
 $ins6 = insp_create(['clinic' => 'ลงผิดมี Cost sheet', 'phone' => '1', 'received_date' => '2026-09-28']);
-insp_save_step($ins6, 4, ['onsite_condition' => 'x', 'drive_link' => 'https://drive.google.com/drive/folders/del']);
+insp_save_step($ins6, 4, ['onsite_date' => '2026-09-28', 'onsite_condition' => 'x', 'onsite_history' => 'x', 'drive_link' => 'https://drive.google.com/drive/folders/del']);
+insp_send($ins6);
 as_user($manager);
 cost_start($ins6);
 ok(cost_find($ins6)['status'] === 'draft', 'งานที่มี Cost sheet ร่าง');
@@ -892,9 +894,21 @@ insp_cancel($ins5, 'ทดสอบ');
 as_user($staff);
 throws(function () use ($ins1) { insp_save_step($ins1, 4, ['drive_link' => 'drive.google.com/abc']); }, AppError::class, 'ลิงก์ Drive ต้องเป็น https://', 'https://');
 $mgrNotesBefore = (int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]);
+// 2.7: ขั้น 4 บันทึกบางส่วนได้ (ให้อีกแผนกมากรอกต่อ) · ส่งไปทำ Cost sheet ได้เมื่อกรอกครบทุกช่อง
+$hrBefore = hr_metrics($staff, '2026-01-01', '2026-12-31')['inspections_done'];
 insp_save_step($ins1, 4, ['onsite_date' => '2026-09-30', 'onsite_condition' => 'สภาพ 80% Laser head อ่อน', 'drive_link' => 'https://drive.google.com/drive/folders/abc123']);
-eq(insp_find($ins1)['status'], 'ready', 'แนบลิงก์ Inspect หน้างาน → พร้อมทำ Cost sheet');
+eq(insp_find($ins1)['status'], 'onsite', 'ขั้น 4 บันทึกบางส่วน (มีลิงก์แล้ว) → ยังไม่ไป Cost sheet');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]) === $mgrNotesBefore, 'ยังไม่ส่ง → Manager ยังไม่ได้แจ้ง');
+throws(function () use ($ins1) { insp_send($ins1); }, AppError::class, 'ส่งไปทำ Cost sheet ทั้งที่ขั้น 4 ยังไม่ครบ → บอกช่องที่ขาด', 'ประวัติการซ่อม (ที่พบหน้างาน)');
+eq(insp_steps(insp_find($ins1))[4][1], false, 'แถบขั้นตอน: ขั้น 4 ยังไม่เสร็จจนกว่าจะส่ง');
+insp_save_step($ins1, 4, ['onsite_date' => '2026-09-30', 'onsite_condition' => 'สภาพ 80% Laser head อ่อน', 'onsite_history' => 'เปลี่ยน Flashlamp 2024', 'drive_link' => 'https://drive.google.com/drive/folders/abc123']);
+eq(insp_find($ins1)['status'], 'onsite', 'กรอกครบแล้วแต่ยังไม่กดส่ง → ยังแก้ได้');
+insp_send($ins1);
+$sent = insp_find($ins1);
+ok($sent['status'] === 'ready' && $sent['sent_by'] === $staff && $sent['sent_at'] !== null, 'กดส่ง (ครบทุกช่อง) → พร้อมทำ Cost sheet');
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]) === $mgrNotesBefore + 1, 'Manager ได้รับแจ้งว่าพร้อมทำ Cost sheet');
+throws(function () use ($ins1) { insp_send($ins1); }, AppError::class, 'ส่งซ้ำไม่ได้ (ผู้รับผิดชอบดูได้อย่างเดียวแล้ว)');
+eq(hr_metrics($staff, '2026-01-01', '2026-12-31')['inspections_done'], $hrBefore + 1, 'HR: งานตรวจเครื่องเสร็จนับเมื่อกดส่งไปทำ Cost sheet');
 ok(count(insp_list(['status' => 'done', 'q' => '9914-9035'])) === 1, 'ค้นหางานด้วย Serial (ตัวกรอง "ตรวจครบแล้ว")');
 ok(count(insp_list(['status' => 'open', 'q' => '9914-9035'])) === 0, 'ตัวกรอง "กำลังตรวจ" ไม่รวมงานที่บันทึกครบ 4 ขั้นแล้ว');
 ok(count(insp_list(['status' => 'all'])) === count(insp_list(['status' => ''])) && count(insp_list(['status' => 'all'])) > count(insp_list(['status' => 'open'])), 'ตัวกรองสถานะ "ทั้งหมด" (all) เห็นทุกงาน รวมงานที่ยกเลิก');
@@ -924,7 +938,7 @@ $apprEmail = COST_APPROVER_EMAIL;
 $pongsak = create_user_raw('pongsak', $apprEmail, 'Pongsak', 'Passw0rd123', ROLE_MANAGER, true, true, false);
 cost_set_approver($pongsak);
 eq(cost_approver_id(), $pongsak, 'ผู้อนุมัติเริ่มต้น = Pongsak (เปลี่ยนได้)');
-throws(function () use ($ins2) { cost_start($ins2); }, AppError::class, 'งานที่ช่างยังไม่ตรวจหน้างาน → ยังทำ Cost sheet ไม่ได้', 'ช่างต้องตรวจหน้างาน');
+throws(function () use ($ins2) { cost_start($ins2); }, AppError::class, 'งานที่ช่างยังไม่ตรวจหน้างาน → ยังทำ Cost sheet ไม่ได้', 'กรอกขั้น 4 ให้ครบ');
 as_user($manager);
 $c = cost_start($ins1);
 eq($c['brand'] . ' ' . $c['model'] . ' ' . $c['serial'], 'Candela GentleMax Pro 9914-9035-0979', 'เริ่ม Cost sheet ดึงข้อมูลเครื่องจากงาน Inspect');
@@ -965,6 +979,11 @@ cost_submit($ins1);
 eq(cost_find($ins1)['status'], 'submitted', 'ส่งให้ผู้อนุมัติ');
 eq(insp_find($ins1)['status'], 'submitted', 'สถานะงาน: รออนุมัติราคา');
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'ขออนุมัติราคา%'", [$pongsak]) === 1, 'ผู้อนุมัติได้รับแจ้งเตือน');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'ขออนุมัติราคา%'", [$gm]) === 1, '2.7: GM (ผู้อนุมัติอัตโนมัติ) ได้รับแจ้งขออนุมัติด้วย');
+as_user($gm);
+ok(is_cost_approver() && cost_approver_label() === user_name($pongsak) . ' หรือ GM', '2.7: GM เป็นผู้อนุมัติ Cost sheet อัตโนมัติ (คู่กับ Pongsak)');
+as_user($manager);
+ok(!is_cost_approver(), 'Manager ทั่วไปไม่ใช่ผู้อนุมัติ');
 cost_save($ins1, array_merge($post, ['items' => []])); // 2.6: รออนุมัติ — ยังแก้ได้จนกว่าจะแนบเอกสารที่เซ็น
 eq(cost_find($ins1)['status'], 'submitted', 'รออนุมัติ: Manager ยังแก้ Cost sheet ได้ (สถานะไม่เปลี่ยน)');
 throws(function () use ($ins1) { insp_delete($ins1); }, ForbiddenError::class, 'Manager ที่ไม่ใช่ GM ลบงานไม่ได้', 'GM');
@@ -996,7 +1015,7 @@ $pdfFile = sys_get_temp_dir() . '/sure-cs-' . getmypid() . '.pdf';
 file_put_contents($pdfFile, $pdf);
 $txt = (string) shell_exec('pdftotext -layout ' . escapeshellarg($pdfFile) . ' - 2>/dev/null');
 // mPDF ใส่ zero-width space ระหว่างคำไทย และวางวรรณยุกต์ด้วย glyph ตำแหน่งพิเศษ (Private Use) — ตัดทิ้งทั้งสองฝั่งก่อนเทียบข้อความ
-$plain = function ($t) { return preg_replace('/[\x{200B}\x{E000}-\x{F8FF}\x{0E48}-\x{0E4C}]/u', '', $t); };
+$plain = function ($t) { return preg_replace('/[\x{200B}\x{E000}-\x{F8FF}\x{0E31}\x{0E34}-\x{0E3A}\x{0E47}-\x{0E4E}\s]/u', '', $t); }; // 2.7: ฟอนต์ใหม่ — ตัดสระบน/ล่าง วรรณยุกต์ และช่องว่างที่ pdftotext แทรก
 $txt = $plain($txt);
 if ($txt !== '') {
     foreach (['ประเมินต้นทุนเครื่องมือแพทย์', '1) ข้อมูลเครื่องมือแพทย์', '8) ผลการประเมิน', '7) สูตร', 'SURE-INS001/2026', '1,758,354.90', '1,950,000.00', 'Pongsak', 'ลงช', 'ผู้ประเมิน', 'ผู้อนุมัติ', 'วันที่ ........'] as $needle) {
@@ -1105,7 +1124,8 @@ section('ต้นทุนเครื่องดึงจาก Cost sheet (�
 as_user($staff);
 $ins7 = insp_create(['clinic' => 'คลินิกลิงก์', 'phone' => '1', 'received_date' => '2026-10-01']);
 insp_save_step($ins7, 2, ['serial' => 'LINK-SN-77', 'brand' => 'Lumenis', 'model' => 'M22', 'device_name' => 'IPL']);
-insp_save_step($ins7, 4, ['drive_link' => 'https://drive.google.com/drive/folders/link7']);
+insp_save_step($ins7, 4, ['onsite_date' => '2026-10-01', 'onsite_condition' => 'ดี', 'onsite_history' => 'ไม่มี', 'drive_link' => 'https://drive.google.com/drive/folders/link7']);
+insp_send($ins7);
 throws(function () use ($ins7) { insp_save_step($ins7, 2, ['serial' => 'แก้']); }, AppError::class, 'ผู้รับผิดชอบบันทึกครบ 4 ขั้นแล้ว → แก้ไม่ได้', 'ดูได้อย่างเดียว');
 as_user($manager);
 insp_save_step($ins7, 3, ['backend_condition' => 'Manager แก้เพิ่มหลังครบ 4 ขั้น']);
@@ -1321,7 +1341,8 @@ $m = hr_metrics($staff, '2026-09-01', '2026-09-30');
 ok($m['tasks_total'] === 3 && $m['tasks_done'] === 2 && $m['tasks_ontime'] === 1, 'งานเสร็จ 2/3 ตรงเวลา 1');
 eq($m['tasks_ontime_pct'], 50.0, 'เสร็จตรงเวลา 50%');
 eq($m['leave_total'], 3.0, 'วันลาในเดือน');
-eq(hr_metrics($noperm, '2026-09-01', '2026-09-30')['inspections_done'], 1, 'ตรวจเครื่องหน้างานเสร็จ 1 งาน (ช่างของงาน)');
+$sm = substr((string) insp_find($ins1)['sent_at'], 0, 7);
+eq(hr_metrics($noperm, $sm . '-01', date('Y-m-t', strtotime($sm . '-01')))['inspections_done'], 1, 'ตรวจเครื่องหน้างานเสร็จ 1 งาน (ช่างของงาน · นับตามวันที่กดส่งไปทำ Cost sheet)');
 ok($m['sales_count'] === 2 && $m['sales_amount'] === 1180000.0, 'ยอดขายจาก SURE ตามชื่อพนักงาน (SO26001 + SO26003)');
 as_user($gm);
 hr_goal_save(null, ['user_id' => $staff, 'period' => '2026-09', 'title' => 'ยอดขายเดือนกันยายน', 'metric' => 'sales_amount', 'target' => '1,000,000']);

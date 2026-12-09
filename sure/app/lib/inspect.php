@@ -3,6 +3,9 @@
 // → พร้อมทำ Cost sheet (Manager / GM) → ส่งอนุมัติ → อนุมัติราคา (Manager ผู้รับผิดชอบต้นทุน)
 // รหัส: SURE-INS + ลำดับ 3 หลัก + / + ปี ค.ศ. เช่น SURE-INS001/2026 (เริ่มนับใหม่ทุกปี)
 
+/** ช่องของขั้น 4 ที่ต้องกรอกครบก่อนส่งไปทำ Cost sheet [ช่อง => ชื่อ] */
+const INSP_STEP4_FIELDS = ['onsite_date' => 'วันที่ตรวจหน้างาน', 'drive_link' => 'ลิงก์ Inspect หน้างาน (Google Drive)', 'onsite_condition' => 'สภาพ (ที่พบหน้างาน)', 'onsite_history' => 'ประวัติการซ่อม (ที่พบหน้างาน)'];
+
 /** สถานะของเครื่องที่ตรวจเสร็จแล้ว (ตรวจหน้างาน + แนบลิงก์ครบ) — ขึ้นในแคตตาล็อกเครื่อง (ไม่รวมงานยกเลิก) */
 const INSP_DONE_STATUSES = ['ready', 'costing', 'submitted', 'approved'];
 /** สถานะสต็อกของเครื่องใน SURE ที่ไม่อยู่ในสต็อกแล้ว — ไม่ขึ้นในแคตตาล็อก (เครื่องที่มีการขายที่ไม่ยกเลิกก็ไม่ขึ้นเช่นกัน) */
@@ -55,6 +58,7 @@ function insp_status_labels(): array
         'received' => ['รอข้อมูลเครื่อง', 'gray'],
         'device' => ['รอช่างตรวจหลังบ้าน', 'amber'],
         'visit' => ['รอตรวจหน้างาน', 'amber'],
+        'onsite' => ['กรอกผลหน้างานแล้วบางส่วน', 'amber'],
         'ready' => ['พร้อมทำ Cost sheet', 'blue'],
         'costing' => ['กำลังทำ Cost sheet', 'blue'],
         'submitted' => ['รออนุมัติราคา', 'purple'],
@@ -76,7 +80,11 @@ function insp_compute_status(array $r, ?string $costStatus): string
     if ($costStatus === 'approved') return 'approved';
     if ($costStatus === 'submitted') return 'submitted';
     if ($costStatus === 'draft') return 'costing';
-    if (s($r['drive_link'] ?? null) !== null) return 'ready';
+    // 2.7: ไป Cost sheet เมื่อกด "ส่งไปทำ Cost sheet" (ต้องกรอกขั้น 4 ครบทุกช่อง) — บันทึกขั้น 4 บางส่วนไว้ให้อีกแผนกมากรอกต่อได้
+    if (!empty($r['sent_at'])) return 'ready';
+    foreach (INSP_STEP4_FIELDS as $k => $_) {
+        if (s($r[$k] ?? null) !== null) return 'onsite';
+    }
     // ผู้รับผิดชอบ (GM มอบหมายไว้ล่วงหน้าได้) ไม่ทำให้ขั้นเดินหน้า — ขั้น 3 เสร็จเมื่อช่างกรอกนัดวัน / สภาพจากข้อมูลหลังบ้าน
     if ($r['visit_date'] || s($r['backend_condition'] ?? null) !== null) return 'visit';
     if (s($r['serial'] ?? null) !== null || s($r['device_name'] ?? null) !== null || s($r['amn_no'] ?? null) !== null) return 'device';
@@ -200,8 +208,8 @@ function insp_waiting_sql(string $uid, string $a = 'i'): array
     $roles = array_column(all('SELECT role FROM insp_role_members WHERE user_id = ?', [$uid]), 'role');
     $or = [];
     $p = [];
-    if (in_array('salesco', $roles, true)) $or[] = "$a.status = 'received'";
-    if (in_array('engineer', $roles, true)) { $or[] = "($a.status IN ('device', 'visit') AND ($a.engineer_id IS NULL OR $a.engineer_id = ?))"; $p[] = $uid; }
+    if (in_array('salesco', $roles, true)) $or[] = "$a.status IN ('received', 'onsite')"; // ขั้น 4 ทั้งสองแผนกช่วยกันกรอกให้ครบ
+    if (in_array('engineer', $roles, true)) { $or[] = "($a.status IN ('device', 'visit', 'onsite') AND ($a.engineer_id IS NULL OR $a.engineer_id = ?))"; $p[] = $uid; }
     return [$or ? '(' . implode(' OR ', $or) . ')' : '0 = 1', $p];
 }
 
@@ -300,9 +308,45 @@ function insp_save_step(int $id, int $step, array $d): void
     if ($after['engineer_id'] && $after['engineer_id'] !== current_user_id() && $after['visit_date'] && $after['visit_date'] !== $before['visit_date']) {
         notify($after['engineer_id'], 'inspect', 'นัดตรวจเครื่อง ' . $after['code'] . ' วันที่ ' . d($after['visit_date']), $after['clinic'], $link);
     }
-    if ($after['status'] === 'ready' && $before['status'] !== 'ready') {
-        notify_managers('inspect', 'พร้อมทำ Cost sheet: ' . $after['code'], $after['clinic'] . ' — ช่างตรวจหน้างานและแนบลิงก์แล้ว', ['cost.edit', ['id' => $id]]);
+    // ขั้น 4 บันทึกไว้บางส่วน (ครั้งแรก) → แจ้งอีกแผนกให้ช่วยกรอกให้ครบแล้วกดส่ง
+    if ($after['status'] === 'onsite' && $before['status'] !== 'onsite') {
+        $msg = 'บันทึกผลตรวจหน้างานไว้บางส่วน — ช่วยกรอกขั้น 4 ให้ครบแล้วกด "ส่งไปทำ Cost sheet"';
+        insp_notify_role('salesco', 'ขั้น 4 รอกรอกต่อ: ' . $after['code'], $msg, $link);
+        insp_notify_role('engineer', 'ขั้น 4 รอกรอกต่อ: ' . $after['code'], $msg, $link);
     }
+}
+
+/** ช่องขั้น 4 ที่ยังว่าง [ชื่อช่อง, …] */
+function insp_step4_missing(array $r): array
+{
+    $out = [];
+    foreach (INSP_STEP4_FIELDS as $k => $label) {
+        if (s($r[$k] ?? null) === null) $out[] = $label;
+    }
+    return $out;
+}
+
+/**
+ * ส่งงานไปทำ Cost sheet (Service Engineer / Sales Co / Manager) — ขั้น 4 ต้องกรอกครบทุกช่อง
+ * ส่งแล้ว: สถานะ "พร้อมทำ Cost sheet" · แจ้ง Manager · นับเป็นงานตรวจเครื่องเสร็จใน HR · ผู้รับผิดชอบดูได้อย่างเดียว
+ */
+function insp_send(int $id): void
+{
+    require_inspect_edit();
+    $before = insp_require($id);
+    if ($why = insp_locked($before)) throw new AppError($why);
+    if (!empty($before['sent_at'])) throw new AppError('งานนี้ส่งไปทำ Cost sheet แล้ว');
+    if ($missing = insp_step4_missing($before)) {
+        throw new AppError('ยังส่งไปทำ Cost sheet ไม่ได้ — ขั้น 4 ต้องกรอกให้ครบ: ' . implode(', ', $missing) . ' (ข้อมูลที่กรอกไว้บันทึกแล้ว)');
+    }
+    $data = ['sent_at' => now(), 'sent_by' => current_user_id()];
+    if (!$before['engineer_id'] && insp_has_role('engineer')) $data['engineer_id'] = current_user_id();
+    tx(function () use ($id, $data) {
+        db_update('sure_inspections', 'id', $id, $data);
+        insp_refresh_status($id);
+    });
+    $after = insp_require($id);
+    notify_managers('inspect', 'พร้อมทำ Cost sheet: ' . $after['code'], $after['clinic'] . ' — ตรวจหน้างานครบ ส่งโดย ' . user_name(current_user_id()), ['cost.edit', ['id' => $id]]);
 }
 
 function insp_cancel(int $id, ?string $reason): void
@@ -330,7 +374,7 @@ function insp_list(array $f): array
     $p = [];
     $st = (string) ($f['status'] ?? 'all');
     if ($st === 'open') { // กำลังตรวจ = ยังบันทึกไม่ครบ 4 ขั้น
-        $where[] = "i.status IN ('received', 'device', 'visit')";
+        $where[] = "i.status IN ('received', 'device', 'visit', 'onsite')";
     } elseif ($st === 'done') { // ตรวจครบ 4 ขั้นแล้ว (ส่งไป Cost sheet แล้ว) — ผู้รับผิดชอบดูย้อนหลังได้
         $where[] = "i.status IN ('" . implode("', '", INSP_DONE_STATUSES) . "')";
     } elseif ($st !== '' && $st !== 'all') { // 'all' = ทุกสถานะ (ค่าเริ่มต้น)
@@ -426,6 +470,6 @@ function insp_steps(array $r): array
         1 => ['รับแจ้ง', true],
         2 => ['ข้อมูลเครื่อง', s($r['serial']) !== null || s($r['device_name']) !== null || s($r['amn_no']) !== null],
         3 => ['ตรวจหลังบ้าน + นัดวัน', (bool) $r['visit_date'] || s($r['backend_condition']) !== null],
-        4 => ['ตรวจหน้างาน + ลิงก์', s($r['drive_link']) !== null],
+        4 => ['ตรวจหน้างาน + ส่ง Cost sheet', !empty($r['sent_at'])],
     ];
 }

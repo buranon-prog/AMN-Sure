@@ -108,10 +108,20 @@ function cost_approver_id(): ?string
     return $id ?: null;
 }
 
+/** ผู้อนุมัติ Cost sheet = Manager ที่ GM ตั้ง (เริ่มต้น Pongsak) + GM เป็นผู้อนุมัติอัตโนมัติเสมอ (2.7) */
 function is_cost_approver(): bool
 {
     $u = current_user();
-    return $u !== null && $u['role'] === ROLE_MANAGER && $u['id'] === cost_approver_id();
+    return $u !== null && $u['role'] === ROLE_MANAGER && ($u['id'] === cost_approver_id() || (int) $u['is_gm'] === 1);
+}
+
+/** ชื่อผู้อนุมัติสำหรับแสดง เช่น "Pongsak หรือ GM" */
+function cost_approver_label(): string
+{
+    $id = cost_approver_id();
+    $gm = val('SELECT id FROM users WHERE is_gm = 1 AND role = ? AND active = 1 LIMIT 1', [ROLE_MANAGER]);
+    if (!$id) return 'GM';
+    return $id === $gm ? user_name($id) . ' (GM)' : user_name($id) . ' หรือ GM';
 }
 
 /** สิทธิ์ดูตาราง: ต้นทุนเครื่อง (T) = Manager เท่านั้น */

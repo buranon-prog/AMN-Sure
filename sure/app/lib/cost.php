@@ -61,7 +61,7 @@ function cost_start(int $id): array
     $i = insp_require($id);
     if ($i['status'] === 'cancelled') throw new AppError('งานนี้ยกเลิกแล้ว');
     if (!in_array($i['status'], ['ready', 'costing', 'submitted', 'approved'], true)) {
-        throw new AppError('ยังทำ Cost sheet ไม่ได้ — ช่างต้องตรวจหน้างานและแนบลิงก์ Google Drive ก่อน');
+        throw new AppError('ยังทำ Cost sheet ไม่ได้ — ผู้รับผิดชอบต้องกรอกขั้น 4 ให้ครบแล้วกดส่งไปทำ Cost sheet ก่อน');
     }
     if ($c = cost_find($id)) return $c;
     tx(function () use ($i, $id) {
@@ -260,10 +260,12 @@ function cost_save(int $id, array $post): void
         cost_sync_sure_cost($id); // ลิงก์กับต้นทุนเครื่องใน SURE แล้ว → ต้นทุนตรงกับ Cost sheet เสมอ
     });
     // แก้หลังอนุมัติ (ก่อนแนบเอกสารที่เซ็น) → แจ้งผู้อนุมัติให้ตรวจก่อนเซ็น
-    $approver = cost_approver_id();
-    if ($est && $c['status'] === 'approved' && $approver && $approver !== current_user_id()) {
+    // แจ้งคนที่อนุมัติใบนี้ (และผู้อนุมัติที่ตั้งไว้)
+    if ($est && $c['status'] === 'approved') {
         $i = insp_require($id);
-        notify($approver, 'cost', 'แก้ Cost sheet หลังอนุมัติ: ' . $i['code'], user_name(current_user_id()) . ' แก้ไขก่อนแนบเอกสารที่เซ็น — ตรวจก่อนเซ็น', ['cost.edit', ['id' => $id]]);
+        foreach (array_unique(array_filter([$c['approved_by'], cost_approver_id()])) as $uid) {
+            if ($uid !== current_user_id()) notify($uid, 'cost', 'แก้ Cost sheet หลังอนุมัติ: ' . $i['code'], user_name(current_user_id()) . ' แก้ไขก่อนแนบเอกสารที่เซ็น — ตรวจก่อนเซ็น', ['cost.edit', ['id' => $id]]);
+        }
     }
 }
 
@@ -303,15 +305,19 @@ function cost_submit(int $id): void
     if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
     if ($c['status'] !== 'draft') throw new AppError('Cost sheet นี้ส่งอนุมัติแล้ว');
     if ($c['buy_est'] === null) throw new AppError('กรุณากรอกราคาเสนอซื้อ / ราคาทุนเครื่อง (ประเมิน) ก่อนส่งอนุมัติ');
-    $approver = cost_approver_id();
-    if (!$approver) throw new AppError('ยังไม่ได้กำหนดผู้อนุมัติ Cost sheet — ให้ GM ตั้งค่าในหน้า "ตั้งค่าเครื่องมือสอง"');
+    $approver = cost_approver_id(); // ไม่ได้ตั้ง = GM อนุมัติ (GM เป็นผู้อนุมัติอัตโนมัติเสมอ)
     tx(function () use ($id) {
         db_update('sure_cost_sheets', 'inspection_id', $id, ['status' => 'submitted', 'submitted_at' => now(), 'submitted_by' => current_user_id(), 'reject_note' => null]);
         cost_log($id, 'submit');
         insp_refresh_status($id);
     });
     $i = insp_require($id);
-    if ($approver !== current_user_id()) notify($approver, 'cost', 'ขออนุมัติราคา: ' . $i['code'], $i['clinic'] . ' — ' . trim(($c['brand'] ?? '') . ' ' . ($c['model'] ?? '')), ['cost.edit', ['id' => $id]]);
+    // แจ้งผู้อนุมัติที่ตั้งไว้ + GM (ผู้อนุมัติอัตโนมัติ) — คนใดคนหนึ่งอนุมัติได้
+    $to = array_column(all('SELECT id FROM users WHERE is_gm = 1 AND role = ? AND active = 1', [ROLE_MANAGER]), 'id');
+    if ($approver) $to[] = $approver;
+    foreach (array_unique($to) as $uid) {
+        if ($uid !== current_user_id()) notify($uid, 'cost', 'ขออนุมัติราคา: ' . $i['code'], $i['clinic'] . ' — ' . trim(($c['brand'] ?? '') . ' ' . ($c['model'] ?? '')), ['cost.edit', ['id' => $id]]);
+    }
 }
 
 /**
@@ -320,7 +326,7 @@ function cost_submit(int $id): void
  */
 function cost_approve(int $id, $price, ?string $note): void
 {
-    if (!is_cost_approver()) throw new ForbiddenError('อนุมัติได้เฉพาะ Manager ผู้รับผิดชอบต้นทุน (' . user_name(cost_approver_id()) . ')');
+    if (!is_cost_approver()) throw new ForbiddenError('อนุมัติได้เฉพาะผู้อนุมัติ Cost sheet (' . cost_approver_label() . ')');
     $c = cost_find($id);
     if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
     if (cost_is_signed($id)) throw new AppError('แนบเอกสารที่เซ็นแล้ว — Cost sheet ล็อก เปลี่ยนราคาที่อนุมัติไม่ได้');
@@ -637,11 +643,18 @@ function cost_mpdf(string $title): \Mpdf\Mpdf
     @set_time_limit(300);
     $tmp = STORAGE_DIR . '/tmp/mpdf';
     if (!is_dir($tmp)) @mkdir($tmp, 0750, true);
+    // 2.7: ฟอนต์ IBM Plex Sans Thai (app/fonts) — ไทย อังกฤษ ตัวเลข ชุดเดียวกัน · useOTL = วางสระ / วรรณยุกต์ และตัดคำไทยถูกต้อง
+    $fontDirs = (new \Mpdf\Config\ConfigVariables())->getDefaults()['fontDir'];
+    $fontData = (new \Mpdf\Config\FontVariables())->getDefaults()['fontdata'];
+    $plex = is_file(APP_DIR . '/fonts/IBMPlexSansThai-Regular.ttf');
     $mpdf = new \Mpdf\Mpdf([
         'mode' => 'utf-8', 'format' => 'A4', 'tempDir' => $tmp,
-        'default_font' => 'garuda', 'useSubstitutions' => true, 'backupSubsFont' => ['dejavusanscondensed'],
-        'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 14, 'margin_bottom' => 14,
+        'fontDir' => array_merge($fontDirs, [APP_DIR . '/fonts']),
+        'fontdata' => $fontData + ['plexthai' => ['R' => 'IBMPlexSansThai-Regular.ttf', 'B' => 'IBMPlexSansThai-SemiBold.ttf', 'useOTL' => 0xFF]],
+        'default_font' => $plex ? 'plexthai' : 'garuda', 'useSubstitutions' => true, 'backupSubsFont' => ['dejavusanscondensed'],
+        'margin_left' => 11, 'margin_right' => 11, 'margin_top' => 11, 'margin_bottom' => 13, 'margin_footer' => 6,
     ]);
+    $mpdf->use_kwt = true; // หัวข้อไม่ถูกแยกจากตารางที่ตามมา
     $mpdf->SetTitle($title);
     $mpdf->SetAuthor(APP_NAME);
     return $mpdf;
@@ -715,8 +728,12 @@ function cost_pdf(array $ids, string $filename, string $dest = 'D')
             $first = false;
             continue;
         }
-        $html = render_to_string('cost/pdf', cost_view_data((int) $id));
-        if (!$first) $mpdf->AddPageByArray(['orientation' => 'P', 'sheet-size' => 'A4']);
+        $data = cost_view_data((int) $id);
+        $html = render_to_string('cost/pdf', $data);
+        // ท้ายกระดาษ: รหัสงาน · หน้า (นับเฉพาะใบนี้)
+        $mpdf->SetHTMLFooter('<table width="100%" style="font-family:' . (is_file(APP_DIR . '/fonts/IBMPlexSansThai-Regular.ttf') ? 'plexthai' : 'garuda') . '; font-size:7.5pt; color:#7a8794; border:none"><tr><td style="border:none">'
+            . e($data['i']['code']) . ' · ' . e(APP_NAME) . ' · พิมพ์ ' . e(date('d/m/Y H:i')) . '</td><td style="border:none; text-align:right">หน้า {PAGENO} / {nb}</td></tr></table>');
+        if (!$first) $mpdf->AddPageByArray(['orientation' => 'P', 'sheet-size' => 'A4', 'resetpagenum' => 1]);
         $mpdf->WriteHTML($html);
         $first = false;
     }
