@@ -131,7 +131,7 @@ $positions = option_values('staffrole');
     <thead><tr><th>เอกสาร</th><th>หมวด</th><th>ขนาด</th><th>อัปโหลดโดย</th><th>เมื่อ</th><th></th></tr></thead>
     <tbody><?php foreach ($docs as $f): ?><tr><td><a href="<?= e(url('hr.doc', ['f' => $f['id']])) ?>" target="_blank" rel="noopener"><b><?= e($f['title'] ?: $f['orig_name']) ?></b></a><div class="muted small"><?= e($f['orig_name']) ?></div></td>
       <td><?= e($f['category'] ?? '—') ?></td><td class="nowrap"><?= e(human_size((int) $f['size'])) ?></td><td><?= e($f['by_name'] ?? '—') ?></td><td class="nowrap"><?= e(dt($f['created_at'])) ?></td>
-      <td class="nowrap"><a class="btn sm" href="<?= e(url('hr.doc', ['f' => $f['id'], 'dl' => 1])) ?>">ดาวน์โหลด</a>
+      <td class="nowrap"><a class="btn sm" href="<?= e(url('hr.doc', ['f' => $f['id'], 'dl' => 1])) ?>" data-download>ดาวน์โหลด</a>
         <?php if ($gm || $f['created_by'] === current_user_id()): ?><?= post_button('hr.doc_delete', ['f' => $f['id']], 'ลบ', ['class' => 'sm', 'confirm' => 'ลบเอกสารนี้?']) ?><?php endif; ?></td></tr><?php endforeach; ?></tbody>
   </table></div>
   <?php endif; ?>

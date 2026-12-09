@@ -107,7 +107,7 @@ function c_cost_pdf(): void
     // เซ็นแล้ว → ให้เอกสารที่เซ็น: PDF ไฟล์เดียวส่งตามเดิม · รูป / หลายไฟล์รวมเป็น PDF เดียว (รวมไม่ได้ = ส่งไฟล์แรก)
     $docs = cost_signed_docs($id);
     if ($docs) {
-        if (count($docs) === 1 && $docs[0]['mime'] === 'application/pdf') file_send($docs[0], $dest === 'I');
+        if (count($docs) === 1 && $docs[0]['mime'] === 'application/pdf') file_send($docs[0], $dest === 'I', 0, $name . '_signed.pdf');
         $mpdf = cost_mpdf($name . '_signed.pdf');
         if (!cost_pdf_add_signed($mpdf, $docs)) file_send($docs[0], $dest === 'I');
         header_remove('Content-Security-Policy');

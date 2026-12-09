@@ -27,14 +27,17 @@ function insp_require_visible(int $id): array
 /**
  * แคตตาล็อกเครื่องจากงาน Inspect (ทุกคนดูได้ รวม GM / Manager): เครื่องที่ตรวจเสร็จแล้วและยังอยู่ในสต็อก (ยังไม่ขาย / ไม่คืนเจ้าของ / ไม่ตัดจำหน่าย)
  * คืนเฉพาะข้อมูลเบื้องต้น + ราคาขายเบื้องต้น — ไม่มีคลินิก เบอร์ Serial สภาพ ประวัติซ่อม ลิงก์ หรือต้นทุน · ค้นหาได้เฉพาะช่องเหล่านี้
- * ราคาเบื้องต้น (ก่อน VAT) = ราคาตั้งขายของเครื่องใน SURE ถ้ามี ไม่งั้นใช้ราคาขายที่อนุมัติใน Cost sheet · ยังไม่อนุมัติ = null (รอราคา)
+ * ราคาเบื้องต้น (รวม VAT) = ราคาขายที่อนุมัติใน Cost sheet (2.7.1: เป็นราคารวม VAT แล้ว) · ยังไม่อนุมัติ = null (รอราคา)
  * $f['price'] = '1' เฉพาะที่มีราคาแล้ว · '0' เฉพาะที่รอราคา
  */
 function insp_catalog(array $f = []): array
 {
     require_inspect_view();
+    // ราคารวม VAT: ราคาที่อนุมัติใน Cost sheet (รวม VAT แล้ว) · ถ้าราคาตั้งขายใน SURE (ก่อน VAT) ถูกแก้ภายหลัง → ใช้ราคาตั้งขาย × (1 + VAT)
     $lp = fcol(tdef('D')['fields']['listprice'], 'listprice');
-    $price = "COALESCE(d.`$lp`, CASE WHEN c.status = 'approved' THEN c.approved_price END)";
+    $fx = sprintf('%.6F', 1 + vat_rate());
+    $price = "(CASE WHEN c.status = 'approved' AND (d.`$lp` IS NULL OR ABS(d.`$lp` * $fx - c.approved_price) <= 1) THEN c.approved_price
+                    WHEN d.`$lp` IS NOT NULL THEN ROUND(d.`$lp` * $fx, 2) END)";
     $p = array_merge(INSP_DONE_STATUSES, [SURE_CANCELLED], INSP_CATALOG_OUT_STOCK);
     $in = function (array $a) { return implode(', ', array_fill(0, count($a), '?')); };
     $where = 'i.status IN (' . $in(INSP_DONE_STATUSES) . ')

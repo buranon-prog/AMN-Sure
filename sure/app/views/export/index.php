@@ -6,7 +6,7 @@
     <?php $ds = ds(); foreach ($tables as $key => $d): ?>
       <tr><td><b><?= e($d['title']) ?></b><?= $d['mgr'] ? ' <span class="badge gray">Manager เท่านั้น</span>' : '' ?></td>
         <td class="num"><?= number_format(count($ds[$key])) ?></td>
-        <td class="right"><a class="btn sm" href="<?= e(url('export.csv', ['t' => $key])) ?>">ดาวน์โหลด CSV</a></td></tr>
+        <td class="right"><a class="btn sm" href="<?= e(url('export.csv', ['t' => $key])) ?>" data-download>ดาวน์โหลด CSV</a></td></tr>
     <?php endforeach; ?>
     </tbody>
   </table>

@@ -107,7 +107,7 @@ $v = function ($x) { $x = trim((string) $x); return $x === '' ? '<span class="mu
 <table class="keep">
   <tr><td class="k8">ราคาตลาด (สภาพพร้อมใช้งาน)</td><td>ต่ำสุด <?= $dash($c['market_low']) ?> · กลาง <?= $dash($c['market_mid']) ?> · สูงสุด <?= $dash($c['market_high']) ?> บาท</td></tr>
   <tr><td class="k8">ราคาขายเป้าหมาย</td><td><?= $dash($c['target_price']) ?> บาท</td></tr>
-  <tr><td class="k8">ราคาขายที่อนุมัติ</td><td><b><?= $dash($c['approved_price']) ?></b> บาท (ก่อน VAT) · รวม VAT <b><?= $dash($c['approved_price'] === null ? null : (float) $c['approved_price'] * (1 + $vat / 100)) ?></b> บาท</td></tr>
+  <tr><td class="k8">ราคาขายที่อนุมัติ</td><td><b><?= $dash($c['approved_price']) ?></b> บาท (รวม VAT แล้ว) · ก่อน VAT <?= $dash($calc['approved_ex']) ?> บาท</td></tr>
   <tr><td class="k8">กำไรคาดการณ์</td><td><?= $dash($calc['profit_est']) ?> บาท · <?= $calc['profit_est_pct'] === null ? '–' : e(number_format($calc['profit_est_pct'], 1)) ?> %<?php if ($calc['real']['total'] !== null && $calc['profit_real'] !== null): ?> <span class="muted">(ตามราคาจริง <?= $n($calc['profit_real']) ?> บาท · <?= e(number_format((float) $calc['profit_real_pct'], 1)) ?> %)</span><?php endif; ?></td></tr>
   <tr><td class="k8">ระยะเวลาซ่อมโดยประมาณ</td><td><?= $v($c['repair_time']) ?></td></tr>
   <tr><td class="k8">ความเสี่ยงหลัก</td><td><?= $box(cost_risks(), $risks) ?></td></tr>

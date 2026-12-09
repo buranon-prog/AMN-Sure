@@ -626,7 +626,7 @@ eq((int) val('SELECT COUNT(*) FROM users WHERE is_gm = 1'), 1, 'มี GM คน
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'activated_at'") === 1, 'เพิ่มคอลัมน์ activated_at');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'auth_tokens'") === 1, 'สร้างตาราง auth_tokens');
 eq((int) val('SELECT COUNT(*) FROM users WHERE activated_at IS NULL'), 0, 'บัญชีเดิมถือว่าเปิดใช้งานแล้ว');
-eq(setting('schema_version'), '8', 'schema_version = 8');
+eq(setting('schema_version'), '9', 'schema_version = 9');
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name = 'sent_at'") === 1, 'รุ่น 8: งาน Inspect มีเวลาที่ส่งไปทำ Cost sheet');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'insp_role_members'") === 1, 'รุ่น 6: ตารางผู้รับผิดชอบงาน Inspect ประจำตำแหน่ง');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'push_subscriptions'") === 1, 'รุ่น 7: ตารางเครื่องที่รับแจ้งเตือน (Web Push)');
@@ -999,6 +999,8 @@ throws(function () use ($ins1) { cost_approve($ins1, '0', null); }, AppError::cl
 cost_approve($ins1, '1,950,000', 'อนุมัติให้ขายตามราคาเป้าหมาย');
 $c = cost_find($ins1);
 ok($c['status'] === 'approved' && $c['approved_by'] === $pongsak && $c['approved_price'] === '1950000.00', 'อนุมัติ: ผู้อนุมัติ + ราคาขาย');
+$calcA = cost_calc($c, cost_items($ins1));
+ok($calcA['approved_ex'] === 1822429.91 && abs($calcA['profit_est'] - 64075.01) < 0.01, '2.7.1: ราคาที่อนุมัติรวม VAT → กำไรคาดการณ์คิดจากราคาก่อน VAT (1,950,000 / 1.07 − 1,758,354.90)');
 ok($c['signature'] === null && json_decode((string) $c['snapshot'], true)['est']['total'] == 1758354.9, 'อนุมัติได้โดยไม่ต้องวาดลายเซ็น (เซ็นบนกระดาษ) และเก็บสำเนาตัวเลขประเมิน ณ เวลาที่อนุมัติ');
 eq(insp_find($ins1)['status'], 'approved', 'สถานะงาน: อนุมัติแล้ว');
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'อนุมัติแล้ว%'", [$gm]) === 1, 'GM ได้รับแจ้งเมื่ออนุมัติ');
@@ -1079,7 +1081,7 @@ throws(function () use ($ins1) { cost_merge($ins1, ['cat' => '', 'acq' => 'ซ�
 $dev = cost_merge($ins1, ['dev_id' => next_code('D'), 'regdate' => '2026-10-21', 'cat' => 'Laser', 'acq' => 'ซื้อขาด', 'stock' => 'กำลังซ่อม / Refurbish']);
 as_user($manager);
 $D = ds()['D'][$dev];
-ok($D['brand'] === 'Candela' && $D['serial'] === '9914-9035-0979' && $D['evalform'] === 'SURE-INS001/2026' && (float) $D['listprice'] === 1950000.0, 'เครื่องใน SURE: ยี่ห้อ Serial เลขที่แบบฟอร์ม ราคาตั้งขาย');
+ok($D['brand'] === 'Candela' && $D['serial'] === '9914-9035-0979' && $D['evalform'] === 'SURE-INS001/2026' && (float) $D['listprice'] === 1822429.91, 'เครื่องใน SURE: ยี่ห้อ Serial เลขที่แบบฟอร์ม · ราคาตั้งขาย = ราคาที่อนุมัติ (รวม VAT) ถอด VAT (1,950,000 / 1.07)');
 $T = ds()['T'][$dev];
 eq((float) $T['cost'], 980000.0, 'ต้นทุนรับซื้อใช้ราคาจริงเมื่อมี');
 eq((float) $T['refurb'], 27000.0 + 631354.9 + 50000.0, 'ค่าซ่อม = อุปกรณ์ (จริง) + อะไหล่ (ประเมิน) + ปรับสภาพ (ประเมิน)');
@@ -1088,10 +1090,10 @@ eq(insp_find($ins1)['device_id'], $dev, 'งาน Inspect ผูกกับเ
 as_user($noperm);
 ok(in_array((string) $ins1, array_column(insp_catalog(), 'id'), true), 'แคตตาล็อก: รับเข้า SURE แล้วแต่ยังไม่ขาย → ยังอยู่ในแคตตาล็อก');
 $catPrice = function () use ($ins1) { foreach (insp_catalog() as $r) { if ((int) $r['id'] === (int) $ins1) return $r['price']; } return 'missing'; };
-eq((float) $catPrice(), 1950000.0, 'แคตตาล็อก: ราคาเบื้องต้น = ราคาตั้งขายของเครื่อง (จากราคาที่อนุมัติ)');
+eq((float) $catPrice(), 1950000.0, 'แคตตาล็อก: ราคา = ราคาที่อนุมัติ (รวม VAT แล้ว) — ไม่บวก VAT ซ้ำ');
 q('UPDATE sure_devices SET listprice = ? WHERE id = ?', ['1990000', $dev]);
-eq((float) $catPrice(), 1990000.0, 'แคตตาล็อก: แก้ราคาตั้งขายใน SURE → ราคาในแคตตาล็อกตาม');
-q('UPDATE sure_devices SET listprice = ? WHERE id = ?', ['1950000', $dev]);
+eq((float) $catPrice(), 2129300.0, 'แคตตาล็อก: แก้ราคาตั้งขายใน SURE (ก่อน VAT) → ราคาในแคตตาล็อกตาม (× 1.07)');
+q('UPDATE sure_devices SET listprice = ? WHERE id = ?', ['1822429.91', $dev]);
 eq(count(insp_catalog(['price' => '0'])) + count(insp_catalog(['price' => '1'])), count(insp_catalog()), 'แคตตาล็อก: กรอง "มีราคาแล้ว" + "รอราคา" ครบทุกเครื่อง');
 ok(in_array((string) $ins1, array_column(insp_catalog(['price' => '1']), 'id'), true), 'แคตตาล็อก: กรอง "มีราคาแล้ว"');
 as_user($gm);
@@ -1149,7 +1151,7 @@ cost_save_device_cost(null, ['dev' => $devL, 'cost' => '1', 'refurb' => '', 'oth
 $T = ds()['T'][$devL];
 ok((float) $T['cost'] === 300000.0 && (float) $T['refurb'] === 30000.0 && (float) $T['other'] === 20000.0, 'ต้นทุนเครื่องดึงจาก Cost sheet (ไม่ใช้ค่าที่พิมพ์มา)');
 eq(insp_find($ins7)['device_id'], $devL, 'งาน Inspect ลิงก์กับเครื่องนี้แล้ว');
-ok(ds()['D'][$devL]['evalform'] === insp_find($ins7)['code'] && (float) ds()['D'][$devL]['listprice'] === 600000.0, 'เครื่องได้เลขที่แบบฟอร์มประเมิน + ราคาตั้งขาย (ช่องที่ว่างอยู่) จาก Cost sheet');
+ok(ds()['D'][$devL]['evalform'] === insp_find($ins7)['code'] && (float) ds()['D'][$devL]['listprice'] === 560747.66, 'เครื่องได้เลขที่แบบฟอร์มประเมิน + ราคาตั้งขาย (ก่อน VAT, ช่องที่ว่างอยู่) จาก Cost sheet');
 eq((int) cost_linked_inspection($devL)['id'], $ins7, 'หน้าต้นทุนเครื่องรู้ว่าลิงก์กับ Cost sheet ไหน');
 cost_save_device_cost($devL, ['dev' => $devL, 'cost' => '5', 'refurb' => '5', 'other' => '5'], null);
 eq((float) ds()['T'][$devL]['cost'], 300000.0, 'เครื่องที่ลิงก์แล้ว: แก้ต้นทุนเองไม่ได้ (ดึงจาก Cost sheet เสมอ)');

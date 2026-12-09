@@ -21,7 +21,7 @@ $toggleUrl = '?' . http_build_query(array_filter($toggle, function ($v) { return
     <?php endif; ?>
   </div>
   <div class="actions">
-    <a class="btn" href="<?= e(url('export.csv', ['t' => $t])) ?>">Export CSV</a>
+    <a class="btn" href="<?= e(url('export.csv', ['t' => $t])) ?>" data-download>Export CSV</a>
     <?php if ($canAdd): ?><a class="btn primary" href="<?= e(url($route . '.new')) ?>">+ เพิ่ม</a><?php endif; ?>
   </div>
 </div>

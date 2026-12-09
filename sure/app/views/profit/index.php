@@ -3,7 +3,7 @@ $SF = tdef('S')['fields'];
 $F = function (string $k, $v) use ($SF) { return fmt_html('S', $k, $SF[$k], $v); };
 ?>
 <div class="page-head"><div><h1>กำไรรายการขาย</h1><div class="sub">Manager เท่านั้น · รวมด้านบนไม่นับรายการที่ยกเลิก</div></div>
-  <div class="actions"><a class="btn" href="<?= e(url('export.csv', ['t' => 'S'])) ?>">Export CSV</a></div></div>
+  <div class="actions"><a class="btn" href="<?= e(url('export.csv', ['t' => 'S'])) ?>" data-download>Export CSV</a></div></div>
 
 <div class="grid-4 kpis">
   <div class="stat"><div class="l">ยอดขายรวม</div><div class="n"><?= e(money($totals['sales'])) ?></div></div>

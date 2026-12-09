@@ -772,7 +772,10 @@ if (!$isGm) {
     ok($m->flashHas('อนุมัติแล้ว') && strpos($m->last['body'], '980,000.00') !== false, 'ผู้อนุมัติใส่ราคาขายและเซ็นอนุมัติ');
     ok(strpos($m->last['body'], 'ดาวน์โหลด PDF') !== false, 'อนุมัติแล้วมีปุ่มดาวน์โหลด PDF ไปพิมพ์และเซ็น');
     $e->get('catalog', ['q' => 'GentleMax']);
-    ok(strpos($e->last['body'], '1,048,600.00') !== false && strpos($e->last['body'], 'รวม VAT แล้ว') !== false, '2.7: แคตตาล็อก — ราคารวม VAT แล้ว (980,000 × 1.07 = 1,048,600.00)');
+    ok(strpos($e->last['body'], '980,000.00') !== false && strpos($e->last['body'], 'รวม VAT แล้ว') !== false && strpos($e->last['body'], '1,048,600.00') === false, '2.7.1: แคตตาล็อก — ราคาที่อนุมัติเป็นราคารวม VAT แล้ว (ไม่บวก VAT ซ้ำ)');
+    $m->get('cost.edit', ['id' => $iid]);
+    ok(strpos($m->last['body'], 'บาท (รวม VAT แล้ว) · ก่อน VAT 915,887.85') !== false, '2.7.1: Cost sheet แสดงราคาที่อนุมัติ (รวม VAT) + ก่อน VAT');
+    ok(preg_match('/href="[^"]*r=cost\.pdf&amp;id=' . $iid . '&amp;dl=1" data-download>/', $m->last['body']) === 1, '2.7.1: ปุ่มดาวน์โหลด PDF รองรับ iPhone / iPad (เมนูแชร์ → บันทึกไปยังไฟล์)');
     ok(strpos($m->last['body'], 'อนุมัติแล้ว — ยังแก้ได้จนกว่าจะแนบเอกสารที่เซ็น') !== false && strpos($m->last['body'], 'เปิดแก้ไขใหม่') === false, '2.6: อนุมัติแล้วยังแก้ได้จนกว่าจะแนบเอกสารที่เซ็น (ไม่มีปุ่มเปิดแก้ไขใหม่)');
     $m->post('cost.save', ['id' => $iid, 'buy_est' => '500,000', 'margin_est' => '40', 'target_price' => '1,000,000', 'cond' => 'ใช้งานได้บางส่วน', 'brand' => 'Candela', 'model' => 'GentleMax Pro', 'serial' => 'HTTP-SN-' . $suffix, 'repair_time' => '4 สัปดาห์']);
     $m->follow();
@@ -807,9 +810,9 @@ if (!$isGm) {
     $m->get('cost.edit', ['id' => $iid]);
     ok(strpos($m->last['body'], 'แก้หลังเซ็น') === false && strpos($m->last['body'], 'value="500,000.00"') !== false, 'เซ็นแล้ว: ราคาประเมิน / ข้อมูล Cost sheet แก้ไม่ได้ (ผู้อนุมัติลงได้แค่ราคาจริง)');
     $m->get('cost.pdf', ['id' => $iid]);
-    ok($m->last['status'] === 200 && strpos($m->last['body'], '%PDF') === 0 && stripos($m->last['headers'], 'sure-signed-') !== false && preg_match('/^Content-Disposition:\s*inline/mi', $m->last['headers']) === 1, '2.6: หลังเซ็น ปุ่ม PDF ให้เอกสารที่เซ็นแล้ว (เปิดดูในเบราว์เซอร์)');
+    ok($m->last['status'] === 200 && strpos($m->last['body'], '%PDF') === 0 && stripos($m->last['headers'], '_signed.pdf') !== false && preg_match('/^Content-Disposition:\s*inline/mi', $m->last['headers']) === 1, '2.6: หลังเซ็น ปุ่ม PDF ให้เอกสารที่เซ็นแล้ว (เปิดดูในเบราว์เซอร์ · ชื่อไฟล์ CostSheet_…_signed.pdf)');
     $m->get('cost.pdf', ['id' => $iid, 'dl' => 1]);
-    ok($m->last['status'] === 200 && preg_match('/^Content-Disposition:\s*attachment/mi', $m->last['headers']) === 1 && stripos($m->last['headers'], 'sure-signed-') !== false, 'หลังเซ็น ดาวน์โหลด = เอกสารที่เซ็นแล้ว');
+    ok($m->last['status'] === 200 && preg_match('/^Content-Disposition:\s*attachment/mi', $m->last['headers']) === 1 && stripos($m->last['headers'], '_signed.pdf') !== false, 'หลังเซ็น ดาวน์โหลด = เอกสารที่เซ็นแล้ว');
     $m->get('cost', ['status' => 'approved']);
     ok(strpos($listRow($m->last['body']), 'เซ็นแล้ว') !== false && strpos($listRow($m->last['body']), 'รอเอกสารเซ็น') === false, 'รายการ Cost sheet แสดงว่าเซ็นแล้ว');
     $m->get('cost.pdf_all');

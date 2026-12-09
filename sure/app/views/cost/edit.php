@@ -25,7 +25,7 @@ $vat = (float) $calc['vat'];
     <div class="sub"><span class="ref"><?= e($i['code']) ?></span> <span class="badge <?= e($stColor) ?>"><?= e($stLabel) ?></span> <?= e($i['clinic']) ?>
       · ผู้อนุมัติ: <b><?= e(cost_approver_label()) ?></b></div></div>
   <div class="actions">
-    <?php if ($c['status'] === 'approved'): ?><a class="btn primary" href="<?= e(url('cost.pdf', ['id' => $id])) ?>" target="_blank" rel="noopener"><?= $signed ? 'เปิด PDF ที่เซ็นแล้ว' : 'เปิด PDF' ?></a><a class="btn" href="<?= e(url('cost.pdf', ['id' => $id, 'dl' => 1])) ?>">ดาวน์โหลด PDF</a><?php endif; ?>
+    <?php if ($c['status'] === 'approved'): ?><a class="btn primary" href="<?= e(url('cost.pdf', ['id' => $id])) ?>" target="_blank" rel="noopener"><?= $signed ? 'เปิด PDF ที่เซ็นแล้ว' : 'เปิด PDF' ?></a><a class="btn" href="<?= e(url('cost.pdf', ['id' => $id, 'dl' => 1])) ?>" data-download>ดาวน์โหลด PDF</a><?php endif; ?>
     <a class="btn" href="<?= e(url('inspect.view', ['id' => $id])) ?>">ข้อมูลงาน Inspect</a>
     <?php if ($i['drive_link']): ?><a class="btn" href="<?= e($i['drive_link']) ?>" target="_blank" rel="noopener noreferrer">ลิงก์ Inspect หน้างาน ↗</a><?php endif; ?>
   </div>
@@ -144,7 +144,7 @@ $vat = (float) $calc['vat'];
         <tr><td>ราคาขายเป้าหมาย (บาท)</td><td><?= $money('target_price', $c['target_price'], $estEdit) ?></td></tr>
         <tr><td>กำไรคาดการณ์</td><td><?= $show($calc['profit_est']) ?> บาท · <?= $calc['profit_est_pct'] === null ? '—' : e(number_format($calc['profit_est_pct'], 1)) ?> %
           <?php if ($calc['profit_real'] !== null && $calc['real']['total'] !== null): ?><span class="muted"> (ตามราคาจริง <?= $show($calc['profit_real']) ?> บาท · <?= e(number_format((float) $calc['profit_real_pct'], 1)) ?> %)</span><?php endif; ?>
-          <?php if ($c['approved_price'] !== null): ?><div class="hint">คิดจากราคาขายที่อนุมัติ <?= e(money($c['approved_price'])) ?> บาท</div><?php endif; ?></td></tr>
+          <?php if ($c['approved_price'] !== null): ?><div class="hint">คิดจากราคาขายที่อนุมัติ <?= e(money($c['approved_price'])) ?> บาท (รวม VAT) → ก่อน VAT <?= e(money($calc['approved_ex'])) ?> บาท</div><?php endif; ?></td></tr>
         <tr><td>ระยะเวลาซ่อมโดยประมาณ</td><td><?= $text('repair_time', $c['repair_time'], $estEdit, 'เช่น 4–6 สัปดาห์') ?></td></tr>
         <tr><td>ความเสี่ยงหลัก</td><td><div class="radio-row"><?php foreach (cost_risks() as $opt): ?><label><input type="checkbox" name="risks[]" value="<?= e($opt) ?>"<?= in_array($opt, $risks, true) ? ' checked' : '' ?><?= $estEdit ? '' : ' disabled' ?>> <?= e($opt) ?></label><?php endforeach; ?></div></td></tr>
         <tr><td>ข้อเสนอแนะ</td><td><div class="radio-row"><?php foreach (cost_recommends() as $opt): ?><label><input type="radio" name="recommend" value="<?= e($opt) ?>"<?= $c['recommend'] === $opt ? ' checked' : '' ?><?= $estEdit ? '' : ' disabled' ?>> <?= e($opt) ?></label><?php endforeach; ?></div></td></tr>
@@ -183,12 +183,12 @@ $vat = (float) $calc['vat'];
 <section class="card<?= $c['status'] === 'submitted' && $approver ? ' highlight' : '' ?>" id="approve">
   <h2>การอนุมัติราคา</h2>
   <?php if ($c['status'] === 'approved'): ?>
-    <p>อนุมัติโดย <b><?= e($approverName) ?></b> เมื่อ <?= e(dt($c['approved_at'])) ?> · ราคาขายที่อนุมัติ <b><?= e(money($c['approved_price'])) ?></b> บาท (ก่อน VAT) · รวม VAT <?= e(money((float) $c['approved_price'] * (1 + $vat / 100))) ?> บาท<?= $c['approve_note'] ? ' · ' . e($c['approve_note']) : '' ?></p>
+    <p>อนุมัติโดย <b><?= e($approverName) ?></b> เมื่อ <?= e(dt($c['approved_at'])) ?> · ราคาขายที่อนุมัติ <b><?= e(money($c['approved_price'])) ?></b> บาท (รวม VAT แล้ว) · ก่อน VAT <?= e(money($calc['approved_ex'])) ?> บาท<?= $c['approve_note'] ? ' · ' . e($c['approve_note']) : '' ?></p>
     <?php if ($approver && !$signed): ?>
       <details><summary>แก้ราคาขายที่อนุมัติ (ก่อนแนบเอกสารที่เซ็น)</summary>
         <form method="post" action="<?= e(url('cost.approve')) ?>" class="mt" data-confirm="เปลี่ยนราคาขายที่อนุมัติ?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
           <div class="form-grid">
-            <?= f_input('approved_price', 'ราคาขายที่อนุมัติ (ก่อน VAT, บาท)', $c['approved_price'], ['type' => 'money', 'required' => true]) ?>
+            <?= f_input('approved_price', 'ราคาขายที่อนุมัติ (รวม VAT แล้ว, บาท)', $c['approved_price'], ['type' => 'money', 'required' => true]) ?>
             <?= f_input('approve_note', 'หมายเหตุ', $c['approve_note']) ?>
           </div>
           <button class="btn primary sm" type="submit">บันทึกราคาที่อนุมัติ</button></form></details>
@@ -202,7 +202,7 @@ $vat = (float) $calc['vat'];
         <?php foreach ($signedDocs as $sd): ?>
           <li><span class="badge green">เซ็นแล้ว</span> <a href="<?= e(url('cost.signed', ['f' => $sd['id']])) ?>" target="_blank" rel="noopener"><?= e($sd['orig_name']) ?></a>
             <span class="muted small"><?= e(human_size((int) $sd['size'])) ?> · แนบโดย <?= e($sd['uploader'] ?? '—') ?> <?= e(dt($sd['created_at'])) ?></span>
-            <a class="small" href="<?= e(url('cost.signed', ['f' => $sd['id'], 'dl' => 1])) ?>">ดาวน์โหลด</a>
+            <a class="small" href="<?= e(url('cost.signed', ['f' => $sd['id'], 'dl' => 1])) ?>" data-download>ดาวน์โหลด</a>
             <?php if (is_gm()): ?><?= post_button('cost.signed_delete', ['f' => $sd['id']], 'ลบ', ['class' => 'sm', 'confirm' => 'ลบเอกสารที่เซ็นนี้? (ลบไฟล์สุดท้ายแล้ว Cost sheet กลับมาแก้ได้)']) ?><?php endif; ?></li>
         <?php endforeach; ?>
         </ul>
@@ -215,7 +215,8 @@ $vat = (float) $calc['vat'];
   <?php elseif ($approver): ?>
       <form method="post" action="<?= e(url('cost.approve')) ?>" data-confirm="อนุมัติให้ขายในราคาที่กำหนด?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
         <div class="form-grid">
-          <?= f_input('approved_price', 'ราคาขายที่อนุมัติ (ก่อน VAT, บาท)', $c['target_price'] ?? ($calc['est']['price'] !== null ? round($calc['est']['price'], 2) : null), ['type' => 'money', 'required' => true, 'hint' => 'ตั้งต้นจากราคาขายเป้าหมาย / ราคาขายแนะนำ']) ?>
+          <?= f_input('approved_price', 'ราคาขายที่อนุมัติ (รวม VAT แล้ว, บาท)', $c['target_price'] ?? ($calc['est']['price_vat'] !== null ? round($calc['est']['price_vat'], 2) : null), ['type' => 'money', 'required' => true,
+              'hint' => 'ใส่ราคาขายรวม VAT · ราคาขายแนะนำรวม VAT ' . ($calc['est']['price_vat'] !== null ? money($calc['est']['price_vat']) : '—') . ($c['target_price'] !== null ? ' · ราคาขายเป้าหมาย ' . money($c['target_price']) : '')]) ?>
           <?= f_input('approve_note', 'หมายเหตุ', null) ?>
         </div>
         <p class="hint">อนุมัติแล้วพิมพ์ PDF ไปเซ็นชื่อบนกระดาษ</p>

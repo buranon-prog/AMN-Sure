@@ -33,7 +33,7 @@ $tabs = ['' => 'ทั้งหมด', '1' => 'มีราคาแล้ว',
       </div>
       <div class="dc-price">
         <?php if ($r['price'] !== null): ?>
-          <b><?= e(money(round((float) $r['price'] * (1 + $vat / 100), 2))) ?></b><span>บาท (รวม VAT แล้ว)</span>
+          <b><?= e(money($r['price'])) ?></b><span>บาท (รวม VAT แล้ว)</span>
         <?php else: ?>
           <span class="badge amber">รอราคา</span>
         <?php endif; ?>

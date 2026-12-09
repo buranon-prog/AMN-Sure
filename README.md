@@ -9,9 +9,11 @@
 
 ระบบตามสเปก `SURE-ClaudeCode-Prompt.md` สร้างเป็นแอป PHP + MySQL แยกใน [`sure/`](./sure/) เพื่อวางบน cPanel subdomain
 (สเปกระบุ Next.js แต่ต้องใช้บน cPanel + MySQL — รายละเอียดใน [`sure/README.md`](./sure/README.md)) · ติดตั้ง: [`sure/INSTALL-TH.md`](./sure/INSTALL-TH.md)
-· ไฟล์อัปโหลด: `dist/amnsure-sure-v2.7.0.zip`
+· ไฟล์อัปโหลด: `dist/amnsure-sure-v2.7.1.zip`
 
 **2.0** เพิ่ม งาน Inspect เครื่องมือสอง · Cost sheet + อนุมัติ + PDF พิมพ์ไปเซ็นแล้วแนบกลับ · HR (ข้อมูลพนักงาน การลา งาน & ปฏิทิน Dashboard Goal/KPI) · แจ้งเตือนในระบบ (LINE OA พักไว้) · หลุดเมื่อไม่ใช้งาน 2 ชั่วโมง
+
+**2.7.1** ราคาขายที่อนุมัติ = ราคารวม VAT · ดาวน์โหลด PDF / ไฟล์บน iPhone / iPad ผ่านเมนูแชร์ (บันทึกไปยังไฟล์)
 
 **2.7** งาน Inspect ขั้น 4 บันทึกบางส่วนได้ / ส่งไปทำ Cost sheet เมื่อกรอกครบ · GM เป็นผู้อนุมัติ Cost sheet อัตโนมัติ · แคตตาล็อกราคารวม VAT · PDF Cost sheet ฟอนต์ใหม่ จัดหน้า 2 หน้า ลายเซ็นผู้อนุมัติ 2 คน · HR นับงานตรวจเสร็จเมื่อส่ง
 

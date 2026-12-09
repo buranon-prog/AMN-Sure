@@ -559,6 +559,61 @@
     }
   })();
 
+  // ---------------------------------------------------------------- 2.7.1: ดาวน์โหลดไฟล์บน iPhone / iPad
+  // iOS (โดยเฉพาะแอปบนหน้าจอโฮม / เบราว์เซอร์ในแอป LINE) กดลิงก์ดาวน์โหลดแล้วไม่มีอะไรเกิดขึ้น
+  // → ดึงไฟล์มาก่อนแล้วเปิดเมนูแชร์ของเครื่อง (บันทึกไปยังไฟล์ / AirDrop / พิมพ์ / ส่ง LINE) · เครื่องที่แชร์ไฟล์ไม่ได้ → เปิดไฟล์ในแท็บใหม่แทน
+  (function () {
+    var links = document.querySelectorAll('a[data-download]');
+    if (!links.length) return;
+    var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (!ios && !standalone) return; // คอม / Android ดาวน์โหลดได้ตามปกติ
+    var canShareFiles = false;
+    try { canShareFiles = !!(navigator.canShare && typeof File !== 'undefined' && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] })); } catch (e) {}
+    if (!canShareFiles) {
+      links.forEach(function (a) { a.href = a.href.replace(/([?&])dl=1(&|$)/, '$1').replace(/[?&]$/, ''); a.target = '_blank'; a.rel = 'noopener'; });
+      return;
+    }
+    var cache = {};
+    function fileName(res) {
+      var cd = res.headers.get('Content-Disposition') || '', m = cd.match(/filename\*=UTF-8''([^;]+)/i);
+      if (m) { try { return decodeURIComponent(m[1]); } catch (e) {} }
+      m = cd.match(/filename="?([^";]+)"?/i);
+      return m ? m[1] : 'download';
+    }
+    function load(a) {
+      var url = a.href;
+      if (!cache[url]) {
+        cache[url] = fetch(url, { credentials: 'same-origin' }).then(function (res) {
+          var type = (res.headers.get('Content-Type') || '').split(';')[0].trim();
+          if (!res.ok || type === 'text/html') throw new Error('not a file');
+          return res.blob().then(function (b) { return new File([b], fileName(res), { type: type || b.type || 'application/octet-stream' }); });
+        });
+        cache[url].catch(function () { delete cache[url]; });
+      }
+      return cache[url];
+    }
+    links.forEach(function (a) {
+      a.addEventListener('pointerdown', function () { load(a).catch(function () {}); }, { passive: true }); // เริ่มดึงตั้งแต่นิ้วแตะ
+    });
+    document.addEventListener('click', function (ev) {
+      var a = ev.target.closest && ev.target.closest('a[data-download]');
+      if (!a) return;
+      ev.preventDefault();
+      var label = a.getAttribute('data-label') || a.textContent;
+      a.setAttribute('data-label', label);
+      a.classList.add('is-loading');
+      load(a).then(function (file) {
+        a.classList.remove('is-loading');
+        return navigator.share({ files: [file] }).then(function () { a.textContent = label; }, function (e) {
+          if (e && e.name === 'AbortError') { a.textContent = label; return; } // กดยกเลิกเอง
+          // ดึงไฟล์นานจนเครื่องไม่นับว่าเป็นการแตะ → ไฟล์พร้อมแล้ว แตะอีกครั้งเพื่อเปิดเมนูแชร์
+          a.textContent = 'ไฟล์พร้อมแล้ว — แตะอีกครั้งเพื่อบันทึก';
+        });
+      }).catch(function () { a.classList.remove('is-loading'); window.location.href = a.href; });
+    });
+  })();
+
   // กด / เพื่อไปที่ช่องค้นหาด้านบน
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey) return;

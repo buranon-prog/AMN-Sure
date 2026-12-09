@@ -137,8 +137,10 @@ function cost_calc(array $c, array $items): array
         $pre = $total === null ? null : $total * (1 + ($margin ?? 0) / 100);
         $out[$side] = ['total' => $total, 'margin' => $margin, 'price' => $pre, 'vat' => $pre === null ? null : $pre * $vat / 100, 'price_vat' => $pre === null ? null : $pre * (1 + $vat / 100)];
     }
-    // 8) ผลการประเมิน: กำไรคาดการณ์ = ราคาขายเป้าหมาย − ต้นทุนรวม (ใช้ราคาที่อนุมัติแล้วถ้ามี)
-    $target = num($c['approved_price'] ?? null) ?? num($c['target_price']);
+    // 8) ผลการประเมิน: กำไรคาดการณ์ = ราคาขาย (ก่อน VAT) − ต้นทุนรวม
+    // 2.7.1: ราคาขายที่อนุมัติ = ราคารวม VAT แล้ว → ถอด VAT ก่อนเทียบกับต้นทุน · ยังไม่อนุมัติใช้ราคาขายเป้าหมาย
+    $out['approved_ex'] = cost_price_ex_vat(num($c['approved_price'] ?? null));
+    $target = $out['approved_ex'] ?? num($c['target_price']);
     $out['target'] = $target;
     foreach (['est', 'real'] as $side) {
         $tc = $out[$side]['total'];
@@ -161,6 +163,12 @@ function cost_is_signed(int $id): bool
 function cost_can_edit_est(array $c): bool
 {
     return is_manager() && !cost_is_signed((int) $c['inspection_id']);
+}
+
+/** ราคารวม VAT → ก่อน VAT (ราคาขายที่อนุมัติเป็นราคารวม VAT แล้ว — 2.7.1) */
+function cost_price_ex_vat($incl): ?float
+{
+    return $incl === null ? null : round((float) $incl / (1 + vat_rate()), 2);
 }
 
 /** แก้ราคาจริงได้ไหม (ผู้อนุมัติเท่านั้น) */
@@ -332,7 +340,7 @@ function cost_approve(int $id, $price, ?string $note): void
     if (cost_is_signed($id)) throw new AppError('แนบเอกสารที่เซ็นแล้ว — Cost sheet ล็อก เปลี่ยนราคาที่อนุมัติไม่ได้');
     $again = $c['status'] === 'approved';
     if ($c['buy_est'] === null) throw new AppError('กรุณากรอกราคาเสนอซื้อ / ราคาทุนเครื่อง (ประเมิน) ก่อนอนุมัติ');
-    $price = v_money($price, 'ราคาขายที่อนุมัติ (ก่อน VAT)', true);
+    $price = v_money($price, 'ราคาขายที่อนุมัติ (รวม VAT)', true);
     if ((float) $price <= 0) throw new AppError('ราคาขายที่อนุมัติต้องมากกว่า 0');
     $calc = cost_calc($c, cost_items($id));
     tx(function () use ($id, $c, $price, $note, $calc, $again) {
@@ -347,7 +355,7 @@ function cost_approve(int $id, $price, ?string $note): void
     });
     if ($again) return; // แก้ราคาที่อนุมัติ — ไม่ต้องแจ้งซ้ำ
     $i = insp_require($id);
-    $msg = 'ราคาขาย ' . money($price) . ' บาท (ก่อน VAT)';
+    $msg = 'ราคาขาย ' . money($price) . ' บาท (รวม VAT)';
     if ($c['submitted_by'] && $c['submitted_by'] !== current_user_id()) notify($c['submitted_by'], 'cost', 'อนุมัติแล้ว: ' . $i['code'], $msg, ['cost.edit', ['id' => $id]]);
     notify_gm('cost', 'อนุมัติแล้ว: ' . $i['code'] . ' — ' . $i['clinic'], $msg, ['cost.edit', ['id' => $id]]);
 }
@@ -505,7 +513,8 @@ function cost_merge(int $id, array $in): string
             'cat' => $in['cat'] ?? null, 'brand' => $c['brand'], 'model' => $c['model'], 'serial' => $c['serial'], 'year' => $year,
             'acc' => mb_substr($acc, 0, 500) ?: null, 'photos' => $i['drive_link'], 'acq' => $in['acq'] ?? null,
             'seller' => s($in['seller'] ?? null) ?? $i['cust'], 'inspect' => $i['onsite_date'],
-            'evalform' => $i['code'], 'approver' => user_name($c['approved_by']), 'listprice' => fmt2($c['approved_price']),
+            // ราคาตั้งขายใน SURE เก็บแบบก่อน VAT (เทียบกับต้นทุนคิด GP) = ราคาที่อนุมัติ (รวม VAT) ถอด VAT
+            'evalform' => $i['code'], 'approver' => user_name($c['approved_by']), 'listprice' => fmt2(cost_price_ex_vat($c['approved_price'])),
             'stock' => $in['stock'] ?? null, 'note' => 'รับเข้าจากงาน Inspect ' . $i['code'],
         ]);
         rec_save('T', null, ['dev' => $dev, 'cost' => fmt2($amt['cost']), 'refurb' => fmt2($amt['refurb']), 'other' => fmt2($amt['other']),
@@ -591,7 +600,7 @@ function cost_save_device_cost(?string $pk, array $input, ?string $inspId): stri
         if (!$linked) {
             db_update('sure_inspections', 'id', $want, ['device_id' => $saved]);
             $df = tdef('D')['fields'];
-            foreach (['evalform' => $i['code'], 'approver' => user_name($c['approved_by']), 'listprice' => fmt2($c['approved_price'])] as $k => $v) {
+            foreach (['evalform' => $i['code'], 'approver' => user_name($c['approved_by']), 'listprice' => fmt2(cost_price_ex_vat($c['approved_price']))] as $k => $v) {
                 $col = fcol($df[$k], $k);
                 q("UPDATE sure_devices SET `$col` = ? WHERE id = ? AND (`$col` IS NULL OR `$col` = '')", [$v, $saved]);
             }

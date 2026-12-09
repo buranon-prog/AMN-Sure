@@ -160,7 +160,7 @@ function db_assert_ours(): void
 }
 
 /** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
@@ -239,6 +239,15 @@ function schema_upgrade(): void
     if ($v < 8) {
         schema_v8_apply(db()); // 2.7: ส่งงาน Inspect ไป Cost sheet เป็นขั้นแยก
         foreach (all('SELECT id FROM sure_inspections') as $r) insp_refresh_status((int) $r['id']);
+    }
+    if ($v < 9) {
+        // 2.7.1: ราคาขายที่อนุมัติใน Cost sheet = ราคารวม VAT · ราคาตั้งขายของเครื่องใน SURE (ใช้คิด GP กับต้นทุน) เก็บแบบก่อน VAT
+        // → แปลงเฉพาะเครื่องที่ราคาตั้งขายยังเป็นค่าที่คัดลอกมาจาก Cost sheet (ไม่แตะราคาที่แก้เองใน SURE)
+        $lp = fcol(tdef('D')['fields']['listprice'], 'listprice');
+        foreach (all("SELECT i.device_id, c.approved_price FROM sure_inspections i JOIN sure_cost_sheets c ON c.inspection_id = i.id
+                      WHERE i.device_id IS NOT NULL AND c.status = 'approved' AND c.approved_price IS NOT NULL") as $r) {
+            q("UPDATE sure_devices SET `$lp` = ? WHERE id = ? AND `$lp` = ?", [fmt2(cost_price_ex_vat($r['approved_price'])), $r['device_id'], $r['approved_price']]);
+        }
     }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }
