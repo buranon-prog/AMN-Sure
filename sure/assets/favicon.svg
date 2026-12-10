@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#15606a"/><stop offset=".55" stop-color="#0d3a41"/><stop offset="1" stop-color="#0a252b"/></linearGradient>
+    <radialGradient id="glow" cx=".28" cy=".2" r=".75"><stop offset="0" stop-color="#3fd0c1" stop-opacity=".38"/><stop offset="1" stop-color="#3fd0c1" stop-opacity="0"/></radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3dc9b"/><stop offset=".5" stop-color="#d9b25c"/><stop offset="1" stop-color="#b8903f"/></linearGradient>
+  </defs><rect width="64" height="64" rx="14" fill="url(#bg)"/><rect width="64" height="64" rx="14" fill="url(#glow)"/><path d="M41.6 21.2C39.7 17.4 36 15.6 31.4 15.6C25.3 15.6 21.3 19 21.3 23.7C21.3 28.7 25.7 30.5 31.4 32C37.1 33.5 41.5 35.4 41.5 40.4C41.5 45.1 37.4 48.4 31.4 48.4C26.6 48.4 22.9 46.5 21.1 42.8" fill="none" stroke="url(#gold)" stroke-width="6.2" stroke-linecap="round"/>
+  <path d="M47 12.6v6M44 15.6h6" stroke="#f3dc9b" stroke-width="2.2" stroke-linecap="round"/></svg>

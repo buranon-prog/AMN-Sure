@@ -1,0 +1,19 @@
+{
+  "name": "AMN SURE",
+  "short_name": "AMN SURE",
+  "description": "ระบบงานภายใน AMN SURE",
+  "lang": "th",
+  "id": "./?r=home",
+  "start_url": "./?r=home",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b2a30",
+  "theme_color": "#0b2a30",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "assets/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
