@@ -10,10 +10,13 @@ function change_own_password(string $current, string $new, string $confirm): voi
     password_policy($new);
     if ($new !== $confirm) throw new AppError('ยืนยันรหัสผ่านใหม่ไม่ตรงกัน');
     if (password_verify($new, $row['password_hash'])) throw new AppError('รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสเดิม');
+    $trusted = trusted_device_ok($u);
     q('UPDATE users SET password_hash = ?, must_change_password = 0, session_version = session_version + 1, updated_at = ?, updated_by = ? WHERE id = ?',
         [password_hash($new, PASSWORD_DEFAULT), now6(), $u['id'], $u['id']]);
-    // เครื่องอื่นหลุด เครื่องนี้ใช้ต่อได้
+    // เครื่องอื่นหลุด และเครื่องที่จดจำไว้ต้องยืนยันทางอีเมลใหม่ — เครื่องนี้ใช้ต่อได้ (เคยจดจำไว้ก็จดจำต่อ)
     sessions_end_for_user($u['id'], 'revoked', $_SESSION['sid'] ?? null);
+    trusted_devices_revoke($u['id']);
+    if ($trusted) trusted_device_remember($u['id']);
 }
 
 /**
@@ -119,6 +122,7 @@ function user_send_password_link(string $id): array
         q('UPDATE users SET password_hash = ?, session_version = session_version + 1, updated_at = ?, updated_by = ? WHERE id = ?',
             [password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), now6(), current_user_id(), $id]);
         sessions_end_for_user($id, 'revoked');
+        trusted_devices_revoke($id);
     }
     issue_activation($u, $reset);
     return $u;

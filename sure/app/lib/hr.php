@@ -3,7 +3,7 @@
 // สิทธิ์: GM เห็นและจัดการของทุกคน · คนอื่น (รวม Manager) เห็นเฉพาะของตัวเอง
 
 const LEAVE_STATUS = ['pending' => ['รออนุมัติ', 'amber'], 'approved' => ['อนุมัติแล้ว', 'green'], 'rejected' => ['ไม่อนุมัติ', 'red'], 'cancelled' => ['ยกเลิก', 'gray']];
-const TASK_STATUS = ['todo' => ['ยังไม่เริ่ม', 'gray'], 'doing' => ['กำลังทำ', 'blue'], 'done' => ['เสร็จแล้ว', 'green']];
+const TASK_STATUS = ['todo' => ['รอบันทึกงาน', 'amber'], 'doing' => ['กำลังทำ', 'blue'], 'done' => ['เสร็จแล้ว', 'green']]; // สถานะรวมของงาน (2.8: รายคนดู hr_task_person_state)
 
 function hr_can_see(string $userId): bool
 {
@@ -166,12 +166,13 @@ function hr_delete_doc(int $fileId): void
 
 // ---------------------------------------------------------------- การลา (GM อนุมัติก่อนทุกครั้ง)
 
-/** นับวันทำงาน จันทร์–ศุกร์ ระหว่างวันที่ (รวมหัวท้าย) */
+/** นับวันทำงาน จันทร์–ศุกร์ ระหว่างวันที่ (รวมหัวท้าย) ไม่นับวันหยุดบริษัท (2.8) */
 function weekdays_between(string $from, string $to): int
 {
+    $off = hr_holidays_between($from, $to);
     $n = 0;
     for ($t = strtotime($from); $t <= strtotime($to); $t = strtotime('+1 day', $t)) {
-        if ((int) date('N', $t) <= 5) $n++;
+        if ((int) date('N', $t) <= 5 && !isset($off[date('Y-m-d', $t)])) $n++;
     }
     return $n;
 }
@@ -347,6 +348,10 @@ function hr_leave_balance(string $userId, int $year): array
 }
 
 // ---------------------------------------------------------------- งาน (สั่งโดย GM หรือใส่เอง)
+// 2.8: สถานะรายคน — ทุกคนในงาน (เจ้าของ + ผู้รับผิดชอบร่วม) กด "บันทึกงาน" = รับทราบ → กำลังทำ → กด "เสร็จแล้ว"
+// งานเสร็จเมื่อทุกคนกดเสร็จครบ · คนที่สร้างงานแล้วอยู่ในงานด้วย ถือว่ารับทราบแล้ว
+// เจ้าของงาน: hr_tasks.owner_ack_at / owner_done_at · ผู้รับผิดชอบร่วม: hr_task_members.ack_at / done_at
+// hr_tasks.status / done_at = สถานะรวม (คำนวณใหม่ทุกครั้งที่มีคนกด — hr_task_refresh)
 
 /** ผู้รับผิดชอบร่วมของงาน [user_id => ชื่อ] */
 function hr_task_members(int $taskId): array
@@ -354,6 +359,42 @@ function hr_task_members(int $taskId): array
     $out = [];
     foreach (all('SELECT m.user_id, u.name FROM hr_task_members m JOIN users u ON u.id = m.user_id WHERE m.task_id = ? ORDER BY u.name', [$taskId]) as $r) $out[$r['user_id']] = $r['name'];
     return $out;
+}
+
+/** ทุกคนในงาน (เจ้าของก่อน) [user_id => ['name', 'ack_at', 'done_at', 'owner' => bool]] */
+function hr_task_people(int $taskId): array
+{
+    $t = one('SELECT t.user_id, t.owner_ack_at, t.owner_done_at, u.name FROM hr_tasks t JOIN users u ON u.id = t.user_id WHERE t.id = ?', [$taskId]);
+    if (!$t) return [];
+    $out = [$t['user_id'] => ['name' => $t['name'], 'ack_at' => $t['owner_ack_at'], 'done_at' => $t['owner_done_at'], 'owner' => true]];
+    foreach (all('SELECT m.user_id, m.ack_at, m.done_at, u.name FROM hr_task_members m JOIN users u ON u.id = m.user_id WHERE m.task_id = ? ORDER BY u.name', [$taskId]) as $m) {
+        $out[$m['user_id']] = ['name' => $m['name'], 'ack_at' => $m['ack_at'], 'done_at' => $m['done_at'], 'owner' => false];
+    }
+    return $out;
+}
+
+/** สถานะของคนหนึ่งในงาน: todo (ยังไม่กดบันทึกงาน) | doing | done · null = ไม่ได้อยู่ในงาน */
+function hr_task_person_state(?array $p): ?string
+{
+    if (!$p) return null;
+    return $p['done_at'] ? 'done' : ($p['ack_at'] ? 'doing' : 'todo');
+}
+
+/** คำนวณสถานะรวมใหม่: ทุกคนกดเสร็จ = เสร็จ · มีคนกดบันทึกงานแล้ว = กำลังทำ · ยังไม่มีใครกด = รอบันทึกงาน */
+function hr_task_refresh(int $taskId): string
+{
+    $people = hr_task_people($taskId);
+    $done = array_filter(array_column($people, 'done_at'));
+    $ack = array_filter(array_column($people, 'ack_at'));
+    if ($people && count($done) === count($people)) {
+        $status = 'done';
+        $doneAt = max($done);
+    } else {
+        $status = $ack ? 'doing' : 'todo';
+        $doneAt = null;
+    }
+    q('UPDATE hr_tasks SET status = ?, done_at = ? WHERE id = ?', [$status, $doneAt, $taskId]);
+    return $status;
 }
 
 /** รายชื่อที่เลือกเป็นผู้รับผิดชอบร่วมได้ (พนักงานที่ใช้งานอยู่ทุกคน) */
@@ -370,18 +411,31 @@ function hr_task_of_sql(string $alias = 't'): string
     return "($alias.user_id = ? OR EXISTS (SELECT 1 FROM hr_task_members mm WHERE mm.task_id = $alias.id AND mm.user_id = ?))";
 }
 
+/** คอลัมน์สถานะของผู้ใช้คนหนึ่งในงาน (my_ack_at, my_done_at) + จำนวนคนในงาน/คนที่เสร็จแล้ว (ต้องส่ง user id 4 ครั้ง) */
+function hr_task_my_cols(string $alias = 't'): string
+{
+    return "CASE WHEN $alias.user_id = ? THEN $alias.owner_ack_at ELSE (SELECT m1.ack_at FROM hr_task_members m1 WHERE m1.task_id = $alias.id AND m1.user_id = ?) END AS my_ack_at,
+            CASE WHEN $alias.user_id = ? THEN $alias.owner_done_at ELSE (SELECT m2.done_at FROM hr_task_members m2 WHERE m2.task_id = $alias.id AND m2.user_id = ?) END AS my_done_at,
+            1 + (SELECT COUNT(*) FROM hr_task_members m3 WHERE m3.task_id = $alias.id) AS people_n,
+            ($alias.owner_done_at IS NOT NULL) + (SELECT COUNT(*) FROM hr_task_members m4 WHERE m4.task_id = $alias.id AND m4.done_at IS NOT NULL) AS done_n";
+}
+
 function hr_task_find(int $id): array
 {
     $t = one('SELECT t.*, u.name, c.name AS creator_name FROM hr_tasks t JOIN users u ON u.id = t.user_id LEFT JOIN users c ON c.id = t.created_by WHERE t.id = ?', [$id]);
     if (!$t) throw new NotFoundError('ไม่พบงาน');
     $t['members'] = hr_task_members($id);
+    $t['people'] = hr_task_people($id);
     // เจ้าของงาน / GM / ผู้รับผิดชอบร่วม เปิดงานนี้ได้
     if (!isset($t['members'][(string) current_user_id()])) hr_require_see($t['user_id']);
     return $t;
 }
 
-/** ตั้งผู้รับผิดชอบร่วม คืนรายชื่อที่เพิ่มใหม่ */
-function hr_task_set_members(int $taskId, string $ownerId, array $ids): array
+/**
+ * ตั้งผู้รับผิดชอบร่วม คืนรายชื่อที่เพิ่งเข้ามาในงาน (ไว้แจ้งเตือน)
+ * $before = hr_task_people() ก่อนแก้ — คนที่ย้ายจากเจ้าของงานมาเป็นผู้ร่วม สถานะเดิมติดมาด้วย
+ */
+function hr_task_set_members(int $taskId, string $ownerId, array $ids, array $before = []): array
 {
     $valid = hr_member_options();
     $want = [];
@@ -394,8 +448,15 @@ function hr_task_set_members(int $taskId, string $ownerId, array $ids): array
     if (count($want) > 30) throw new AppError('ผู้รับผิดชอบร่วมได้ไม่เกิน 30 คน');
     $have = hr_task_members($taskId);
     foreach (array_diff_key($have, $want) as $uid => $_) q('DELETE FROM hr_task_members WHERE task_id = ? AND user_id = ?', [$taskId, $uid]);
-    $added = array_keys(array_diff_key($want, $have));
-    foreach ($added as $uid) q('INSERT INTO hr_task_members (task_id, user_id, created_at) VALUES (?, ?, ?)', [$taskId, $uid, now6()]);
+    $me = (string) current_user_id();
+    $added = [];
+    foreach (array_keys(array_diff_key($want, $have)) as $uid) {
+        $uid = (string) $uid;
+        $prev = $before[$uid] ?? null;
+        $ack = $prev['ack_at'] ?? ($uid === $me ? now() : null); // คนที่ใส่ชื่อตัวเองเข้างาน = รับทราบแล้ว
+        q('INSERT INTO hr_task_members (task_id, user_id, created_at, ack_at, done_at) VALUES (?, ?, ?, ?, ?)', [$taskId, $uid, now6(), $ack, $prev['done_at'] ?? null]);
+        if (!$prev) $added[] = $uid;
+    }
     q('DELETE FROM hr_task_members WHERE task_id = ? AND user_id = ?', [$taskId, $ownerId]);
     return $added;
 }
@@ -416,24 +477,45 @@ function hr_task_save(?int $id, array $d): int
     $assignee = s($d['user_id'] ?? null) ?? $me;
     if ($assignee !== $me && !is_gm()) throw new ForbiddenError('สั่งงานให้คนอื่นได้เฉพาะ GM');
     if (!val('SELECT id FROM users WHERE id = ? AND active = 1', [$assignee])) throw new AppError('ไม่พบผู้รับผิดชอบงาน');
+    $link = function (int $id): array { return ['hr.tasks', ['id' => $id]]; };
+    $ackHint = ' · กด "บันทึกงาน" เพื่อรับทราบ';
     if ($id) {
         $t = hr_task_find($id);
         if (!hr_task_can_edit($t)) throw new ForbiddenError('แก้ได้เฉพาะงานที่ตัวเองสร้าง หรือ GM');
-        $added = tx(function () use ($id, $title, $due, $detail, $assignee, $d) {
-            db_update('hr_tasks', 'id', $id, ['title' => $title, 'due_date' => $due, 'detail' => $detail, 'user_id' => $assignee]);
-            return hr_task_set_members($id, $assignee, (array) ($d['members'] ?? []));
+        $before = $t['people'];
+        $added = tx(function () use ($id, $t, $title, $due, $detail, $assignee, $d, $before, $me) {
+            $row = ['title' => $title, 'due_date' => $due, 'detail' => $detail, 'user_id' => $assignee];
+            if ($assignee !== $t['user_id']) {
+                // เปลี่ยนเจ้าของงาน: เจ้าของใหม่เริ่มที่ "รอบันทึกงาน" (ถ้าเคยเป็นผู้ร่วมงาน สถานะเดิมติดมาด้วย)
+                $prev = $before[$assignee] ?? null;
+                $row['owner_ack_at'] = $prev['ack_at'] ?? ($assignee === $me ? now() : null);
+                $row['owner_done_at'] = $prev['done_at'] ?? null;
+            }
+            db_update('hr_tasks', 'id', $id, $row);
+            $added = hr_task_set_members($id, $assignee, (array) ($d['members'] ?? []), $before);
+            hr_task_refresh($id);
+            return $added;
         });
-        if ($assignee !== $me && ($assignee !== $t['user_id'] || $due !== $t['due_date'])) {
-            notify($assignee, 'task', ($assignee !== $t['user_id'] ? 'งานใหม่: ' : 'งานเปลี่ยนวันส่ง: ') . $title, 'ต้องเสร็จ ' . d($due), ['hr.tasks', ['id' => $id]]);
+        foreach (hr_task_people($id) as $uid => $p) {
+            $uid = (string) $uid;
+            if ($uid === $me || in_array($uid, $added, true)) continue;
+            if (!isset($before[$uid])) {
+                notify($uid, 'task', 'งานใหม่: ' . $title, 'ต้องเสร็จ ' . d($due) . $ackHint, $link($id));
+            } elseif ($due !== $t['due_date'] && !$p['done_at']) {
+                notify($uid, 'task', 'งานเปลี่ยนวันส่ง: ' . $title, 'ต้องเสร็จ ' . d($due), $link($id));
+            }
         }
         hr_task_notify_members($id, $added, $title, $due);
         return $id;
     }
-    [$id, $added] = tx(function () use ($assignee, $title, $due, $detail, $d) {
-        $id = (int) db_insert('hr_tasks', ['user_id' => $assignee, 'title' => $title, 'due_date' => $due, 'detail' => $detail, 'status' => 'todo']);
-        return [$id, hr_task_set_members($id, $assignee, (array) ($d['members'] ?? []))];
+    [$id, $added] = tx(function () use ($assignee, $title, $due, $detail, $d, $me) {
+        $id = (int) db_insert('hr_tasks', ['user_id' => $assignee, 'title' => $title, 'due_date' => $due, 'detail' => $detail, 'status' => 'todo',
+            'owner_ack_at' => $assignee === $me ? now() : null]);
+        $added = hr_task_set_members($id, $assignee, (array) ($d['members'] ?? []));
+        hr_task_refresh($id);
+        return [$id, $added];
     });
-    if ($assignee !== $me) notify($assignee, 'task', 'งานใหม่จาก ' . user_name($me) . ': ' . $title, 'ต้องเสร็จ ' . d($due), ['hr.tasks', ['id' => $id]]);
+    if ($assignee !== $me) notify($assignee, 'task', 'งานใหม่จาก ' . user_name($me) . ': ' . $title, 'ต้องเสร็จ ' . d($due) . $ackHint, $link($id));
     hr_task_notify_members($id, $added, $title, $due);
     return $id;
 }
@@ -441,22 +523,58 @@ function hr_task_save(?int $id, array $d): int
 function hr_task_notify_members(int $id, array $added, string $title, string $due): void
 {
     foreach ($added as $uid) {
-        if ($uid !== current_user_id()) notify($uid, 'task', 'งานร่วม: ' . $title, user_name(current_user_id()) . ' เพิ่มคุณเป็นผู้รับผิดชอบร่วม · ต้องเสร็จ ' . d($due), ['hr.tasks', ['id' => $id]]);
+        if ($uid !== current_user_id()) notify($uid, 'task', 'งานร่วม: ' . $title, user_name(current_user_id()) . ' เพิ่มคุณเป็นผู้รับผิดชอบร่วม · ต้องเสร็จ ' . d($due) . ' · กด "บันทึกงาน" เพื่อรับทราบ', ['hr.tasks', ['id' => $id]]);
     }
 }
 
-function hr_task_status(int $id, string $status): void
+/**
+ * คนในงานกดสถานะของตัวเอง: ack = "บันทึกงาน" (รับทราบ → กำลังทำ) · done = "เสร็จแล้ว" · undo = ยกเลิกเสร็จ (กดผิด)
+ * คืน ['task' => งาน, 'status' => สถานะรวมใหม่, 'left' => จำนวนคนที่ยังไม่เสร็จ]
+ */
+function hr_task_mark(int $id, string $action): array
 {
-    $t = hr_task_find($id);
-    if (!isset(TASK_STATUS[$status])) throw new AppError('สถานะงานไม่ถูกต้อง');
-    db_update('hr_tasks', 'id', $id, ['status' => $status, 'done_at' => $status === 'done' ? ($t['done_at'] ?? now()) : null]);
-    if ($status === 'done' && $t['status'] !== 'done') {
-        // แจ้งผู้สั่งงาน + เจ้าของ + ผู้รับผิดชอบร่วม (ยกเว้นคนที่กดเสร็จ)
-        $to = array_unique(array_filter(array_merge([$t['created_by'], $t['user_id']], array_keys($t['members']))));
-        foreach ($to as $uid) {
-            if ($uid !== current_user_id()) notify($uid, 'task', 'งานเสร็จแล้ว: ' . $t['title'], 'โดย ' . user_name(current_user_id()), ['hr.tasks', ['id' => $id]]);
+    if (!in_array($action, ['ack', 'done', 'undo'], true)) throw new AppError('สถานะงานไม่ถูกต้อง');
+    $me = (string) current_user_id();
+    $r = tx(function () use ($id, $action, $me) {
+        if (!db_lock('hr_tasks', 'id', $id)) throw new NotFoundError('ไม่พบงาน');
+        $t = hr_task_find($id);
+        $p = $t['people'][$me] ?? null;
+        if (!$p) throw new ForbiddenError('กดสถานะได้เฉพาะคนที่อยู่ในงานนี้');
+        $state = hr_task_person_state($p);
+        $now = now();
+        if ($action === 'ack') {
+            if ($state !== 'todo') throw new AppError('บันทึกงานนี้ไว้แล้ว');
+            [$ack, $done] = [$now, null];
+        } elseif ($action === 'done') {
+            if ($state === 'done') throw new AppError('กดเสร็จงานนี้ไว้แล้ว');
+            [$ack, $done] = [$p['ack_at'] ?? $now, $now];
+        } else {
+            if ($state !== 'done') throw new AppError('งานนี้ยังไม่ได้กดเสร็จ');
+            [$ack, $done] = [$p['ack_at'] ?? $now, null];
+        }
+        if ($p['owner']) {
+            q('UPDATE hr_tasks SET owner_ack_at = ?, owner_done_at = ? WHERE id = ?', [$ack, $done, $id]);
+        } else {
+            q('UPDATE hr_task_members SET ack_at = ?, done_at = ? WHERE task_id = ? AND user_id = ?', [$ack, $done, $id, $me]);
+        }
+        $status = hr_task_refresh($id);
+        q('UPDATE hr_tasks SET updated_at = ?, updated_by = ? WHERE id = ?', [now6(), $me, $id]); // หน้าของคนอื่นในงานโหลดใหม่เอง (live)
+        $left = count(array_filter(hr_task_people($id), function ($x) { return !$x['done_at']; }));
+        return ['task' => $t, 'status' => $status, 'was' => $t['status'], 'left' => $left];
+    });
+    $t = $r['task'];
+    if ($action === 'done') {
+        $link = ['hr.tasks', ['id' => $id]];
+        if ($r['status'] === 'done' && $r['was'] !== 'done') {
+            // ทุกคนเสร็จครบ: แจ้งผู้สั่งงาน + ทุกคนในงาน (ยกเว้นคนที่กดคนสุดท้าย)
+            $to = array_unique(array_filter(array_merge([$t['created_by']], array_map('strval', array_keys($t['people'])))));
+            $by = count($t['people']) > 1 ? 'ทุกคนกดเสร็จครบแล้ว (คนสุดท้าย: ' . user_name($me) . ')' : 'โดย ' . user_name($me);
+            foreach ($to as $uid) if ($uid !== $me) notify($uid, 'task', 'งานเสร็จแล้ว: ' . $t['title'], $by, $link);
+        } elseif ($r['status'] !== 'done' && $t['created_by'] && $t['created_by'] !== $me) {
+            notify($t['created_by'], 'task', user_name($me) . ' เสร็จส่วนของตัวเองแล้ว: ' . $t['title'], 'รออีก ' . $r['left'] . ' คนกดเสร็จ', $link);
         }
     }
+    return $r;
 }
 
 function hr_task_delete(int $id): void
@@ -466,21 +584,40 @@ function hr_task_delete(int $id): void
     q('DELETE FROM hr_tasks WHERE id = ?', [$id]);
 }
 
+/** งานที่ครบกำหนดในช่วงวันที่ — $userId = งานของคนนั้น (my_ack_at / my_done_at = สถานะของคนนั้น) · null = ทุกคน (GM) */
 function hr_tasks(?string $userId, string $from, string $to): array
 {
     $where = ['t.due_date BETWEEN ? AND ?'];
-    $p = [$from, $to];
+    $me = (string) $userId;
+    $p = [$me, $me, $me, $me, $from, $to];
     if ($userId !== null) { $where[] = hr_task_of_sql(); array_push($p, $userId, $userId); }
-    return all('SELECT t.*, u.name, c.name AS creator_name,
+    return all('SELECT t.*, u.name, c.name AS creator_name, ' . hr_task_my_cols() . ',
                 (SELECT GROUP_CONCAT(mu.name ORDER BY mu.name SEPARATOR \', \') FROM hr_task_members m JOIN users mu ON mu.id = m.user_id WHERE m.task_id = t.id) AS member_names
                 FROM hr_tasks t JOIN users u ON u.id = t.user_id LEFT JOIN users c ON c.id = t.created_by
                 WHERE ' . implode(' AND ', $where) . ' ORDER BY t.due_date, t.id', $p);
 }
 
-/** งานที่ยังไม่เสร็จ (เลยกำหนด + ภายใน N วันข้างหน้า) ของผู้ใช้ */
+/** งานที่ผู้ใช้ยังไม่ได้กดเสร็จ (เลยกำหนด + ภายใน N วันข้างหน้า) */
 function hr_open_tasks(string $userId, int $days = 7): array
 {
-    return all("SELECT t.* FROM hr_tasks t WHERE " . hr_task_of_sql() . " AND t.status <> 'done' AND t.due_date <= ? ORDER BY t.due_date, t.id", [$userId, $userId, add_days(today(), $days)]);
+    return all('SELECT t.*, ' . hr_task_my_cols() . ' FROM hr_tasks t
+                WHERE ((t.user_id = ? AND t.owner_done_at IS NULL) OR EXISTS (SELECT 1 FROM hr_task_members m WHERE m.task_id = t.id AND m.user_id = ? AND m.done_at IS NULL))
+                  AND t.due_date <= ? ORDER BY t.due_date, t.id', [$userId, $userId, $userId, $userId, $userId, $userId, add_days(today(), $days)]);
+}
+
+/** ป้ายสถานะของแถวงาน [ข้อความ, สี] — มี my_* = มุมมองของคนในงาน · ไม่มี = สถานะรวม */
+function hr_task_badge(array $t, bool $personal): array
+{
+    if ($personal && array_key_exists('my_ack_at', $t)) {
+        if ($t['my_done_at']) {
+            return $t['status'] === 'done' ? ['เสร็จแล้ว', 'green'] : ['เสร็จแล้ว · รออีก ' . max(1, (int) $t['people_n'] - (int) $t['done_n']) . ' คน', 'green'];
+        }
+        if ($t['due_date'] < today()) return ['เลยกำหนด', 'red'];
+        return $t['my_ack_at'] ? ['กำลังทำ', 'blue'] : ['รอบันทึกงาน', 'amber'];
+    }
+    if ($t['status'] !== 'done' && $t['due_date'] < today()) return ['เลยกำหนด', 'red'];
+    [$l, $c] = TASK_STATUS[$t['status']] ?? TASK_STATUS['todo'];
+    return [$l, $c];
 }
 
 // ---------------------------------------------------------------- ปฏิทิน
@@ -491,8 +628,15 @@ function hr_calendar(?string $userId, string $month): array
     $from = $month . '-01';
     $to = date('Y-m-t', strtotime($from));
     $ev = [];
+    // วันหยุดบริษัท: ขึ้นในปฏิทินของทุกคน
+    foreach (hr_holidays_between($from, $to) as $date => $name) {
+        $ev[$date][] = ['holiday', $name, url('hr.holidays', ['year' => substr($date, 0, 4)]), 'holiday'];
+    }
     foreach (hr_tasks($userId, $from, $to) as $t) {
-        $ev[$t['due_date']][] = ['task', ($userId === null ? $t['name'] . ': ' : ($t['user_id'] !== $userId ? '(ร่วม) ' : '')) . $t['title'], url('hr.tasks', ['id' => $t['id'], 'user' => $userId === null ? $t['user_id'] : null]), $t['status'] === 'done' ? 'done' : ($t['due_date'] < today() ? 'late' : 'task')];
+        // ปฏิทินของคนในงาน: สถานะของคนนั้นเอง (ยังไม่กด "บันทึกงาน" = ack) · ปฏิทินทุกคน: สถานะรวม
+        $myDone = $userId !== null ? $t['my_done_at'] !== null : $t['status'] === 'done';
+        $cls = $myDone ? 'done' : ($t['due_date'] < today() ? 'late' : ($userId !== null && $t['my_ack_at'] === null ? 'ack' : 'task'));
+        $ev[$t['due_date']][] = ['task', ($userId === null ? $t['name'] . ': ' : ($t['user_id'] !== $userId ? '(ร่วม) ' : '')) . $t['title'], url('hr.tasks', ['id' => $t['id'], 'user' => $userId === null ? $t['user_id'] : null]), $cls];
     }
     $lp = [$to, $from];
     $lw = '';
@@ -511,6 +655,114 @@ function hr_calendar(?string $userId, string $month): array
     }
     ksort($ev);
     return $ev;
+}
+
+// ---------------------------------------------------------------- วันหยุดบริษัท (2.8)
+// GM แต่งตั้งพนักงานเป็นผู้ดูแลวันหยุด → ผู้ดูแล (และ GM) เพิ่ม/แก้/ลบวันหยุดได้ · ทุกคนเห็นในปฏิทิน · แจ้งเตือนทุกคน 1 วันก่อนหยุด
+
+/** [Y-m-d => ชื่อวันหยุด] ในช่วงวันที่ */
+function hr_holidays_between(string $from, string $to): array
+{
+    $out = [];
+    try {
+        foreach (all('SELECT holiday_date, name FROM hr_holidays WHERE holiday_date BETWEEN ? AND ? ORDER BY holiday_date', [$from, $to]) as $r) $out[$r['holiday_date']] = $r['name'];
+    } catch (PDOException $e) {
+        // ก่อนอัปเกรดฐานข้อมูลรุ่น 10 ยังไม่มีตาราง
+    }
+    return $out;
+}
+
+function hr_holidays_year(int $year): array
+{
+    return all('SELECT h.*, u.name AS by_name FROM hr_holidays h LEFT JOIN users u ON u.id = COALESCE(h.updated_by, h.created_by)
+                WHERE h.holiday_date BETWEEN ? AND ? ORDER BY h.holiday_date', [$year . '-01-01', $year . '-12-31']);
+}
+
+/** ผู้ดูแลวันหยุด [user_id => ชื่อ] */
+function hr_holiday_admins(): array
+{
+    $out = [];
+    foreach (all('SELECT a.user_id, u.name FROM hr_holiday_admins a JOIN users u ON u.id = a.user_id WHERE u.active = 1 ORDER BY u.name') as $r) $out[$r['user_id']] = $r['name'];
+    return $out;
+}
+
+/** เพิ่ม/แก้/ลบวันหยุดได้: GM หรือผู้ดูแลวันหยุดที่ GM แต่งตั้ง */
+function can_manage_holidays(): bool
+{
+    if (is_gm()) return true;
+    $uid = current_user_id();
+    return $uid !== null && (bool) val('SELECT 1 FROM hr_holiday_admins a JOIN users u ON u.id = a.user_id WHERE a.user_id = ? AND u.active = 1', [$uid]);
+}
+
+function require_holiday_admin(): void
+{
+    if (!can_manage_holidays()) throw new ForbiddenError('ตั้งค่าวันหยุดได้เฉพาะ GM หรือผู้ดูแลวันหยุดที่ GM แต่งตั้ง');
+}
+
+/** GM ตั้งรายชื่อผู้ดูแลวันหยุด (เลือกได้ทุกคนที่ใช้งานอยู่) */
+function hr_holiday_admins_set(array $ids): void
+{
+    require_gm();
+    $valid = hr_member_options();
+    $want = [];
+    foreach ($ids as $uid) {
+        $uid = (string) $uid;
+        if ($uid === '') continue;
+        if (!isset($valid[$uid])) throw new AppError('เลือกผู้ดูแลจากรายชื่อพนักงานเท่านั้น');
+        $want[$uid] = true;
+    }
+    if (count($want) > 20) throw new AppError('ผู้ดูแลวันหยุดได้ไม่เกิน 20 คน');
+    tx(function () use ($want) {
+        $have = array_column(all('SELECT user_id FROM hr_holiday_admins'), 'user_id', 'user_id');
+        foreach (array_diff_key($have, $want) as $uid => $_) q('DELETE FROM hr_holiday_admins WHERE user_id = ?', [$uid]);
+        foreach (array_keys(array_diff_key($want, $have)) as $uid) {
+            q('INSERT INTO hr_holiday_admins (user_id, created_at, created_by) VALUES (?, ?, ?)', [$uid, now6(), current_user_id()]);
+            if ($uid !== current_user_id()) notify((string) $uid, 'holiday', 'คุณเป็นผู้ดูแลวันหยุดบริษัทแล้ว', 'เพิ่ม/แก้วันหยุดได้ที่ งาน & ปฏิทิน → วันหยุดบริษัท', ['hr.holidays', []]);
+        }
+    });
+}
+
+/**
+ * เพิ่มวันหยุด (ช่วงวันที่ได้ เช่น สงกรานต์ 13–15) หรือแก้วันหยุด 1 วัน ($id) · คืนจำนวนวันที่บันทึก
+ * วันที่มีวันหยุดอยู่แล้ว: เพิ่มใหม่ = เปลี่ยนชื่อเป็นชื่อใหม่
+ */
+function hr_holiday_save(?int $id, array $d): int
+{
+    require_holiday_admin();
+    $name = v_maxlen(s($d['name'] ?? null), 190, 'ชื่อวันหยุด');
+    if ($name === null) throw new AppError('กรุณากรอกชื่อวันหยุด');
+    $from = v_date($d['holiday_date'] ?? null, 'วันที่', true);
+    if ($id) {
+        $h = one('SELECT * FROM hr_holidays WHERE id = ?', [$id]);
+        if (!$h) throw new NotFoundError('ไม่พบวันหยุด');
+        $other = val('SELECT id FROM hr_holidays WHERE holiday_date = ? AND id <> ?', [$from, $id]);
+        if ($other) throw new AppError('วันที่ ' . d($from) . ' มีวันหยุดอยู่แล้ว');
+        db_update('hr_holidays', 'id', $id, ['holiday_date' => $from, 'name' => $name]);
+        return 1;
+    }
+    $to = v_date($d['end_date'] ?? null, 'ถึงวันที่') ?? $from;
+    if ($to < $from) throw new AppError('วันที่สิ้นสุดต้องไม่ก่อนวันเริ่ม');
+    if (days_between($from, $to) > 30) throw new AppError('เพิ่มได้ครั้งละไม่เกิน 31 วัน');
+    return tx(function () use ($from, $to, $name) {
+        $n = 0;
+        for ($t = strtotime($from); $t <= strtotime($to); $t = strtotime('+1 day', $t)) {
+            $date = date('Y-m-d', $t);
+            $hid = val('SELECT id FROM hr_holidays WHERE holiday_date = ? FOR UPDATE', [$date]);
+            if ($hid) db_update('hr_holidays', 'id', (int) $hid, ['name' => $name]);
+            else db_insert('hr_holidays', ['holiday_date' => $date, 'name' => $name]);
+            $n++;
+        }
+        return $n;
+    });
+}
+
+function hr_holiday_delete(int $id): array
+{
+    require_holiday_admin();
+    $h = one('SELECT * FROM hr_holidays WHERE id = ?', [$id]);
+    if (!$h) throw new NotFoundError('ไม่พบวันหยุด');
+    q('DELETE FROM hr_holidays WHERE id = ?', [$id]);
+    return $h;
 }
 
 // ---------------------------------------------------------------- Dashboard + Goal / KPI
@@ -548,11 +800,15 @@ function hr_metric_defs(): array
 function hr_metrics(string $userId, string $from, string $to): array
 {
     $today = today();
+    // 2.8: นับตามที่คนนั้นกด "เสร็จแล้ว" เอง (งานร่วม: แต่ละคนนับส่วนของตัวเอง)
     $t = one("SELECT COUNT(*) AS total,
-                     SUM(status = 'done') AS done,
-                     SUM(status = 'done' AND DATE(done_at) <= due_date) AS ontime,
-                     SUM(status <> 'done' AND due_date < ?) AS overdue
-              FROM hr_tasks t WHERE " . hr_task_of_sql() . " AND due_date BETWEEN ? AND ?", [$today, $userId, $userId, $from, $to]);
+                     SUM(x.my_done IS NOT NULL) AS done,
+                     SUM(x.my_done IS NOT NULL AND DATE(x.my_done) <= x.due_date) AS ontime,
+                     SUM(x.my_done IS NULL AND x.due_date < ?) AS overdue
+              FROM (SELECT t.due_date, t.owner_done_at AS my_done FROM hr_tasks t WHERE t.user_id = ? AND t.due_date BETWEEN ? AND ?
+                    UNION ALL
+                    SELECT t.due_date, m.done_at FROM hr_task_members m JOIN hr_tasks t ON t.id = m.task_id WHERE m.user_id = ? AND t.due_date BETWEEN ? AND ?) x",
+        [$today, $userId, $from, $to, $userId, $from, $to]);
     $done = (int) $t['done'];
     $m = [
         'tasks_total' => (int) $t['total'], 'tasks_done' => $done, 'tasks_ontime' => (int) $t['ontime'], 'tasks_overdue' => (int) $t['overdue'],

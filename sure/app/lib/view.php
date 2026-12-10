@@ -23,7 +23,7 @@ function icon(string $name, string $class = 'ic'): string
 /** ไอคอนวงกลมสีตามประเภทแจ้งเตือน */
 function notif_icon(?string $kind): string
 {
-    $map = ['inspect' => 'clipboard', 'task' => 'calendar', 'leave' => 'sun', 'cost' => 'calc', 'hr' => 'idcard', 'goal' => 'trend'];
+    $map = ['inspect' => 'clipboard', 'task' => 'calendar', 'leave' => 'sun', 'cost' => 'calc', 'hr' => 'idcard', 'goal' => 'trend', 'holiday' => 'flag'];
     $k = isset($map[$kind]) ? $kind : 'other';
     return '<i class="ni ni-' . e($k) . '">' . icon($map[$kind] ?? 'bell') . '</i>';
 }

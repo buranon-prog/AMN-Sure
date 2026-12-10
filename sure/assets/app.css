@@ -844,3 +844,29 @@ input.ro[readonly] { background: var(--gray-soft, #f3f5f6); color: var(--text); 
 .checklist li.ok { background: var(--green-soft); color: var(--green); }
 .checklist li .ic { width: 16px; height: 16px; }
 .checklist .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; margin: 0 3px; }
+
+/* ---------------------------------------------------------------- 2.8 */
+.remember-device { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; font-weight: 500; }
+.remember-device input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+.remember-device small { display: block; font-weight: 400; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.mt-xs { margin-top: 6px; }
+/* งาน: สถานะของฉัน + ความคืบหน้ารายคน */
+.task-me { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 12px 0 16px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: #fff; }
+.task-me > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.task-me > div span { color: var(--muted); font-size: 13px; }
+.task-me-todo { border-color: var(--amber); background: var(--amber-soft); }
+.task-me-doing { border-color: var(--blue-soft); }
+.task-me-done { border-color: var(--green-soft); background: var(--green-soft); }
+.task-me .btn.primary { min-width: 130px; }
+.task-people { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 16px; }
+.tp { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; border: 1px solid var(--line); }
+.tp-todo { background: var(--amber-soft); color: var(--amber); border-color: transparent; }
+.tp-doing { background: var(--blue-soft); color: var(--blue); border-color: transparent; }
+.tp-done { background: var(--green-soft); color: var(--green); border-color: transparent; }
+/* ปฏิทิน: รอบันทึกงาน + วันหยุดบริษัท */
+.ev.ack { background: var(--amber-soft); color: var(--amber); box-shadow: inset 2px 0 0 var(--amber); }
+.ev.holiday { background: var(--red-soft); color: var(--red); font-weight: 600; }
+.cal td.holiday { background: #fff6f5; }
+.cal td.holiday .dnum { color: var(--red); }
+.muted-row td { color: var(--muted); }
+.page-head .actions .btn .ic { width: 16px; height: 16px; vertical-align: -3px; }

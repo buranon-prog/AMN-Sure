@@ -66,6 +66,7 @@ try {
     try {
         schema_upgrade();
         $user = current_user();
+        if ($user) cron_web_tick(); // 2.8: แจ้งเตือนประจำวัน (สำรองกรณีไม่ได้ตั้ง Cron Job)
         if ($isPost) csrf_check();
         if (!$user && $module === 'live') {
             http_response_code(401);

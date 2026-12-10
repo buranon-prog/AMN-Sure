@@ -10,6 +10,35 @@ function install_schema(PDO $pdo): void
     run_sql_file($pdo, APP_DIR . '/sql/schema_v6.sql');
     run_sql_file($pdo, APP_DIR . '/sql/schema_v7.sql');
     schema_v8_apply($pdo);
+    schema_v10_apply($pdo);
+}
+
+/**
+ * รุ่น 10 (2.8): สถานะงานรายคน — ทุกคนในงาน (เจ้าของ + ผู้รับผิดชอบร่วม) กด "บันทึกงาน" (รับทราบ) แล้วกด "เสร็จแล้ว" เอง
+ * งานเสร็จเมื่อทุกคนกดเสร็จครบ · ตารางวันหยุดบริษัท + ผู้ดูแลวันหยุด
+ * งานเดิม: สถานะเดิมถือเป็นของทุกคนในงาน · งานที่สร้างเองถือว่ารับทราบแล้ว
+ */
+function schema_v10_apply(PDO $pdo): void
+{
+    $has = function (string $table, string $col) use ($pdo): bool {
+        $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?');
+        $st->execute([$table, $col]);
+        return (int) $st->fetchColumn() > 0;
+    };
+    if (!$has('hr_tasks', 'owner_ack_at')) {
+        $pdo->exec('ALTER TABLE hr_tasks ADD COLUMN owner_ack_at DATETIME NULL AFTER status, ADD COLUMN owner_done_at DATETIME NULL AFTER owner_ack_at');
+        $pdo->exec("UPDATE hr_tasks SET owner_ack_at = COALESCE(done_at, updated_at), owner_done_at = COALESCE(done_at, updated_at) WHERE status = 'done'");
+        $pdo->exec("UPDATE hr_tasks SET owner_ack_at = updated_at WHERE status = 'doing'");
+        $pdo->exec('UPDATE hr_tasks SET owner_ack_at = created_at WHERE owner_ack_at IS NULL AND created_by = user_id');
+    }
+    if (!$has('hr_task_members', 'ack_at')) {
+        $pdo->exec('ALTER TABLE hr_task_members ADD COLUMN ack_at DATETIME NULL, ADD COLUMN done_at DATETIME NULL');
+        $pdo->exec("UPDATE hr_task_members m JOIN hr_tasks t ON t.id = m.task_id SET m.ack_at = COALESCE(t.done_at, t.updated_at), m.done_at = COALESCE(t.done_at, t.updated_at) WHERE t.status = 'done'");
+        $pdo->exec("UPDATE hr_task_members m JOIN hr_tasks t ON t.id = m.task_id SET m.ack_at = t.updated_at WHERE t.status = 'doing'");
+        $pdo->exec('UPDATE hr_task_members m JOIN hr_tasks t ON t.id = m.task_id SET m.ack_at = m.created_at WHERE m.ack_at IS NULL AND t.created_by = m.user_id');
+        $pdo->exec("UPDATE hr_tasks SET status = 'doing' WHERE status = 'todo' AND (owner_ack_at IS NOT NULL OR EXISTS (SELECT 1 FROM hr_task_members m WHERE m.task_id = hr_tasks.id AND m.ack_at IS NOT NULL))");
+    }
+    run_sql_file($pdo, APP_DIR . '/sql/schema_v10.sql');
 }
 
 /** รุ่น 8 (2.7): ส่งงาน Inspect ไปทำ Cost sheet เป็นขั้นแยก (sent_at / sent_by) — งานเดิมที่แนบลิงก์แล้วถือว่าส่งแล้ว */
@@ -160,7 +189,7 @@ function db_assert_ours(): void
 }
 
 /** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
@@ -248,6 +277,9 @@ function schema_upgrade(): void
                       WHERE i.device_id IS NOT NULL AND c.status = 'approved' AND c.approved_price IS NOT NULL") as $r) {
             q("UPDATE sure_devices SET `$lp` = ? WHERE id = ? AND `$lp` = ?", [fmt2(cost_price_ex_vat($r['approved_price'])), $r['device_id'], $r['approved_price']]);
         }
+    }
+    if ($v < 10) {
+        schema_v10_apply(db()); // 2.8: สถานะงานรายคน + วันหยุดบริษัท
     }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }

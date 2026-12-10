@@ -11,9 +11,12 @@ function session_boot(): void
     // cookie ผูกกับ subdomain นี้เท่านั้น (ไม่ตั้ง domain) — เว็บหลัก amnsure.co.th และ subdomain อื่นอ่าน/เขียนทับไม่ได้
     // https ใช้ชื่อขึ้นต้น __Host- ซึ่งเบราว์เซอร์บังคับว่าต้องมาจาก host นี้โดยตรงเท่านั้น
     session_name($secure ? '__Host-AMNSURESESS' : 'AMNSURESESS');
+    // 2.8: cookie มีวันหมดอายุ (= เวลาไม่ได้ใช้งานที่ระบบให้ออกเอง) แทน cookie ชั่วคราว
+    // iPhone/iPad ลบ cookie ชั่วคราวทุกครั้งที่ปิดแอปหรือ Safari ถูกปิดเบื้องหลัง → ต้องเข้าสู่ระบบใหม่บ่อย
+    $life = session_cookie_seconds();
     if (PHP_VERSION_ID >= 70300) {
         session_set_cookie_params([
-            'lifetime' => 0,
+            'lifetime' => $life,
             'path' => '/',
             'domain' => '',
             'secure' => $secure,
@@ -21,7 +24,7 @@ function session_boot(): void
             'samesite' => 'Lax',
         ]);
     } else {
-        session_set_cookie_params(0, '/; samesite=Lax', '', $secure, true);
+        session_set_cookie_params($life, '/; samesite=Lax', '', $secure, true);
     }
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
@@ -34,8 +37,36 @@ function session_boot(): void
         ini_set('session.gc_probability', '1');
         ini_set('session.gc_divisor', '100');
     }
-    ini_set('session.gc_maxlifetime', (string) (SESSION_IDLE_DEFAULT * 60 + 600));
+    ini_set('session.gc_maxlifetime', (string) ($life + 600));
     session_start();
+}
+
+/** อายุ cookie ของ session (วินาที) = เวลาไม่ได้ใช้งานที่ระบบให้ออกเอง — ต่ออายุทุกครั้งที่ใช้งาน */
+function session_cookie_seconds(): int
+{
+    $minutes = SESSION_IDLE_DEFAULT;
+    try {
+        if (app_installed()) $minutes = session_idle_minutes();
+    } catch (Throwable $e) {
+        // ยังติดตั้งไม่เสร็จ / ต่อฐานข้อมูลไม่ได้ → ใช้ค่าตั้งต้น
+    }
+    return max(5, $minutes) * 60;
+}
+
+/** ใช้งานอยู่ → ต่ออายุ cookie ของ session (ไม่เกิน 5 นาทีครั้ง) เพื่อไม่ให้หมดอายุก่อนระบบให้ออกเอง */
+function session_cookie_refresh(bool $force = false): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE || headers_sent() || !ini_get('session.use_cookies')) return;
+    if (!$force && time() - (int) ($_SESSION['ck'] ?? 0) < 300) return;
+    $_SESSION['ck'] = time();
+    $p = session_get_cookie_params();
+    setcookie(session_name(), session_id(), [
+        'expires' => time() + session_cookie_seconds() + 600,
+        'path' => $p['path'] ?: '/',
+        'secure' => is_https(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
 }
 
 function is_https(): bool
@@ -55,20 +86,23 @@ function current_user(): ?array
 
     $idleLimit = 60 * session_idle_minutes();
     if (isset($_SESSION['last_seen']) && time() - (int) $_SESSION['last_seen'] > $idleLimit) {
-        logout('idle');
+        logout_fresh('idle');
         return null;
     }
     $user = load_user($_SESSION['uid']);
     if (!$user || !$user['active'] || (int) $user['session_version'] !== (int) ($_SESSION['sv'] ?? -1)) {
-        logout('revoked');
+        logout_fresh('revoked');
         return null;
     }
     $passive = !empty($GLOBALS['__PASSIVE']); // อัปเดตอัตโนมัติ: ตรวจสิทธิ์ตามปกติ แต่ไม่นับเป็นการใช้งาน
     if (!session_record_touch((string) ($_SESSION['sid'] ?? ''), $user['id'], !$passive)) {
-        logout('kicked');
+        logout_fresh('kicked');
         return null;
     }
-    if (!$passive) $_SESSION['last_seen'] = time();
+    if (!$passive) {
+        $_SESSION['last_seen'] = time();
+        session_cookie_refresh();
+    }
     $GLOBALS['__USER'] = $user;
     return $user;
 }
@@ -118,6 +152,16 @@ function logout(string $reason = 'logout'): void
         session_destroy();
     }
     $GLOBALS['__USER'] = null;
+}
+
+/**
+ * ระบบให้ออกเอง (ไม่ได้ใช้งานนาน / ถูกสั่งออก) แล้วเริ่ม session ใหม่ทันที
+ * เพื่อให้หน้าเข้าสู่ระบบที่แสดงต่อจากนี้มีรหัสกันปลอมแบบฟอร์ม (CSRF) ที่ใช้ได้ — ไม่งั้นกดเข้าสู่ระบบครั้งแรกจะขึ้น "แบบฟอร์มหมดอายุ"
+ */
+function logout_fresh(string $reason): void
+{
+    logout($reason);
+    if (!headers_sent()) session_boot();
 }
 
 function password_policy(string $password): void

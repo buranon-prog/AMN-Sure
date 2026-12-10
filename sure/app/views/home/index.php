@@ -61,7 +61,8 @@ if (can_view_sure()) $qa[] = [url('search'), 'ค้นหา', 'search'];
       <?php foreach ($tasks as $t): $late = $t['due_date'] < today(); ?>
         <tr><td class="nowrap<?= $late ? ' neg' : '' ?>"><?= e(d($t['due_date'])) ?><?= $late ? ' (เลยกำหนด)' : '' ?></td>
           <td><a href="<?= e(url('hr.tasks', ['id' => $t['id']])) ?>"><?= e($t['title']) ?></a></td>
-          <td><?php [$l, $c] = TASK_STATUS[$t['status']]; ?><span class="badge <?= e($c) ?>"><?= e($l) ?></span></td></tr>
+          <td><?php [$l, $c] = hr_task_badge($t, true); ?><span class="badge <?= e($c) ?>"><?= e($l) ?></span>
+            <?php if (!$t['my_ack_at']): ?><div class="mt-xs"><?= post_button('hr.task_status', ['id' => $t['id'], 'status' => 'doing'], 'บันทึกงาน', ['class' => 'sm primary']) ?></div><?php endif; ?></td></tr>
       <?php endforeach; ?>
       </tbody>
     </table></div>

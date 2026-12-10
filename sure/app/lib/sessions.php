@@ -169,6 +169,8 @@ function gm_kick_session(string $sid): array
     if ($sid === ($_SESSION['sid'] ?? null)) throw new AppError('นี่คือเครื่องที่คุณใช้อยู่ — ใช้เมนู "ออกจากระบบ"');
     if ($s['ended_at'] !== null) throw new AppError('เครื่องนี้ออกจากระบบไปแล้ว');
     session_record_end($sid, 'kicked');
+    // 2.8: เครื่องที่ถูกสั่งออกอาจจดจำไว้ — ยกเลิกการจดจำทุกเครื่องของคนนี้ เข้าใหม่ต้องใส่รหัสทางอีเมล
+    trusted_devices_revoke($s['user_id']);
     return $s;
 }
 
@@ -178,7 +180,7 @@ function gm_logout_everywhere(string $userId): array
     $u = gm_target($userId);
     tx(function () use ($u) {
         q('UPDATE users SET session_version = session_version + 1, updated_at = ?, updated_by = ? WHERE id = ?', [now6(), current_user_id(), $u['id']]);
-        q("UPDATE auth_tokens SET used_at = ? WHERE user_id = ? AND purpose = 'login' AND used_at IS NULL", [now(), $u['id']]);
+        q("UPDATE auth_tokens SET used_at = ? WHERE user_id = ? AND purpose IN ('login', 'device') AND used_at IS NULL", [now(), $u['id']]);
         sessions_end_for_user($u['id'], 'kicked');
     });
     return $u;

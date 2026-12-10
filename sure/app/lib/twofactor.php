@@ -10,6 +10,8 @@ const LOGIN_CODE_MINUTES = 10;
 const LOGIN_CODE_MAX_TRIES = 5;
 const LOGIN_CODE_RESEND_SECONDS = 60;
 const LOGIN_CODE_MAX_SENDS = 5;
+const TRUSTED_DEVICE_DAYS = 30;     // 2.8: "จดจำเครื่องนี้" — ข้ามรหัสทางอีเมล 30 วัน (ยังต้องใส่รหัสผ่านทุกครั้ง)
+const TRUSTED_DEVICE_MAX = 10;      // จดจำได้ไม่เกิน 10 เครื่องต่อคน
 
 /** ปิดชั่วคราวได้ด้วย 'email_2fa' => false ใน app/config.php (กรณีส่งอีเมลไม่ได้ — แก้ผ่าน File Manager ของ cPanel) */
 function email_2fa_enabled(): bool
@@ -108,6 +110,7 @@ function complete_activation(string $token, string $password, string $confirm): 
         q('UPDATE auth_tokens SET used_at = ? WHERE id = ?', [now(), $a['token_id']]);
         q('UPDATE users SET password_hash = ?, activated_at = COALESCE(activated_at, ?), must_change_password = 0, session_version = session_version + 1, updated_at = ?, updated_by = id WHERE id = ?',
             [password_hash($password, PASSWORD_DEFAULT), now(), now6(), $a['id']]);
+        trusted_devices_revoke($a['id']);
         return one('SELECT * FROM users WHERE id = ?', [$a['id']]);
     });
 }
@@ -252,10 +255,90 @@ function complete_login(array $user): void
     $_SESSION['uid'] = $user['id'];
     $_SESSION['sv'] = (int) val('SELECT session_version FROM users WHERE id = ?', [$user['id']]);
     $_SESSION['last_seen'] = time();
+    $_SESSION['ck'] = time(); // session_regenerate_id ส่ง cookie อายุใหม่ให้แล้ว
     $_SESSION['sid'] = session_record_start($user['id']);
     unset($GLOBALS['__USER']);
     q('UPDATE users SET last_login_at = ? WHERE id = ?', [now(), $user['id']]);
     act_as($user['id']);
+}
+
+// ---------------------------------------------------------------- จดจำเครื่องนี้ (2.8)
+// ใส่รหัสทางอีเมลถูกแล้วติ๊ก "จดจำเครื่องนี้" → 30 วันต่อจากนี้ เครื่องนี้เข้าสู่ระบบด้วยอีเมล + รหัสผ่านอย่างเดียว
+// cookie เก็บ "เลขแถว.รหัสลับ" (HttpOnly · Secure · เฉพาะ subdomain นี้) — ฐานข้อมูลเก็บเฉพาะ HMAC ของรหัสลับ
+// HMAC ผูกกับ session_version: รีเซ็ต/เปลี่ยนรหัสผ่าน ปิดบัญชี หรือ GM สั่งออกทุกเครื่อง → ทุกเครื่องที่จดจำไว้ต้องยืนยันทางอีเมลใหม่
+
+function trusted_device_cookie(): string
+{
+    return is_https() ? '__Host-AMNSURETD' : 'AMNSURETD';
+}
+
+function trusted_device_hash(string $userId, int $sessionVersion, string $secret): string
+{
+    return token_hash('device|' . $userId . '|' . $sessionVersion . '|' . $secret);
+}
+
+/** [เลขแถว, รหัสลับ] จาก cookie ของเครื่องนี้ หรือ null */
+function trusted_device_cookie_value(): ?array
+{
+    $raw = $_COOKIE[trusted_device_cookie()] ?? '';
+    if (!is_string($raw) || !preg_match('/^([1-9]\d{0,17})\.([A-Za-z0-9_-]{43})$/', $raw, $m)) return null;
+    return [(int) $m[1], $m[2]];
+}
+
+function trusted_device_set_cookie(string $value, int $expires): void
+{
+    if (headers_sent()) return;
+    setcookie(trusted_device_cookie(), $value, ['expires' => $expires, 'path' => '/', 'secure' => is_https(), 'httponly' => true, 'samesite' => 'Lax']);
+}
+
+/** เครื่องนี้จดจำไว้สำหรับผู้ใช้คนนี้ และยังไม่หมดอายุ/ถูกยกเลิก */
+function trusted_device_ok(array $user): bool
+{
+    $c = trusted_device_cookie_value();
+    if (!$c) return false;
+    $t = one("SELECT secret_hash FROM auth_tokens WHERE id = ? AND user_id = ? AND purpose = 'device' AND used_at IS NULL AND expires_at > ?", [$c[0], $user['id'], now()]);
+    $sv = (int) val('SELECT session_version FROM users WHERE id = ?', [$user['id']]);
+    return $t !== null && hash_equals($t['secret_hash'], trusted_device_hash((string) $user['id'], $sv, $c[1]));
+}
+
+/** จดจำเครื่องนี้ให้ผู้ใช้ (เรียกหลังยืนยันทางอีเมลสำเร็จเท่านั้น) */
+function trusted_device_remember(string $userId): void
+{
+    $sv = (int) val('SELECT session_version FROM users WHERE id = ?', [$userId]);
+    $c = trusted_device_cookie_value();
+    if ($c) q("UPDATE auth_tokens SET used_at = ? WHERE id = ? AND user_id = ? AND purpose = 'device' AND used_at IS NULL", [now(), $c[0], $userId]);
+    $secret = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    $expires = time() + TRUSTED_DEVICE_DAYS * 86400;
+    $id = db_insert('auth_tokens', [
+        'user_id' => $userId, 'purpose' => 'device', 'secret_hash' => trusted_device_hash($userId, $sv, $secret),
+        'expires_at' => date('Y-m-d H:i:s', $expires), 'ip' => client_ip(), 'created_at' => now6(),
+    ]);
+    $old = array_column(all("SELECT id FROM auth_tokens WHERE user_id = ? AND purpose = 'device' AND used_at IS NULL AND expires_at > ? ORDER BY id DESC LIMIT 1000 OFFSET " . TRUSTED_DEVICE_MAX, [$userId, now()]), 'id');
+    if ($old) q('UPDATE auth_tokens SET used_at = ? WHERE id IN (' . implode(',', array_map('intval', $old)) . ')', [now()]);
+    trusted_device_set_cookie($id . '.' . $secret, $expires);
+}
+
+/** จำนวนเครื่องที่จดจำไว้และยังใช้ได้ */
+function trusted_devices_count(string $userId): int
+{
+    return (int) val("SELECT COUNT(*) FROM auth_tokens WHERE user_id = ? AND purpose = 'device' AND used_at IS NULL AND expires_at > ?", [$userId, now()]);
+}
+
+/**
+ * ยกเลิกทุกเครื่องที่จดจำไว้ของผู้ใช้ → ครั้งหน้าทุกเครื่องต้องใส่รหัสทางอีเมล
+ * เรียกคู่กับการเพิ่ม session_version ทุกที่ (HMAC ก็ใช้ไม่ได้อยู่แล้ว แต่ปิดแถวด้วยเพื่อให้นับจำนวนเครื่องถูก)
+ */
+function trusted_devices_revoke(string $userId): int
+{
+    return q("UPDATE auth_tokens SET used_at = ? WHERE user_id = ? AND purpose = 'device' AND used_at IS NULL", [now(), $userId])->rowCount();
+}
+
+/** ผู้ใช้กด "ลืมทุกเครื่อง" เอง: ยกเลิกทุกเครื่อง + ลบ cookie ของเครื่องนี้ */
+function trusted_devices_forget(string $userId): int
+{
+    $n = trusted_devices_revoke($userId);
+    if (trusted_device_cookie_value()) trusted_device_set_cookie('', time() - 42000);
+    return $n;
 }
 
 // ---------------------------------------------------------------- หน้าตาอีเมล

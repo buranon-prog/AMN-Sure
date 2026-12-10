@@ -248,6 +248,7 @@ function c_hr_tasks(): void
         if (!$all && $edit['user_id'] !== $uid && !isset($edit['members'][$uid])) $uid = $edit['user_id'];
     }
     render('hr/tasks', ['title' => 'งาน & ปฏิทิน', 'uid' => $uid, 'all' => $all, 'month' => $month, 'events' => hr_calendar($uid, $month),
+        'holidays' => hr_holidays_between($from, $to), 'canHolidays' => can_manage_holidays(),
         'tasks' => hr_tasks($uid, $from, $to), 'edit' => $edit, 'showForm' => $edit !== null || get('new') === '1', 'people' => is_gm() ? hr_people() : [],
         'memberOptions' => hr_member_options(), 'assignPeople' => hr_member_options()]);
 }
@@ -261,10 +262,18 @@ function c_hr_post_task(): void
     redirect('hr.tasks', ['month' => substr($t['due_date'], 0, 7), 'user' => $t['user_id'] === current_user_id() ? null : $t['user_id']]);
 }
 
+/** 2.8: คนในงานกดสถานะของตัวเอง — doing = "บันทึกงาน" (รับทราบ) · done = "เสร็จแล้ว" · undo = ยกเลิกเสร็จ */
 function c_hr_post_task_status(): void
 {
-    hr_task_status((int) post('id', 0), (string) post('status', ''));
-    flash('success', 'อัปเดตสถานะงานแล้ว');
+    $action = ['doing' => 'ack', 'ack' => 'ack', 'done' => 'done', 'undo' => 'undo'][(string) post('status', '')] ?? '';
+    $r = hr_task_mark((int) post('id', 0), $action);
+    if ($action === 'ack') {
+        flash('success', 'บันทึกงานแล้ว — สถานะของคุณ: กำลังทำ');
+    } elseif ($action === 'done') {
+        flash('success', $r['status'] === 'done' ? 'เสร็จงานแล้ว 🎉' : 'บันทึกว่าคุณทำเสร็จแล้ว — รอผู้ร่วมงานอีก ' . $r['left'] . ' คนกดเสร็จ');
+    } else {
+        flash('success', 'ยกเลิกสถานะเสร็จแล้ว — สถานะของคุณกลับเป็น กำลังทำ');
+    }
     redirect_back('hr.tasks');
 }
 
@@ -273,6 +282,45 @@ function c_hr_post_task_delete(): void
     hr_task_delete((int) post('id', 0));
     flash('success', 'ลบงานแล้ว');
     redirect('hr.tasks');
+}
+
+// ---------------------------------------------------------------- วันหยุดบริษัท (2.8)
+
+function c_hr_holidays(): void
+{
+    $year = (int) get('year', date('Y'));
+    if ($year < 2000 || $year > 2100) $year = (int) date('Y');
+    $edit = null;
+    if (($id = (int) get('id', 0)) > 0 && can_manage_holidays()) {
+        $edit = one('SELECT * FROM hr_holidays WHERE id = ?', [$id]);
+        if (!$edit) throw new NotFoundError('ไม่พบวันหยุด');
+        $year = (int) substr($edit['holiday_date'], 0, 4);
+    }
+    render('hr/holidays', ['title' => 'วันหยุดบริษัท', 'year' => $year, 'rows' => hr_holidays_year($year), 'edit' => $edit,
+        'canManage' => can_manage_holidays(), 'admins' => hr_holiday_admins(), 'people' => is_gm() ? hr_member_options() : []]);
+}
+
+function c_hr_post_holiday(): void
+{
+    $id = (int) post('id', 0) ?: null;
+    $n = hr_holiday_save($id, $_POST);
+    $date = (string) post('holiday_date', '');
+    flash('success', $id ? 'แก้วันหยุดแล้ว' : 'เพิ่มวันหยุด ' . $n . ' วันแล้ว — ขึ้นในปฏิทินของทุกคน และแจ้งเตือนทุกคน 1 วันก่อนหยุด');
+    redirect('hr.holidays', ['year' => preg_match('/^\d{4}/', $date) ? substr($date, 0, 4) : date('Y')]);
+}
+
+function c_hr_post_holiday_delete(): void
+{
+    $h = hr_holiday_delete((int) post('id', 0));
+    flash('success', 'ลบวันหยุด ' . $h['name'] . ' (' . d($h['holiday_date']) . ') แล้ว');
+    redirect('hr.holidays', ['year' => substr($h['holiday_date'], 0, 4)]);
+}
+
+function c_hr_post_holiday_admins(): void
+{
+    hr_holiday_admins_set((array) ($_POST['admins'] ?? []));
+    flash('success', 'บันทึกผู้ดูแลวันหยุดแล้ว');
+    redirect('hr.holidays');
 }
 
 // ---------------------------------------------------------------- Goal / KPI (GM)

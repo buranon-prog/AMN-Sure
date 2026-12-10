@@ -17,7 +17,8 @@ function c_auth_post_login(): void
         flash('error', $r['error']);
         redirect('auth.login');
     }
-    if (!email_2fa_enabled()) {
+    // 2.8: เครื่องที่จดจำไว้ (ยืนยันทางอีเมลแล้วภายใน 30 วัน) ไม่ต้องใส่รหัสทางอีเมลซ้ำ
+    if (!email_2fa_enabled() || trusted_device_ok($r['user'])) {
         complete_login($r['user']);
         redirect_after_login();
     }
@@ -44,7 +45,10 @@ function c_auth_verify(): void
 function c_auth_post_verify(): void
 {
     $err = verify_login_code((string) ($_POST['code'] ?? ''));
-    if ($err === null) redirect_after_login();
+    if ($err === null) {
+        if (post('remember') === '1') trusted_device_remember((string) current_user_id());
+        redirect_after_login();
+    }
     flash('error', $err);
     redirect(pending_login() ? 'auth.verify' : 'auth.login');
 }
@@ -102,7 +106,21 @@ function c_auth_post_logout(): void
 
 function c_auth_password(): void
 {
-    render('auth/password', ['title' => 'เปลี่ยนรหัสผ่าน', 'forced' => (int) current_user()['must_change_password'] === 1]);
+    $uid = (string) current_user_id();
+    render('auth/password', [
+        'title' => 'เปลี่ยนรหัสผ่าน',
+        'forced' => (int) current_user()['must_change_password'] === 1,
+        'devices' => trusted_devices_count($uid),
+        'thisTrusted' => trusted_device_ok(current_user()),
+    ]);
+}
+
+/** 2.8: ลืมทุกเครื่องที่จดจำไว้ (เช่น ทำโทรศัพท์หาย) — ครั้งหน้าทุกเครื่องต้องใส่รหัสทางอีเมล */
+function c_auth_post_forget_devices(): void
+{
+    $n = trusted_devices_forget((string) current_user_id());
+    flash('success', $n > 0 ? "ยกเลิกการจดจำ $n เครื่องแล้ว — ครั้งหน้าทุกเครื่องต้องใส่รหัสทางอีเมล" : 'ไม่มีเครื่องที่จดจำไว้');
+    redirect('auth.password');
 }
 
 function c_auth_post_password(): void

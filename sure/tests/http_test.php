@@ -27,7 +27,7 @@ function section($n) { echo "\n▶ $n\n"; }
 
 class Client
 {
-    public $base; public $jar; public $csrf = ''; public $name; public $afterLogin = '';
+    public $base; public $jar; public $csrf = ''; public $name; public $afterLogin = ''; public $skippedCode = false;
     public $last = ['status' => 0, 'body' => '', 'location' => null, 'headers' => ''];
     function __construct($base, $jar, $name) { $this->base = $base; $this->jar = $jar; $this->name = $name; @unlink($jar); }
     function req($method, $path, $data = null)
@@ -87,17 +87,26 @@ class Client
     /** มีข้อความแจ้งสำเร็จที่ขึ้นต้นด้วย $text (ในบรรดาข้อความทั้งหมดที่ค้างอยู่) */
     function flashHas($text) { preg_match_all('/class="flash success">([^<]*)/', $this->last['body'], $m); foreach ($m[1] as $f) if (strpos(html_entity_decode($f), $text) === 0) return true; return false; }
     /** เข้าสู่ระบบ 2 ขั้นตอน: อีเมล + รหัสผ่าน → อ่านรหัส 6 หลักจากอีเมล → ใส่รหัส */
-    function login($email, $pw)
+    function login($email, $pw, $remember = false)
     {
         global $MAILDIR;
+        $this->skippedCode = false;
         $this->get('auth.login');
         $t = microtime(true);
         $r = $this->post('auth.login', ['login' => $email, 'password' => $pw]);
-        if (strpos((string) $r['location'], 'r=auth.verify') === false) return false;
+        $loc = (string) $r['location'];
+        if ($loc !== '' && strpos($loc, 'r=auth.') === false) {
+            // เครื่องที่จดจำไว้: ไม่ต้องใส่รหัสทางอีเมล
+            $this->skippedCode = true;
+            $this->afterLogin = $loc;
+            $this->follow();
+            return true;
+        }
+        if (strpos($loc, 'r=auth.verify') === false) return false;
         $code = mailbox_code(mailbox_latest($MAILDIR, mb_strtolower($email), $t));
         if (!$code) return false;
         $this->get('auth.verify');
-        $r = $this->post('auth.verify', ['code' => $code]);
+        $r = $this->post('auth.verify', ['code' => $code] + ($remember ? ['remember' => '1'] : []));
         $this->afterLogin = (string) $r['location'];
         if ($this->afterLogin === '' || strpos($this->afterLogin, 'r=auth.') !== false) return false;
         $this->follow();
@@ -863,7 +872,23 @@ if (!$isGm) {
     $tid = $mm[1] ?: ($mm[2] ?? '');
     $e->get('hr.tasks');
     ok(strpos($e->last['body'], 'งานจาก GM ' . $suffix) !== false && strpos($e->last['body'], 'class="cal"') !== false, 'งานเด้งลงปฏิทินของพนักงาน');
+    // 2.8: งานที่ได้รับมอบหมาย → กด "บันทึกงาน" (รับทราบ) → กำลังทำ → "เสร็จแล้ว"
+    $e->get('home');
+    ok(strpos($e->last['body'], 'รอบันทึกงาน') !== false && strpos($e->last['body'], '>บันทึกงาน</button>') !== false, 'หน้าแรก: งานที่ยังไม่กดรับทราบมีป้าย "รอบันทึกงาน" + ปุ่มบันทึกงาน');
+    $e->get('hr.tasks', ['id' => $tid]);
+    ok(strpos($e->last['body'], 'งานนี้ยังรอคุณรับทราบ') !== false && strpos($e->last['body'], 'name="status" value="doing"') !== false
+        && strpos($e->last['body'], 'name="status" value="done"') === false && strpos($e->last['body'], 'ยังไม่เริ่ม') === false, 'หน้างาน: มีแค่ปุ่ม "บันทึกงาน" (ยังกดเสร็จไม่ได้ ไม่มี "ยังไม่เริ่ม")');
+    $e->post('hr.task_status', ['id' => $tid, 'status' => 'doing']);
+    $e->follow();
+    ok($e->flashHas('บันทึกงานแล้ว'), 'กด "บันทึกงาน" → สถานะกำลังทำ');
+    $e->get('hr.tasks', ['id' => $tid]);
+    ok(strpos($e->last['body'], 'name="status" value="done"') !== false && strpos($e->last['body'], 'name="status" value="doing"') === false, 'บันทึกงานแล้ว → เหลือปุ่ม "เสร็จแล้ว"');
+    $e->post('hr.task_status', ['id' => $tid, 'status' => 'doing']);
+    $e->follow();
+    ok($e->flashError() === 'บันทึกงานนี้ไว้แล้ว', 'กดบันทึกงานซ้ำไม่ได้');
     $e->post('hr.task_status', ['id' => $tid, 'status' => 'done']);
+    $e->follow();
+    ok($e->flashHas('เสร็จงานแล้ว'), 'กด "เสร็จแล้ว" → งานเสร็จ');
     // 2.1: ผู้รับผิดชอบร่วม
     // ผู้ร่วม = GM (viewer ถูกปิดบัญชีไปแล้วในเทสช่วงต้น)
     $m->get('users');
@@ -876,6 +901,20 @@ if (!$isGm) {
     ok(strpos($m->last['body'], 'งานร่วม ' . $suffix) !== false && strpos($m->last['body'], 'งานร่วม</span> เจ้าของงาน ทดสอบ staff') !== false, 'ผู้รับผิดชอบร่วมเห็นงานในตารางและปฏิทินของตัวเอง');
     $m->get('notifications');
     ok(strpos($m->last['body'], 'งานร่วม: งานร่วม ' . $suffix) !== false, 'ผู้รับผิดชอบร่วมได้รับแจ้งเตือน');
+    // 2.8: งานร่วม — ทุกคนกดเสร็จครบงานจึงเสร็จ
+    $m->get('hr.tasks');
+    preg_match('/r=hr\.tasks&amp;id=(\d+)[^"]*"><b>งานร่วม ' . preg_quote($suffix, '/') . '/', $m->last['body'], $sm);
+    $stid = $sm[1] ?? '';
+    $m->get('hr.tasks', ['id' => $stid]);
+    ok(strpos($m->last['body'], 'งานนี้ยังรอคุณรับทราบ') !== false && strpos($m->last['body'], 'tp tp-doing') !== false && strpos($m->last['body'], 'tp tp-todo') !== false, 'ผู้ร่วมงานเห็นปุ่มบันทึกงาน + ความคืบหน้ารายคน');
+    $m->post('hr.task_status', ['id' => $stid, 'status' => 'done']);
+    $m->follow();
+    ok($m->flashHas('บันทึกว่าคุณทำเสร็จแล้ว — รอผู้ร่วมงานอีก 1 คน'), 'ผู้ร่วมกดเสร็จ → รอเจ้าของงานกดเสร็จด้วย');
+    $e->get('hr.tasks', ['id' => $stid]);
+    ok(strpos($e->last['body'], 'ความคืบหน้า 1/2 คนเสร็จ') !== false, 'เจ้าของงานเห็นว่าผู้ร่วมเสร็จแล้ว 1/2');
+    $e->post('hr.task_status', ['id' => $stid, 'status' => 'done']);
+    $e->follow();
+    ok($e->flashHas('เสร็จงานแล้ว'), 'ทุกคนกดเสร็จครบ → งานเสร็จ');
     // 2.1: อัปเดตอัตโนมัติ
     $e->get('home');
     ok(strpos($e->last['body'], 'data-live-url="?r=live"') !== false && strpos($e->last['body'], 'name="csrf-token"') !== false, 'หน้าเว็บเปิดระบบอัปเดตอัตโนมัติ');
@@ -1095,6 +1134,94 @@ $y->get('hr.tasks', ['month' => substr($today, 0, 7)]);
 ok($y->last['status'] === 303 && strpos((string) $y->last['location'], 'auth.login') !== false, 'ยังไม่เข้าสู่ระบบ → ไปหน้าเข้าสู่ระบบ');
 ok($y->login($mUser, $mPass) && strpos($y->afterLogin, '?r=hr.tasks&month=' . substr($today, 0, 7)) === 0, 'เข้าสู่ระบบแล้วกลับไปหน้าที่ตั้งใจเปิด');
 $y->logout();
+
+section('v2.8: จดจำเครื่องนี้ 30 วัน (ไม่ต้องใส่รหัสทางอีเมลทุกครั้ง) + cookie ไม่หายเมื่อปิดแอป');
+/** cookie ใน cookie jar ของ curl → [ชื่อ => วันหมดอายุ (0 = cookie ชั่วคราว)] */
+$jarCookies = function (string $jar): array {
+    $out = [];
+    foreach (@file($jar) ?: [] as $line) {
+        $line = preg_replace('/^#HttpOnly_/', '', rtrim($line, "\r\n"));
+        if ($line === '' || $line[0] === '#') continue;
+        $f = explode("\t", $line);
+        if (count($f) >= 7) $out[$f[5]] = (int) $f[4];
+    }
+    return $out;
+};
+$d = new Client($base, "$tmp/dev.txt", 'device');
+$d->get('auth.login');
+$d->post('auth.login', ['login' => $su, 'password' => $sp]);
+$d->follow();
+ok(strpos($d->last['body'], 'name="remember"') !== false && strpos($d->last['body'], 'จดจำเครื่องนี้ 30 วัน') !== false, 'หน้าใส่รหัสทางอีเมลมีตัวเลือก "จดจำเครื่องนี้ 30 วัน" (ไม่ติ๊กไว้ก่อน)');
+ok(strpos($d->last['body'], 'name="remember" value="1" checked') === false, 'ตัวเลือกจดจำเครื่องไม่ได้ติ๊กไว้ให้');
+$d = new Client($base, "$tmp/dev.txt", 'device');
+ok($d->login($su, $sp, true) && !$d->skippedCode, 'ครั้งแรก: ใส่รหัสทางอีเมล + ติ๊กจดจำเครื่องนี้');
+$jc = $jarCookies("$tmp/dev.txt");
+$sessName = isset($jc['__Host-AMNSURESESS']) ? '__Host-AMNSURESESS' : 'AMNSURESESS';
+$tdName = isset($jc['__Host-AMNSURETD']) ? '__Host-AMNSURETD' : 'AMNSURETD';
+ok(($jc[$sessName] ?? 0) > time() + 3600, 'cookie ของ session มีวันหมดอายุ (ปิดแอป/Safari แล้วเปิดใหม่ยังอยู่ในระบบ)');
+ok(($jc[$tdName] ?? 0) > time() + 29 * 86400 && ($jc[$tdName] ?? 0) < time() + 31 * 86400, 'cookie จดจำเครื่องอายุ 30 วัน');
+$d->get('auth.password');
+ok(strpos($d->last['body'], 'เครื่องที่จดจำไว้') !== false && strpos($d->last['body'], '(รวมเครื่องนี้)') !== false, 'หน้าเปลี่ยนรหัสผ่าน: เห็นจำนวนเครื่องที่จดจำไว้');
+$d->logout();
+ok($d->login($su, $sp) && $d->skippedCode, 'ครั้งต่อไป: ใส่แค่อีเมล + รหัสผ่าน ไม่ต้องรอรหัสทางอีเมล');
+$d2 = new Client($base, "$tmp/dev2.txt", 'device2');
+ok($d2->login($su, $sp) && !$d2->skippedCode, 'เครื่องอื่นที่ไม่ได้จดจำ → ยังต้องใส่รหัสทางอีเมล');
+$d2->logout();
+ok($d2->login($su, $sp) && !$d2->skippedCode, 'ไม่ติ๊กจดจำ → ครั้งต่อไปก็ยังต้องใส่รหัสทางอีเมล');
+$d2->logout();
+$d->post('auth.login', ['login' => $su, 'password' => 'WrongPass999']);
+$d->follow();
+ok($d->flashError() === 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'เครื่องที่จดจำไว้ก็ยังต้องใส่รหัสผ่านถูก');
+$d->login($su, $sp);
+$d->post('auth.forget_devices', []);
+$d->follow();
+ok($d->flashHas('ยกเลิกการจดจำ 1 เครื่องแล้ว'), 'กด "ลืมทุกเครื่อง"');
+$d->logout();
+ok($d->login($su, $sp) && !$d->skippedCode, 'ลืมเครื่องแล้ว → ต้องใส่รหัสทางอีเมลอีกครั้ง');
+$d->logout();
+if ($isGm) {
+    $d = new Client($base, "$tmp/dev.txt", 'device');
+    $d->login($su, $sp, true);
+    $d->logout();
+    $m->post('gm.logout_all', ['id' => $sid]);
+    ok($d->login($su, $sp) && !$d->skippedCode, 'GM สั่งออกทุกเครื่อง → เครื่องที่จดจำไว้ต้องใส่รหัสทางอีเมลใหม่');
+    $d->logout();
+    // staff ($e) ถูกสั่งออกด้วย → เข้าใหม่
+    $okRe = $e->login($su, $sp);
+    if (!$okRe) { $e->follow(); echo '    (debug) ' . $e->last['status'] . ' ' . $e->last['location'] . ' ' . $e->flashError() . "\n"; }
+    ok($okRe, 'พนักงานเข้าสู่ระบบใหม่หลัง GM สั่งออกทุกเครื่อง');
+}
+
+section('v2.8: วันหยุดบริษัท + ผู้ดูแลวันหยุด');
+$hy = (string) ((int) date('Y') + 1);
+$e->get('hr.holidays');
+$e->okPage('hr.holidays (พนักงาน)');
+ok(strpos($e->last['body'], 'name="holiday_date"') === false, 'พนักงานทั่วไปดูวันหยุดได้ แต่ไม่มีฟอร์มเพิ่ม');
+$e->post('hr.holiday', ['name' => 'ทดสอบ', 'holiday_date' => $hy . '-12-28']);
+ok($e->last['status'] === 403, 'พนักงานทั่วไปเพิ่มวันหยุดไม่ได้');
+$e->get('hr.tasks');
+ok(strpos($e->last['body'], 'r=hr.holidays') !== false, 'หน้าปฏิทินมีลิงก์วันหยุดบริษัท');
+if ($isGm) {
+    $m->get('hr.holidays');
+    $m->okPage('hr.holidays (GM)');
+    ok(strpos($m->last['body'], 'name="holiday_date"') !== false && strpos($m->last['body'], 'name="admins[]"') !== false, 'GM: ฟอร์มเพิ่มวันหยุด + เลือกผู้ดูแลวันหยุด');
+    $m->post('hr.holiday_admins', ['admins' => [$sid]]);
+    $m->follow();
+    ok($m->flashHas('บันทึกผู้ดูแลวันหยุดแล้ว'), 'GM แต่งตั้งพนักงานเป็นผู้ดูแลวันหยุด');
+    $e->post('hr.holiday', ['name' => 'หยุดทดสอบ ' . $suffix, 'holiday_date' => $hy . '-12-28', 'end_date' => $hy . '-12-29']);
+    $e->follow();
+    ok($e->flashHas('เพิ่มวันหยุด 2 วันแล้ว'), 'ผู้ดูแลวันหยุดเพิ่มวันหยุด (ช่วง 2 วัน)');
+    $m->get('hr.tasks', ['month' => $hy . '-12']);
+    ok(strpos($m->last['body'], 'class="ev holiday"') !== false && strpos($m->last['body'], 'หยุดทดสอบ ' . $suffix) !== false && strpos($m->last['body'], ' holiday"') !== false, 'วันหยุดขึ้นในปฏิทินของคนอื่นด้วย');
+    $e->get('hr.holidays', ['year' => $hy]);
+    preg_match_all('/name="id" value="(\d+)"><button type="submit" class="btn sm danger">ลบ/', $e->last['body'], $hids);
+    foreach ($hids[1] as $hid) $e->post('hr.holiday_delete', ['id' => $hid]);
+    $e->get('hr.holidays', ['year' => $hy]);
+    ok(count($hids[1]) === 2 && strpos($e->last['body'], '<b>หยุดทดสอบ ' . $suffix) === false && $e->flashHas('ลบวันหยุด หยุดทดสอบ'), 'ผู้ดูแลลบวันหยุดได้');
+    $m->post('hr.holiday_admins', []);
+    $e->post('hr.holiday', ['name' => 'ทดสอบ', 'holiday_date' => $hy . '-12-28']);
+    ok($e->last['status'] === 403, 'GM เอาออกจากผู้ดูแล → เพิ่มวันหยุดไม่ได้แล้ว');
+}
 
 section('ล้างข้อมูลที่ test สร้าง (Manager ลบ) — รันซ้ำได้');
 if (!empty($newDev)) {

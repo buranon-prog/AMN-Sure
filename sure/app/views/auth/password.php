@@ -11,3 +11,16 @@
     <div class="form-actions"><button class="btn primary" type="submit">บันทึกรหัสผ่านใหม่</button></div>
   </form>
 </div>
+<?php if (!$forced): ?>
+<div class="card narrow">
+  <h2>เครื่องที่จดจำไว้</h2>
+  <p class="muted">เครื่องที่ติ๊ก "จดจำเครื่องนี้" ตอนใส่รหัสทางอีเมล เข้าสู่ระบบด้วยอีเมล + รหัสผ่านได้เลย <?= (int) TRUSTED_DEVICE_DAYS ?> วัน
+    · เปลี่ยนรหัสผ่านแล้ว เครื่องอื่นต้องยืนยันทางอีเมลใหม่</p>
+  <p><b><?= (int) $devices ?></b> เครื่อง<?= $thisTrusted ? ' (รวมเครื่องนี้)' : '' ?></p>
+  <?php if ($devices > 0): ?>
+    <form method="post" action="<?= e(url('auth.forget_devices')) ?>" class="inline" data-confirm="ยกเลิกการจดจำทุกเครื่อง? ครั้งหน้าทุกเครื่องต้องใส่รหัสทางอีเมล">
+      <?= csrf_field() ?><button type="submit" class="btn">ลืมทุกเครื่อง</button>
+    </form>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
