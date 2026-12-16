@@ -12,8 +12,8 @@ $val = function ($v) { return $v === null || $v === '' ? '<span class="muted">�
 <div class="page-head">
   <div><h1><?= e($i['code']) ?></h1><div class="sub"><?= insp_status_badge($i['status']) ?> <?= e($i['clinic']) ?> · รับแจ้ง <?= e(d($i['received_date'])) ?><?= $i['device_id'] ? ' · เครื่องใน SURE: <a href="' . e(url('devices.edit', ['id' => $i['device_id']])) . '">' . e($i['device_id']) . '</a>' : '' ?></div></div>
   <div class="actions">
-    <?php if ($i['status'] === 'se' && can_se_cost()): ?><a class="btn primary" href="<?= e(url('secost.edit', ['id' => $id])) ?>">กรอกรายการ Cost sheet (Service Engineer)</a><?php elseif (!empty($i['se_submitted_at']) && can_se_cost() && !is_manager()): ?><a class="btn" href="<?= e(url('secost.edit', ['id' => $id])) ?>">รายการที่ส่ง (Service Engineer)</a><?php endif; ?>
-    <?php if (is_manager() && in_array($i['status'], ['ready', 'costing', 'submitted', 'approved'], true)): ?><a class="btn primary" href="<?= e(url('cost.edit', ['id' => $id])) ?>"><?= $cost ? 'เปิด Cost sheet' : 'เริ่มทำ Cost sheet' ?></a><?php endif; ?>
+    <?php if ($i['status'] === 'se' && can_se_cost()): ?><a class="btn primary" href="<?= e(url('secost.edit', ['id' => $id])) ?>">กรอกรายการ Cost sheet (Service Engineer)</a><?php elseif (!empty($i['se_submitted_at']) && can_se_cost() && !can_cost()): ?><a class="btn" href="<?= e(url('secost.edit', ['id' => $id])) ?>">รายการที่ส่ง (Service Engineer)</a><?php endif; ?>
+    <?php if (can_cost() && in_array($i['status'], ['ready', 'costing', 'submitted', 'approved'], true)): ?><a class="btn primary" href="<?= e(url('cost.edit', ['id' => $id])) ?>"><?= $cost ? 'เปิด Cost sheet' : 'เริ่มทำ Cost sheet' ?></a><?php endif; ?>
   </div>
 </div>
 

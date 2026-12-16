@@ -1,10 +1,26 @@
 <div class="page-head"><div><h1>ตั้งค่าเครื่องมือสอง</h1><div class="sub">GM</div></div></div>
-<form method="post" action="<?= e(url('cost.settings')) ?>" class="card narrow-left">
+<form method="post" action="<?= e(url('cost.settings')) ?>" class="card" id="cost-members">
   <?= csrf_field() ?>
-  <h2>ผู้อนุมัติ Cost sheet</h2>
-  <p class="muted">อนุมัติราคา และลงราคาจริงหลังซ่อม · <b>GM เป็นผู้อนุมัติด้วยโดยอัตโนมัติ</b> (ไม่ต้องตั้ง)</p>
-  <?= f_select('approver_id', 'ผู้อนุมัติ', $managers, $approver, ['required' => true, 'blank' => '— เลือก Manager —']) ?>
-  <div class="form-actions"><button class="btn primary" type="submit">บันทึก</button></div>
+  <h2>ผู้รับผิดชอบ Cost sheet</h2>
+  <p class="muted">เลือกได้หลายคน (Manager) — <b>เห็น Cost sheet · ใส่ราคาประเมิน / ราคาจริง · อนุมัติ</b> · Manager ที่ไม่ได้เลือก <b>ไม่เห็น Cost sheet</b> · GM ทำได้เสมอ (ไม่ต้องเลือก)</p>
+  <div class="check-list">
+  <?php foreach ($managers as $uid => $name): $cid = 'cm_' . substr(md5($uid), 0, 8); ?>
+    <label for="<?= e($cid) ?>"><input type="checkbox" id="<?= e($cid) ?>" name="members[]" value="<?= e($uid) ?>"<?= isset($costMembers[$uid]) ? ' checked' : '' ?>> <?= e($name) ?></label>
+  <?php endforeach; ?>
+  </div>
+  <div class="form-actions"><button class="btn primary" type="submit">บันทึกผู้รับผิดชอบ Cost sheet</button></div>
+</form>
+<form method="post" action="<?= e(url('cost.se_members')) ?>" class="card" id="se-members">
+  <?= csrf_field() ?>
+  <h2>ผู้กรอก Cost sheet (Service Engineer)</h2>
+  <p class="muted">คนที่เลือกกรอกรายการอุปกรณ์ / Part No. / ข้อมูลเบื้องต้น (ไม่มีราคา) ก่อนทำ Cost sheet และได้แจ้งเตือนเมื่อมีงานส่งมา · <b>แยกจากผู้รับผิดชอบงาน Inspect ด้านล่าง</b> (ไม่ได้สิทธิ์งาน Inspect ไปด้วย)
+    · ยังไม่ได้เลือกใคร → แจ้งผู้รับผิดชอบ Cost sheet + GM ให้กรอกแทน</p>
+  <div class="check-list">
+  <?php foreach ($people as $uid => $name): $cid = 'sm_' . substr(md5($uid), 0, 8); ?>
+    <label for="<?= e($cid) ?>"><input type="checkbox" id="<?= e($cid) ?>" name="members[]" value="<?= e($uid) ?>"<?= isset($seMembers[$uid]) ? ' checked' : '' ?>> <?= e($name) ?></label>
+  <?php endforeach; ?>
+  </div>
+  <div class="form-actions"><button class="btn primary" type="submit">บันทึกผู้กรอก</button></div>
 </form>
 <form method="post" action="<?= e(url('cost.insp_roles')) ?>" class="card" id="insp-roles">
   <?= csrf_field() ?>
@@ -44,8 +60,8 @@
     <li><b>งาน Inspect</b> — ผู้รับผิดชอบประจำตำแหน่งด้านบน (ทุกตำแหน่งกรอกได้ทุกขั้น) และ Manager ทุกคน · คนอื่นเห็นแค่แคตตาล็อกเครื่องที่ตรวจเสร็จแล้วและยังไม่ขาย</li>
     <li><b>ส่งไปทำ Cost sheet</b> — ผู้รับผิดชอบกรอกขั้น 4 ให้ครบทุกช่องแล้วกดส่ง (บันทึกบางส่วนไว้ให้อีกแผนกกรอกต่อได้)</li>
     <li><b>ลบงาน Inspect</b> — GM เท่านั้น · ลบแล้วรหัสงานที่ใหม่กว่าในปีเดียวกันเลื่อนขึ้นมาแทน</li>
-    <li><b>Cost sheet</b> — Manager และ GM เท่านั้น (ดูและกรอกราคาประเมิน)</li>
-    <li><b>อนุมัติราคา + ราคาจริง</b> — ผู้อนุมัติที่เลือกด้านบน และ GM</li>
+    <li><b>Cost sheet (Service Engineer)</b> — ผู้กรอกที่เลือกด้านบน (ไม่มีราคา · ไม่เห็นราคา) · ผู้รับผิดชอบ Cost sheet / GM กรอกแทนได้</li>
+    <li><b>Cost sheet</b> — ผู้รับผิดชอบ Cost sheet ที่เลือกด้านบน และ GM เท่านั้น: ดู · ใส่ราคาประเมิน / ราคาจริง · อนุมัติ · PDF · แนบเอกสารที่เซ็น</li>
     <li><b>ความต้องการลูกค้า</b> — ทุกคนเห็น · ผู้บันทึกที่เลือกด้านบน และ GM เพิ่ม / แก้ / ลบ</li>
   </ul>
 </div>

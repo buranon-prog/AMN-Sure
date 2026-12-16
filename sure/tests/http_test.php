@@ -593,6 +593,11 @@ if ($m->last['status'] !== 200) {
     ok($m2->last['status'] === 403, 'Manager คนอื่นรีเซ็ตรหัสผ่าน GM → 403');
     $m2->post('gm.logout_all', ['id' => $gmId]);
     ok($m2->last['status'] === 403, 'Manager คนอื่นสั่ง GM ออกจากระบบ → 403');
+    // 2.11: Cost sheet เห็นเฉพาะผู้รับผิดชอบที่ GM เลือก + GM
+    $m2->get('cost');
+    ok($m2->last['status'] === 403, '2.11: Manager ที่ไม่ได้รับมอบหมาย เปิด Cost sheet → 403');
+    $m2->get('home');
+    ok(strpos($m2->last['body'], 'href="?r=cost"') === false && strpos($m2->last['body'], 'href="?r=secost"') === false, '2.11: Manager ที่ไม่ได้รับมอบหมาย ไม่มีเมนู Cost sheet');
     $e->get('gm');
     ok($e->last['status'] === 403, 'พนักงานเปิดหน้า GM → 403');
     $m->get('home');
@@ -663,6 +668,14 @@ if (!$isGm) {
     $m->post('cost.insp_roles', ['roles' => $withMe]);
     $m->follow();
     ok($m->flashHas('บันทึกผู้รับผิดชอบงาน Inspect แล้ว') && preg_match('/value="' . preg_quote($sid, '/') . '" checked/', $m->last['body']) === 1, 'GM ใส่พนักงานเป็น Service Engineer ประจำตำแหน่ง');
+    // 2.11: ผู้กรอก Cost sheet (Service Engineer) แยกจากตำแหน่ง Inspect — เก็บค่าเดิมไว้คืนทีหลัง
+    $m->get('cost.settings');
+    preg_match_all('/id="sm_[0-9a-f]{8}" name="members\[\]" value="([0-9a-f-]{36})" checked/', $m->last['body'], $smm);
+    $origSe = array_values(array_diff($smm[1], [$sid]));
+    preg_match_all('/id="cm_[0-9a-f]{8}" name="members\[\]" value="([0-9a-f-]{36})" checked/', $m->last['body'], $cmm2);
+    $origCostMembers = $cmm2[1];
+    ok(strpos($m->last['body'], 'id="cost-members"') !== false && strpos($m->last['body'], 'id="se-members"') !== false, '2.11: ตั้งค่า: ผู้รับผิดชอบ Cost sheet (หลายคน) + ผู้กรอก Cost sheet (Service Engineer)');
+    $m->post('cost.se_members', ['members' => $origSe]);
     $m->get('users.edit', ['id' => $sid]);
     ok(strpos($m->last['body'], 'อยู่ในตำแหน่ง: <b>Service Engineer</b>') !== false, 'หน้าบัญชีผู้ใช้แสดงตำแหน่ง');
     $e->get('notifications');
@@ -682,6 +695,13 @@ if (!$isGm) {
     ok(strpos((string) $e->flashSuccess(), 'บันทึกขั้นที่ 2') === 0, 'Service Engineer ลงข้อมูลเครื่อง (ขั้น 2) แทน Sales Co ได้');
     $e->get('home');
     ok(strpos($e->last['body'], 'งาน Inspect ที่รอขั้นของฉัน') !== false, 'หน้าแรก: งาน Inspect ที่รอขั้นของฉัน');
+    $e->get('secost');
+    ok($e->last['status'] === 403, '2.11: Service Engineer ในงาน Inspect ยังไม่ได้เป็นผู้กรอก Cost sheet (SE) → เปิดไม่ได้ (แยกกัน)');
+    $e->post('cost.se_members', ['members' => [$sid]]);
+    ok($e->last['status'] === 403, 'พนักงานเลือกผู้กรอก Cost sheet (SE) เองไม่ได้');
+    $m->post('cost.se_members', ['members' => array_merge($origSe, [$sid])]);
+    $m->follow();
+    ok($m->flashHas('บันทึกผู้กรอก Cost sheet (Service Engineer) แล้ว'), '2.11: GM เลือกพนักงานเป็นผู้กรอก Cost sheet (Service Engineer)');
     $e->get('inspect', ['mine' => 1]);
     ok(strpos($e->last['body'], 'คลินิกทดสอบ ' . $suffix) !== false, 'งานขึ้นใน "งานของฉัน"');
     $e->post('inspect.step', ['id' => $iid, 'step' => 3, 'visit_date' => $today, 'backend_condition' => 'ใช้งานได้ 80%']);
@@ -726,6 +746,9 @@ if (!$isGm) {
     ok(strpos($m->last['body'], '<option value="all" selected>ทั้งหมด</option>') !== false && strpos($m->last['body'], 'คลินิกทดสอบ ' . $suffix) !== false, 'ตัวกรองสถานะ "ทั้งหมด" ใช้ได้ (ไม่เด้งกลับเป็น ยังไม่เสร็จ)');
     // เอาออกจากตำแหน่ง → หายทันที
     $m->post('cost.insp_roles', ['roles' => $origRoles]);
+    $m->post('cost.se_members', ['members' => $origSe]);
+    $e->get('secost');
+    ok($e->last['status'] === 403, '2.11: GM เอาออกจากผู้กรอก Cost sheet (SE) → เปิดไม่ได้ทันที');
     $e->get('catalog');
     ok($e->last['status'] === 200 && strpos($e->last['body'], '<h1>แคตตาล็อกเครื่อง</h1>') !== false && strpos($e->last['body'], 'GentleMax Pro') !== false && strpos($e->last['body'], 'r=inspect"') === false, 'GM เอาออกจากตำแหน่ง → เหลือแคตตาล็อกเครื่อง · เห็นเครื่องที่ตรวจเสร็จแล้ว');
     ok(strpos($e->last['body'], 'รอราคา') !== false, 'แคตตาล็อก: Cost sheet ยังไม่อนุมัติ → รอราคา');
@@ -769,9 +792,6 @@ if (!$isGm) {
     ok($e->last['status'] === 403, 'คนนอกตำแหน่งเปิดงานไม่ได้');
 
     section('v2.0: Cost sheet → อนุมัติพร้อมลายเซ็น → PDF → รับเข้า SURE');
-    $m->get('cost.settings');
-    preg_match('/<option value="([0-9a-f-]{36})" selected>/', $m->last['body'], $mm);
-    $origApprover = $mm[1] ?? '';
     $m->get('cost.edit', ['id' => $iid]);
     $m->okPage('cost.edit');
     ok(strpos($m->last['body'], 'Candela') !== false && strpos($m->last['body'], '7) สูตรที่ระบบใช้คำนวณ') !== false && strpos($m->last['body'], '8) ผลการประเมิน') !== false, 'Cost sheet ครบทุกหัวข้อ ดึงข้อมูลเครื่องจากงาน Inspect');
@@ -785,18 +805,12 @@ if (!$isGm) {
     $m->follow();
     ok(strpos((string) $m->flashSuccess(), 'บันทึก Cost sheet แล้ว') === 0, 'Manager บันทึกราคาประเมิน');
     ok(strpos($m->last['body'], '650,511.40') !== false && strpos($m->last['body'], '910,715.96') !== false, 'ต้นทุนรวม 650,511.40 · ราคาขายแนะนำก่อน VAT ×1.4 = 910,715.96');
-    $m->post('cost.settings', ['approver_id' => $origApprover]);
-    $m->get('hr.employee');
-    preg_match('/name="user" value="([0-9a-f-]{36})"/', $m->last['body'], $mm);
-    $myId = $mm[1] ?? '';
-    if ($isGm && $origApprover !== '' && $origApprover !== $myId) {
-        // 2.7: GM เป็นผู้อนุมัติ Cost sheet อัตโนมัติ (แม้ตั้งคนอื่นเป็นผู้อนุมัติไว้)
-        $m->get('cost.edit', ['id' => $iid]);
-        ok(strpos($m->last['body'], 'name="approved_price"') !== false && strpos($m->last['body'], 'หรือ GM') !== false, 'GM เห็นฟอร์มอนุมัติเองได้ (ผู้อนุมัติ: … หรือ GM)');
-    }
-    $m->post('cost.settings', ['approver_id' => $myId]);
+    // 2.7 / 2.11: GM เป็นผู้อนุมัติอัตโนมัติ (ไม่ต้องอยู่ในรายชื่อผู้รับผิดชอบ)
+    $m->get('cost.edit', ['id' => $iid]);
+    ok(strpos($m->last['body'], 'name="approved_price"') !== false, 'GM เห็นฟอร์มอนุมัติเองได้');
+    $m->post('cost.settings', ['members' => $origCostMembers]);
     $m->follow();
-    ok(strpos((string) $m->flashSuccess(), 'เปลี่ยนผู้อนุมัติ') === 0, 'GM เปลี่ยนผู้อนุมัติ Cost sheet ได้');
+    ok($m->flashHas('บันทึกผู้รับผิดชอบ Cost sheet แล้ว'), '2.11: GM บันทึกผู้รับผิดชอบ Cost sheet (หลายคน)');
     $m->get('cost.signature');
     ok($m->last['status'] === 404, 'ไม่มีหน้าวาดลายเซ็นแล้ว (เซ็นบนกระดาษ)');
     $m->get('cost.edit', ['id' => $iid]);
@@ -867,7 +881,6 @@ if (!$isGm) {
     $e->get('devices.edit', ['id' => $newDev]);
     ok($e->last['status'] === 200 && strpos($e->last['body'], 'HTTP-SN-' . $suffix) !== false, 'พนักงานเห็นเครื่องใหม่ใน SURE');
     no_leak($e, 'เครื่องที่รับเข้าจาก Cost sheet');
-    $m->post('cost.settings', ['approver_id' => $origApprover]);
 
     section('v2.0: HR — ลา งาน เอกสาร แจ้งเตือน');
     $leaveDay = date('Y-m-d', strtotime('next monday +' . (int) substr($suffix, -2) . ' weeks'));

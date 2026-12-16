@@ -25,7 +25,7 @@ $nav = [
         ['demand', 'ความต้องการลูกค้า', can_view_inspect(), 'chat'],
         ['inspect', 'งาน Inspect', can_edit_inspect(), 'clipboard'],
         ['secost', 'Cost sheet (Service Engineer)', can_se_cost(), 'wrench'],
-        ['cost', 'Cost sheet', $mgr, 'calc'],
+        ['cost', 'Cost sheet', can_cost(), 'calc'],
     ],
     'HR' => [
         ['hr', 'ภาพรวมของฉัน', true, 'user'],

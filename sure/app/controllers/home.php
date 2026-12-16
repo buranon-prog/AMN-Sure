@@ -10,15 +10,15 @@ function c_home_index(): void
         $n = (int) val("SELECT COUNT(*) FROM hr_leaves l JOIN users u ON u.id = l.user_id WHERE l.status = 'pending' AND u.role = ?", [ROLE_EMPLOYEE]);
         if ($n) $waiting[] = ['ใบลารออนุมัติ', $n, url('hr.leave', ['status' => 'pending']), 'sun'];
     }
-    if (is_cost_approver()) {
+    if (can_cost()) {
         $n = (int) val("SELECT COUNT(*) FROM sure_cost_sheets WHERE status = 'submitted'");
         if ($n) $waiting[] = ['Cost sheet รออนุมัติราคา', $n, url('cost', ['status' => 'submitted']), 'calc'];
     }
-    if (is_cost_approver() || is_gm()) {
+    if (can_cost()) {
         $n = cost_unsigned_count();
         if ($n) $waiting[] = ['Cost sheet อนุมัติแล้ว รอแนบเอกสารที่เซ็น', $n, url('cost', ['status' => 'approved', 'signed' => '0']), 'upload'];
     }
-    if (is_manager()) {
+    if (can_cost()) {
         $n = (int) val("SELECT COUNT(*) FROM sure_inspections WHERE status = 'ready'");
         if ($n) $waiting[] = ['งาน Inspect พร้อมทำ Cost sheet', $n, url('cost', ['status' => 'ready']), 'calc'];
     }

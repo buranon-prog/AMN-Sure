@@ -30,7 +30,7 @@ function c_inspect_view(): void
 {
     $i = insp_require_visible((int) get('id', 0));
     render('inspect/view', ['title' => $i['code'], 'i' => $i, 'roles' => insp_role_members(), 'customers' => insp_customer_options(),
-        'cost' => is_manager() ? cost_find((int) $i['id']) : null]);
+        'cost' => can_cost() ? cost_find((int) $i['id']) : null]);
 }
 
 function c_inspect_post_step(): void

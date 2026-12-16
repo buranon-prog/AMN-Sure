@@ -23,7 +23,7 @@ $vat = (float) $calc['vat'];
 <div class="page-head">
   <div><h1>Cost Sheet: ประเมินต้นทุนเครื่องมือแพทย์</h1>
     <div class="sub"><span class="ref"><?= e($i['code']) ?></span> <span class="badge <?= e($stColor) ?>"><?= e($stLabel) ?></span> <?= e($i['clinic']) ?>
-      · ผู้อนุมัติ: <b><?= e(cost_approver_label()) ?></b></div></div>
+      · ผู้รับผิดชอบ / ผู้อนุมัติ: <b><?= e(cost_approver_label()) ?></b></div></div>
   <div class="actions">
     <?php if ($c['status'] === 'approved'): ?><a class="btn primary" href="<?= e(url('cost.pdf', ['id' => $id])) ?>" target="_blank" rel="noopener"><?= $signed ? 'เปิด PDF ที่เซ็นแล้ว' : 'เปิด PDF' ?></a><a class="btn" href="<?= e(url('cost.pdf', ['id' => $id, 'dl' => 1])) ?>" data-download>ดาวน์โหลด PDF</a><?php endif; ?>
     <a class="btn" href="<?= e(url('inspect.view', ['id' => $id])) ?>">ข้อมูลงาน Inspect</a>
@@ -177,7 +177,7 @@ $vat = (float) $calc['vat'];
   <?php if ($canSave): ?>
   <div class="form-actions sticky-actions">
     <button class="btn primary" type="submit">บันทึก Cost sheet</button>
-    <?php if ($c['status'] === 'draft' && !$approver): ?><button class="btn" type="submit" formaction="<?= e(url('cost.submit')) ?>" name="save_first" value="1">บันทึกและส่งให้ผู้อนุมัติ</button><?php endif; ?>
+    <?php if ($c['status'] === 'draft'): ?><button class="btn" type="submit" formaction="<?= e(url('cost.submit')) ?>" name="save_first" value="1"<?= $approver ? ' title="ให้ผู้รับผิดชอบคนอื่นตรวจและอนุมัติ"' : '' ?>>บันทึกและส่งขออนุมัติ</button><?php endif; ?>
   </div>
   <?php endif; ?>
 </form>

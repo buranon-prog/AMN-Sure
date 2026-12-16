@@ -24,7 +24,7 @@ $pkVal = $row[$def['pk']] ?? null;
     <fieldset class="card link-box" id="cost-link">
       <legend>ดึงต้นทุนจาก Cost sheet</legend>
       <?php if ($cl['linked']): ?>
-        <p class="mb-0"><?= icon('check') ?> ลิงก์กับ Cost sheet <a href="<?= e(url('cost.edit', ['id' => $cl['linked']['id']])) ?>"><b><?= e($cl['linked']['code']) ?></b></a> — ต้นทุนรับซื้อ / ค่าซ่อม / ค่าใช้จ่ายอื่น ดึงจาก Cost sheet อัตโนมัติ (ราคาจริงถ้ามี ไม่งั้นราคาประเมิน)</p>
+        <p class="mb-0"><?= icon('check') ?> ลิงก์กับ Cost sheet <?php if (can_cost()): ?><a href="<?= e(url('cost.edit', ['id' => $cl['linked']['id']])) ?>"><b><?= e($cl['linked']['code']) ?></b></a><?php else: ?><b><?= e($cl['linked']['code']) ?></b><?php endif; ?> — ต้นทุนรับซื้อ / ค่าซ่อม / ค่าใช้จ่ายอื่น ดึงจาก Cost sheet อัตโนมัติ (ราคาจริงถ้ามี ไม่งั้นราคาประเมิน)</p>
         <?php if ($editable): ?><input type="hidden" name="_insp" value="<?= (int) $cl['linked']['id'] ?>" data-cost-link-fixed><?php endif; ?>
       <?php elseif ($editable): ?>
         <div class="form-grid">

@@ -119,7 +119,9 @@ function form_ctx(string $t, bool $isNew): array
     }
     if ($t === 'T' && is_manager()) {
         $pk = $isNew ? null : (string) get('id');
-        $ctx['cost_link'] = ['linked' => $pk ? cost_linked_inspection($pk) : null, 'options' => cost_link_options($pk)];
+        $linked = $pk ? cost_linked_inspection($pk) : null;
+        // 2.11: เลือกงาน Inspect / Cost sheet ได้เฉพาะผู้รับผิดชอบ Cost sheet + GM (Manager อื่นเห็นแค่ว่าลิงก์อยู่)
+        if ($linked || can_cost()) $ctx['cost_link'] = ['linked' => $linked, 'options' => cost_link_options($pk)];
     }
     if ($t === 'A' || $t === 'S') $ctx['filter_by']['branch'] = 'cust';
     return $ctx;

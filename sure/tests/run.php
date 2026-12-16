@@ -629,6 +629,7 @@ eq((int) val('SELECT COUNT(*) FROM users WHERE activated_at IS NULL'), 0, 'บ�
 eq(setting('schema_version'), (string) SCHEMA_VERSION, 'schema_version = ' . SCHEMA_VERSION);
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('sure_demands', 'sure_demand_admins')") === 2, 'รุ่น 11: ตารางความต้องการลูกค้า + ผู้บันทึก');
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name IN ('se_submitted_at', 'se_submitted_by', 'se_note')") === 3, 'รุ่น 12: ขั้น Service Engineer ก่อน Cost sheet');
+ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('sure_cost_members', 'sure_se_members')") === 2, 'รุ่น 13: ผู้รับผิดชอบ Cost sheet + ผู้กรอก Cost sheet (SE)');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('hr_holidays', 'hr_holiday_admins')") === 2, 'รุ่น 10: ตารางวันหยุดบริษัท + ผู้ดูแลวันหยุด');
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND ((table_name = 'hr_tasks' AND column_name IN ('owner_ack_at', 'owner_done_at')) OR (table_name = 'hr_task_members' AND column_name IN ('ack_at', 'done_at')))") === 4, 'รุ่น 10: คอลัมน์สถานะงานรายคน');
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name = 'sent_at'") === 1, 'รุ่น 8: งาน Inspect มีเวลาที่ส่งไปทำ Cost sheet');
@@ -665,6 +666,19 @@ ok($lp($lgTodo)[$staff]['ack_at'] === null && val('SELECT status FROM hr_tasks W
 ok($lp($lgOwn)[$staff]['ack_at'] !== null && val('SELECT status FROM hr_tasks WHERE id = ?', [$lgOwn]) === 'doing', 'อัปเกรด: งานที่สร้างเอง → รับทราบแล้ว (กำลังทำ)');
 q('DELETE FROM hr_tasks WHERE id IN (?, ?, ?, ?)', [$lgDone, $lgDoing, $lgTodo, $lgOwn]);
 eq(setting('schema_version'), (string) SCHEMA_VERSION, 'อัปเกรดจากรุ่น 9 → ล่าสุด');
+// 2.10 → 2.11 (รุ่น 12 → 13): ผู้อนุมัติ Cost sheet เดิม (คนเดียว) → ผู้รับผิดชอบ Cost sheet คนแรก · ผู้กรอก SE เริ่มว่าง (แยกจากตำแหน่ง Inspect)
+$origApprSetting = setting('cost_approver_id');
+db()->exec('DROP TABLE sure_cost_members');
+db()->exec('DROP TABLE sure_se_members');
+setting_set('cost_approver_id', $manager);
+setting_set('schema_version', '12');
+unset($GLOBALS['__COST_MEMBERS']);
+schema_upgrade();
+unset($GLOBALS['__COST_MEMBERS']);
+ok(array_keys(cost_members()) === [$manager] && se_members() === [], 'อัปเกรด: ผู้อนุมัติ Cost sheet เดิมเป็นผู้รับผิดชอบ Cost sheet · ผู้กรอก SE เริ่มว่าง');
+q('DELETE FROM sure_cost_members');
+setting_set('cost_approver_id', $origApprSetting);
+unset($GLOBALS['__COST_MEMBERS']);
 // 2.1 → 2.2: ผู้รับผิดชอบเริ่มต้น (setting) ย้ายเป็นคนในตำแหน่ง
 setting_set('insp_default_engineer', $staff);
 setting_set('insp_default_salesco', $noperm);
@@ -908,6 +922,8 @@ as_user($staff);
 $ins6 = insp_create(['clinic' => 'ลงผิดมี Cost sheet', 'phone' => '1', 'received_date' => '2026-09-28']);
 insp_save_step($ins6, 4, ['onsite_date' => '2026-09-28', 'onsite_condition' => 'x', 'onsite_history' => 'x', 'drive_link' => 'https://drive.google.com/drive/folders/del']);
 insp_send($ins6);
+as_user($gm);
+cost_members_set([$manager]); // 2.11: ผู้รับผิดชอบ Cost sheet (กรอกขั้น SE แทนได้)
 as_user($manager);
 // 2.10: Manager กรอกขั้น Service Engineer แทนได้ · รายการที่กรอกไว้ไปอยู่ใน Cost sheet (ยังไม่มีราคา)
 throws(function () use ($ins6) { cost_start($ins6); }, AppError::class, 'ยังไม่ผ่านขั้น Service Engineer → เริ่ม Cost sheet ไม่ได้', 'Service Engineer');
@@ -931,7 +947,19 @@ as_user($staff);
 throws(function () use ($ins1) { insp_save_step($ins1, 4, ['drive_link' => 'drive.google.com/abc']); }, AppError::class, 'ลิงก์ Drive ต้องเป็น https://', 'https://');
 as_user($gm);
 $seUser = create_user_raw('se1', null, 'ช่าง SE', 'Passw0rd123', ROLE_EMPLOYEE, false, false, false);
-insp_set_roles(['receiver' => [$staff], 'salesco' => [$staff], 'engineer' => [$seUser]]);
+$seInsp = create_user_raw('se2', null, 'ช่าง Inspect', 'Passw0rd123', ROLE_EMPLOYEE, false, false, false);
+// 2.11: ผู้กรอก Cost sheet (Service Engineer) แยกจากตำแหน่งผู้รับผิดชอบงาน Inspect
+insp_set_roles(['receiver' => [$staff], 'salesco' => [$staff], 'engineer' => [$seInsp]]);
+throws(function () use ($seUser) { as_user($GLOBALS['staff']); se_members_set([$seUser]); }, ForbiddenError::class, 'เลือกผู้กรอก Cost sheet (SE) ได้เฉพาะ GM');
+as_user($gm);
+throws(function () { se_members_set(['not-a-user']); }, AppError::class, 'ผู้กรอกต้องเลือกจากรายชื่อ', 'รายชื่อ');
+se_members_set([$seUser]);
+eq(array_keys(se_members()), [$seUser], 'GM เลือกผู้กรอก Cost sheet (Service Engineer)');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = 'คุณเป็นผู้กรอก Cost sheet (Service Engineer) แล้ว'", [$seUser]) === 1, 'ผู้กรอกที่ได้รับเลือกได้รับแจ้ง');
+as_user($seInsp);
+ok(can_edit_inspect() && !can_se_cost(), 'Service Engineer ในงาน Inspect ไม่ได้สิทธิ์ Cost sheet (Service Engineer) ไปด้วย');
+as_user($seUser);
+ok(can_se_cost() && !can_edit_inspect(), 'ผู้กรอก Cost sheet (SE) ไม่ได้สิทธิ์งาน Inspect ไปด้วย');
 as_user($staff);
 $mgrNotesBefore = (int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]);
 // 2.7: ขั้น 4 บันทึกบางส่วนได้ (ให้อีกแผนกมากรอกต่อ) · ส่งไปทำ Cost sheet ได้เมื่อกรอกครบทุกช่อง
@@ -946,7 +974,8 @@ eq(insp_find($ins1)['status'], 'onsite', 'กรอกครบแล้วแ�
 insp_send($ins1);
 $sent = insp_find($ins1);
 ok($sent['status'] === 'se' && $sent['sent_by'] === $staff && $sent['sent_at'] !== null, '2.10: กดส่ง (ครบทุกช่อง) → รอ Service Engineer กรอกรายการ');
-ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = ?", [$seUser, 'กรอกรายการ Cost sheet (Service Engineer): ' . $sent['code']]) === 1, 'Service Engineer ได้รับแจ้งให้กรอกรายการ');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = ?", [$seUser, 'กรอกรายการ Cost sheet (Service Engineer): ' . $sent['code']]) === 1, 'ผู้กรอก Cost sheet (SE) ได้รับแจ้งให้กรอกรายการ');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = ?", [$seInsp, 'กรอกรายการ Cost sheet (Service Engineer): ' . $sent['code']]) === 0, 'Service Engineer ในงาน Inspect ไม่ได้แจ้ง (แยกกัน)');
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]) === $mgrNotesBefore, 'ยังไม่แจ้ง Manager จนกว่า SE จะส่ง');
 throws(function () use ($ins1) { insp_send($ins1); }, AppError::class, 'ส่งซ้ำไม่ได้ (ผู้รับผิดชอบดูได้อย่างเดียวแล้ว)');
 // 2.10: ขั้น Service Engineer
@@ -1018,13 +1047,21 @@ throws(function () use ($ins1) { cost_start($ins1); }, ForbiddenError::class, '�
 
 section('Cost sheet: คำนวณตามแบบฟอร์ม Excel');
 as_user($gm);
-cost_set_approver($manager);
-eq(cost_approver_id(), $manager, 'GM ตั้งผู้อนุมัติ');
-throws(function () use ($staff) { cost_set_approver($staff); }, AppError::class, 'ผู้อนุมัติต้องเป็น Manager', 'Manager');
+eq(array_keys(cost_members()), [$manager], '2.11: GM เลือกผู้รับผิดชอบ Cost sheet');
+throws(function () use ($staff) { cost_members_set([$staff]); }, AppError::class, 'ผู้รับผิดชอบ Cost sheet ต้องเป็น Manager', 'Manager');
 $apprEmail = COST_APPROVER_EMAIL;
 $pongsak = create_user_raw('pongsak', $apprEmail, 'Pongsak', 'Passw0rd123', ROLE_MANAGER, true, true, false);
-cost_set_approver($pongsak);
-eq(cost_approver_id(), $pongsak, 'ผู้อนุมัติเริ่มต้น = Pongsak (เปลี่ยนได้)');
+cost_members_set([$manager, $pongsak]);
+eq(array_keys(cost_members()), [$manager, $pongsak], '2.11: ผู้รับผิดชอบ Cost sheet ได้หลายคน');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = 'คุณเป็นผู้รับผิดชอบ Cost sheet แล้ว'", [$pongsak]) === 1, 'ผู้รับผิดชอบที่เพิ่มใหม่ได้รับแจ้ง');
+throws(function () use ($pongsak) { as_user($GLOBALS['manager']); cost_members_set([$pongsak]); }, ForbiddenError::class, 'เลือกผู้รับผิดชอบ Cost sheet ได้เฉพาะ GM');
+$mgrX = create_user_raw('mgrx', 'mgrx@example.test', 'Manager ไม่ได้รับมอบหมาย', 'Passw0rd123', ROLE_MANAGER, true, true, false);
+as_user($mgrX);
+ok(!can_cost() && !is_cost_approver() && !can_se_cost(), '2.11: Manager ที่ไม่ได้รับมอบหมาย ไม่เห็น Cost sheet');
+throws(function () use ($ins1) { cost_start($ins1); }, ForbiddenError::class, 'Manager ที่ไม่ได้รับมอบหมาย เปิด Cost sheet ไม่ได้');
+throws(function () use ($ins1) { cost_pdf([$ins1], 'x.pdf', 'S'); }, ForbiddenError::class, 'Manager ที่ไม่ได้รับมอบหมาย เปิด PDF ไม่ได้');
+eq(cost_link_options(), [], 'Manager ที่ไม่ได้รับมอบหมาย ไม่เห็นรายการ Cost sheet ในหน้าต้นทุนเครื่อง');
+as_user($gm);
 throws(function () use ($ins2) { cost_start($ins2); }, AppError::class, 'งานที่ช่างยังไม่ตรวจหน้างาน → ยังทำ Cost sheet ไม่ได้', 'กรอกขั้น 4 ให้ครบ');
 as_user($manager);
 $c = cost_start($ins1);
@@ -1035,9 +1072,8 @@ $refurb = cost_items($ins1)['refurb'];
 $post = ['buy_est' => '1,000,000', 'ship_est' => '0', 'tax_est' => '0', 'other_est' => '50,000', 'margin_est' => '50', 'target_price' => '1,950,000', 'cond' => 'ใช้งานได้บางส่วน',
     'risks' => ['อะไหล่ราคาสูง', 'ต้องทดสอบเพิ่ม', 'ค่าแปลก'], 'recommend' => 'ต่อรองราคา', 'device_name' => 'Long Pulse Nd Yag / 755', 'brand' => 'Candela', 'model' => 'GentleMax Pro',
     'serial' => '9914-9035-0979', 'amn' => '4892B', 'year_made' => '2013', 'source' => 'Supranee Clinic', 'assessors' => 'Pongsak / Jeerapong', 'cond_note' => '80 %',
-    'buy_real' => '999', // Manager ทั่วไปลงราคาจริงไม่ได้ → ต้องถูกละไว้
     'items' => [
-        'acc' => [['name' => 'Stabilizer 8 K', 'qty' => '1', 'est' => '15800', 'real' => '15800', 'flag' => 'ต้องซื้อ'], ['name' => 'Maintenance 1 ปี', 'qty' => '1', 'est' => '11200', 'flag' => 'ต้องซื้อ'], ['name' => '', 'qty' => '5', 'est' => '9']],
+        'acc' => [['name' => 'Stabilizer 8 K', 'qty' => '1', 'est' => '15800', 'flag' => 'ต้องซื้อ'], ['name' => 'Maintenance 1 ปี', 'qty' => '1', 'est' => '11200', 'flag' => 'ต้องซื้อ'], ['name' => '', 'qty' => '5', 'est' => '9']],
         'part' => [['name' => 'Assy, Laser Head, Alex, Picowa', 'spec' => '7122-00-9786', 'qty' => '1', 'est' => '527571', 'flag' => 'จำเป็น'], ['name' => '12/15/18 LENS CARTRIDGE', 'spec' => '7122-00-9552', 'qty' => '1', 'est' => '20782'],
             ['name' => 'DHP TURNING MIRROR ASSY', 'qty' => '1', 'est' => '19700'], ['name' => 'Sapphire Window Kit Assy', 'qty' => '1', 'est' => '8935.5'], ['name' => 'eye Sheild', 'qty' => '1', 'est' => '2254'],
             ['name' => 'SIDE FILTER', 'qty' => '1', 'est' => '17130'], ['name' => 'PRO SERIES DI CARTRIDGE/ FILTER', 'qty' => '1', 'est' => '14471'], ['name' => 'DCD', 'spec' => 'Fin101110', 'qty' => '7', 'est' => '2930.2', 'flag' => 'แนะนำ']],
@@ -1048,7 +1084,6 @@ $c = cost_find($ins1);
 $it = cost_items($ins1);
 $calc = cost_calc($c, $it);
 eq(count($it['acc']), 2, 'แถวที่ไม่มีชื่อรายการไม่ถูกบันทึก');
-ok($c['buy_real'] === null && $it['acc'][0]['real_amount'] === null, 'Manager ที่ไม่ใช่ผู้อนุมัติ ลงราคาจริงไม่ได้');
 eq($c['risks'], 'อะไหล่ราคาสูง|ต้องทดสอบเพิ่ม', 'ความเสี่ยงหลักรับเฉพาะตัวเลือกของแบบฟอร์ม');
 eq($calc['sections']['acc']['est'], 27000.0, 'รวมค่าอุปกรณ์เพิ่ม 27,000 (ตามไฟล์ Excel)');
 eq($calc['sections']['part']['lines'][7]['line_est'], 20511.4, 'DCD 7 × 2,930.20 = 20,511.40');
@@ -1061,16 +1096,21 @@ eq($calc['est']['price_vat'], 2822159.6145, 'ราคาขายแนะน�
 eq($calc['profit_est'], 191645.1, 'กำไรคาดการณ์ = ราคาขายเป้าหมาย − ต้นทุนรวม');
 eq(round($calc['profit_est_pct'], 2), 9.83, 'กำไรคาดการณ์ %');
 eq($calc['real']['total'], null, 'ยังไม่มีราคาจริง → แสดง —');
+as_user($mgrX);
 throws(function () use ($ins1) { cost_approve($ins1, '1950000', null); }, ForbiddenError::class, 'Manager ที่ไม่ใช่ผู้รับผิดชอบ อนุมัติไม่ได้', 'Pongsak');
+throws(function () use ($ins1, $post) { cost_save($ins1, $post); }, ForbiddenError::class, 'Manager ที่ไม่ใช่ผู้รับผิดชอบ แก้ Cost sheet ไม่ได้');
+as_user($manager);
 cost_submit($ins1);
 eq(cost_find($ins1)['status'], 'submitted', 'ส่งให้ผู้อนุมัติ');
 eq(insp_find($ins1)['status'], 'submitted', 'สถานะงาน: รออนุมัติราคา');
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'ขออนุมัติราคา%'", [$pongsak]) === 1, 'ผู้อนุมัติได้รับแจ้งเตือน');
 ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'ขออนุมัติราคา%'", [$gm]) === 1, '2.7: GM (ผู้อนุมัติอัตโนมัติ) ได้รับแจ้งขออนุมัติด้วย');
 as_user($gm);
-ok(is_cost_approver() && cost_approver_label() === user_name($pongsak) . ' หรือ GM', '2.7: GM เป็นผู้อนุมัติ Cost sheet อัตโนมัติ (คู่กับ Pongsak)');
+ok(is_cost_approver() && cost_approver_label() === user_name($manager) . ', ' . user_name($pongsak) . ' หรือ GM', '2.7 / 2.11: GM เป็นผู้อนุมัติอัตโนมัติ คู่กับผู้รับผิดชอบ Cost sheet ทุกคน');
+as_user($mgrX);
+ok(!is_cost_approver(), 'Manager ที่ไม่ได้รับมอบหมายไม่ใช่ผู้อนุมัติ');
 as_user($manager);
-ok(!is_cost_approver(), 'Manager ทั่วไปไม่ใช่ผู้อนุมัติ');
+ok(is_cost_approver(), '2.11: ผู้รับผิดชอบ Cost sheet ทุกคนอนุมัติได้');
 cost_save($ins1, array_merge($post, ['items' => []])); // 2.6: รออนุมัติ — ยังแก้ได้จนกว่าจะแนบเอกสารที่เซ็น
 eq(cost_find($ins1)['status'], 'submitted', 'รออนุมัติ: Manager ยังแก้ Cost sheet ได้ (สถานะไม่เปลี่ยน)');
 throws(function () use ($ins1) { insp_delete($ins1); }, ForbiddenError::class, 'Manager ที่ไม่ใช่ GM ลบงานไม่ได้', 'GM');
@@ -1130,7 +1170,10 @@ throws(function () use ($ins1, $zipTmp) { cost_attach_signed_path($ins1, $zipTmp
 @unlink($zipTmp);
 eq(count(cost_signed_docs($ins1)), 1, 'ไฟล์ที่ไม่รับไม่ถูกเก็บไว้');
 ok(cost_is_signed($ins1), 'แนบเอกสารที่เซ็นแล้ว → Cost sheet ล็อก');
-throws(function () use ($ins1, $post) { cost_save($ins1, array_merge($post, ['items' => []])); }, ForbiddenError::class, 'เซ็นแล้ว: Manager แก้ Cost sheet ไม่ได้', 'ล็อก');
+ok(!cost_can_edit_est(cost_find($ins1)) && cost_can_edit_real(), 'เซ็นแล้ว: ราคาประเมิน / ข้อมูล Cost sheet แก้ไม่ได้ (ผู้รับผิดชอบลงได้แค่ราคาจริง)');
+as_user($mgrX);
+throws(function () use ($ins1, $post) { cost_save($ins1, array_merge($post, ['items' => []])); }, ForbiddenError::class, 'Manager ที่ไม่ได้รับมอบหมาย แก้ Cost sheet ไม่ได้');
+as_user($manager);
 throws(function () use ($ins1) { insp_save_step($ins1, 2, ['serial' => 'X']); }, AppError::class, 'เซ็นแล้ว: Manager แก้ข้อมูลงาน Inspect ไม่ได้', 'ล็อก');
 as_user($pongsak);
 $photoTmp = sys_get_temp_dir() . '/sure-signed-' . getmypid() . '.png';

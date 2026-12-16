@@ -351,13 +351,14 @@ function insp_send(int $id): void
         insp_refresh_status($id);
     });
     $after = insp_require($id);
-    // 2.10: แจ้ง Service Engineer ให้กรอกรายการอุปกรณ์ / อะไหล่ก่อน (ยังไม่มีใครในตำแหน่ง → แจ้ง Manager ให้กรอกแทน)
-    $se = array_keys(insp_role_members()['engineer'] ?? []);
+    // 2.10 / 2.11: แจ้งผู้กรอก Cost sheet (Service Engineer) ที่ GM เลือก ให้กรอกรายการก่อน (ยังไม่ได้เลือกใคร → แจ้งผู้รับผิดชอบ Cost sheet + GM ให้กรอกแทน)
+    $se = array_keys(se_members());
+    $title = 'กรอกรายการ Cost sheet (Service Engineer): ' . $after['code'];
     $body = $after['clinic'] . ' — ตรวจหน้างานครบ ส่งโดย ' . user_name(current_user_id()) . ' · กรอกรายการอุปกรณ์ / Part No. / ข้อมูลเบื้องต้น แล้วกดส่ง';
     if ($se) {
-        foreach ($se as $uid) if ((string) $uid !== current_user_id()) notify((string) $uid, 'inspect', 'กรอกรายการ Cost sheet (Service Engineer): ' . $after['code'], $body, ['secost.edit', ['id' => $id]]);
+        foreach ($se as $uid) if ((string) $uid !== current_user_id()) notify((string) $uid, 'inspect', $title, $body, ['secost.edit', ['id' => $id]]);
     } else {
-        notify_managers('inspect', 'กรอกรายการ Cost sheet (Service Engineer): ' . $after['code'], $body . ' (ยังไม่มี Service Engineer — Manager กรอกแทนได้)', ['secost.edit', ['id' => $id]]);
+        foreach (cost_people_ids() as $uid) if ($uid !== current_user_id()) notify($uid, 'inspect', $title, $body . ' (ยังไม่ได้เลือกผู้กรอก — กรอกแทนได้)', ['secost.edit', ['id' => $id]]);
     }
 }
 

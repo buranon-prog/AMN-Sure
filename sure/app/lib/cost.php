@@ -57,7 +57,7 @@ function cost_items(int $id): array
 /** เริ่ม cost sheet จากข้อมูลงาน Inspect (ข้อมูลเครื่อง + ผลตรวจของช่าง) */
 function cost_start(int $id): array
 {
-    require_manager();
+    require_cost();
     $i = insp_require($id);
     if ($i['status'] === 'cancelled') throw new AppError('งานนี้ยกเลิกแล้ว');
     if ($i['status'] === 'se') {
@@ -169,7 +169,7 @@ function cost_is_signed(int $id): bool
  */
 function cost_can_edit_est(array $c): bool
 {
-    return is_manager() && !cost_is_signed((int) $c['inspection_id']);
+    return can_cost() && !cost_is_signed((int) $c['inspection_id']);
 }
 
 /** ราคารวม VAT → ก่อน VAT (ราคาขายที่อนุมัติเป็นราคารวม VAT แล้ว — 2.7.1) */
@@ -195,7 +195,7 @@ function cost_money($v, string $label): ?string
  */
 function cost_save(int $id, array $post): void
 {
-    require_manager();
+    require_cost();
     $c = cost_find($id);
     if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
     $est = cost_can_edit_est($c);
@@ -278,9 +278,7 @@ function cost_save(int $id, array $post): void
     // แจ้งคนที่อนุมัติใบนี้ (และผู้อนุมัติที่ตั้งไว้)
     if ($est && $c['status'] === 'approved') {
         $i = insp_require($id);
-        foreach (array_unique(array_filter([$c['approved_by'], cost_approver_id()])) as $uid) {
-            if ($uid !== current_user_id()) notify($uid, 'cost', 'แก้ Cost sheet หลังอนุมัติ: ' . $i['code'], user_name(current_user_id()) . ' แก้ไขก่อนแนบเอกสารที่เซ็น — ตรวจก่อนเซ็น', ['cost.edit', ['id' => $id]]);
-        }
+        notify_cost_people('แก้ Cost sheet หลังอนุมัติ: ' . $i['code'], user_name(current_user_id()) . ' แก้ไขก่อนแนบเอกสารที่เซ็น — ตรวจก่อนเซ็น', ['cost.edit', ['id' => $id]], [$c['approved_by']]);
     }
 }
 
@@ -315,24 +313,19 @@ function cost_history(int $id): array
 /** ส่งให้ผู้อนุมัติ */
 function cost_submit(int $id): void
 {
-    require_manager();
+    require_cost();
     $c = cost_find($id);
     if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
     if ($c['status'] !== 'draft') throw new AppError('Cost sheet นี้ส่งอนุมัติแล้ว');
     if ($c['buy_est'] === null) throw new AppError('กรุณากรอกราคาเสนอซื้อ / ราคาทุนเครื่อง (ประเมิน) ก่อนส่งอนุมัติ');
-    $approver = cost_approver_id(); // ไม่ได้ตั้ง = GM อนุมัติ (GM เป็นผู้อนุมัติอัตโนมัติเสมอ)
     tx(function () use ($id) {
         db_update('sure_cost_sheets', 'inspection_id', $id, ['status' => 'submitted', 'submitted_at' => now(), 'submitted_by' => current_user_id(), 'reject_note' => null]);
         cost_log($id, 'submit');
         insp_refresh_status($id);
     });
     $i = insp_require($id);
-    // แจ้งผู้อนุมัติที่ตั้งไว้ + GM (ผู้อนุมัติอัตโนมัติ) — คนใดคนหนึ่งอนุมัติได้
-    $to = array_column(all('SELECT id FROM users WHERE is_gm = 1 AND role = ? AND active = 1', [ROLE_MANAGER]), 'id');
-    if ($approver) $to[] = $approver;
-    foreach (array_unique($to) as $uid) {
-        if ($uid !== current_user_id()) notify($uid, 'cost', 'ขออนุมัติราคา: ' . $i['code'], $i['clinic'] . ' — ' . trim(($c['brand'] ?? '') . ' ' . ($c['model'] ?? '')), ['cost.edit', ['id' => $id]]);
-    }
+    // แจ้งผู้รับผิดชอบ Cost sheet ทุกคน + GM — คนใดคนหนึ่งอนุมัติได้
+    notify_cost_people('ขออนุมัติราคา: ' . $i['code'], $i['clinic'] . ' — ' . trim(($c['brand'] ?? '') . ' ' . ($c['model'] ?? '')), ['cost.edit', ['id' => $id]]);
 }
 
 /**
@@ -384,12 +377,34 @@ function cost_reject(int $id, ?string $note): void
     if ($c['submitted_by'] && $c['submitted_by'] !== current_user_id()) notify($c['submitted_by'], 'cost', 'ตีกลับ Cost sheet: ' . $i['code'], $note, ['cost.edit', ['id' => $id]]);
 }
 
-function cost_set_approver(string $userId): void
+/**
+ * GM เลือกผู้รับผิดชอบ Cost sheet (2.11) — Manager ได้หลายคน · ว่าง = GM คนเดียว
+ * คนที่เลือก: เห็น Cost sheet / ใส่ราคา / อนุมัติ · Manager คนอื่นไม่เห็น Cost sheet
+ */
+function cost_members_set(array $ids): void
 {
     require_gm();
-    $ok = val('SELECT id FROM users WHERE id = ? AND role = ? AND active = 1', [$userId, ROLE_MANAGER]);
-    if (!$ok) throw new AppError('ผู้อนุมัติต้องเป็น Manager ที่ใช้งานอยู่');
-    setting_set('cost_approver_id', $userId);
+    $want = [];
+    foreach ($ids as $uid) {
+        $uid = (string) $uid;
+        if ($uid === '') continue;
+        if (!val('SELECT id FROM users WHERE id = ? AND role = ? AND active = 1', [$uid, ROLE_MANAGER])) throw new AppError('ผู้รับผิดชอบ Cost sheet ต้องเป็น Manager ที่ใช้งานอยู่');
+        $want[$uid] = true;
+    }
+    if (count($want) > 20) throw new AppError('ผู้รับผิดชอบ Cost sheet ได้ไม่เกิน 20 คน');
+    $added = tx(function () use ($want) {
+        $have = array_column(all('SELECT user_id FROM sure_cost_members'), 'user_id', 'user_id');
+        foreach (array_diff_key($have, $want) as $uid => $_) q('DELETE FROM sure_cost_members WHERE user_id = ?', [$uid]);
+        $added = array_keys(array_diff_key($want, $have));
+        foreach ($added as $uid) q('INSERT INTO sure_cost_members (user_id, created_at, created_by) VALUES (?, ?, ?)', [$uid, now6(), current_user_id()]);
+        // เวอร์ชันก่อน 2.11 ใช้ผู้อนุมัติคนเดียว — เก็บคนแรกไว้เผื่อย้อนเวอร์ชัน
+        setting_set('cost_approver_id', array_keys($want)[0] ?? null);
+        return $added;
+    });
+    unset($GLOBALS['__COST_MEMBERS']);
+    foreach ($added as $uid) {
+        if ((string) $uid !== current_user_id()) notify((string) $uid, 'cost', 'คุณเป็นผู้รับผิดชอบ Cost sheet แล้ว', 'เห็น Cost sheet / ใส่ราคาประเมิน + ราคาจริง / อนุมัติ ได้ที่ เครื่องมือสอง › Cost sheet', ['cost', []]);
+    }
 }
 
 // ---------------------------------------------------------------- รูปเครื่องในหัวข้อ 1
@@ -401,7 +416,7 @@ function cost_photo(int $id, string $purpose): ?array
 
 function cost_upload_photo(int $id, string $purpose, string $field): void
 {
-    require_manager();
+    require_cost();
     if (!in_array($purpose, ['photo_device', 'photo_plate'], true)) throw new AppError('ประเภทรูปไม่ถูกต้อง');
     $c = cost_find($id);
     if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
@@ -424,7 +439,7 @@ function cost_signed_docs(int $id): array
 
 function cost_signed_can_attach(int $id): void
 {
-    require_manager();
+    require_cost();
     $c = cost_find($id);
     if (!$c) throw new NotFoundError('ยังไม่ได้เริ่ม Cost sheet');
     if ($c['status'] !== 'approved') throw new AppError('แนบเอกสารที่เซ็นแล้วได้หลังกดอนุมัติในระบบ');
@@ -456,7 +471,7 @@ function cost_attach_signed_path(int $id, string $path, string $name): array
 
 function cost_signed_require(int $fileId): array
 {
-    require_manager();
+    require_cost();
     $f = file_find($fileId);
     if (!$f || $f['owner_type'] !== 'cost' || $f['purpose'] !== 'signed') throw new NotFoundError('ไม่พบเอกสาร');
     return $f;
@@ -501,7 +516,7 @@ function fmt2($v): string
 /** สร้างเครื่องใน SURE จาก cost sheet ที่อนุมัติแล้ว คืนรหัสเครื่อง */
 function cost_merge(int $id, array $in): string
 {
-    require_manager();
+    require_cost();
     $c = cost_find($id);
     $i = insp_require($id);
     if (!$c || $c['status'] !== 'approved') throw new AppError('รับเข้า SURE ได้หลังอนุมัติ Cost sheet แล้วเท่านั้น');
@@ -563,6 +578,7 @@ function cost_linked_inspection(string $dev): ?array
 function cost_link_options(?string $dev = null): array
 {
     require_manager();
+    if (!can_cost()) return []; // 2.11: Manager ที่ไม่ได้รับผิดชอบ Cost sheet ไม่เห็นรายการ Cost sheet (ลิงก์ใหม่ไม่ได้)
     $serials = [];
     foreach (all('SELECT d.id, d.serial FROM sure_devices d LEFT JOIN sure_costs t ON t.dev = d.id WHERE t.dev IS NULL OR d.id = ?', [(string) $dev]) as $d) {
         if (s($d['serial']) !== null) $serials[mb_strtolower(trim($d['serial']))] = $d['id'];
@@ -592,6 +608,7 @@ function cost_save_device_cost(?string $pk, array $input, ?string $inspId): stri
     $linked = $dev !== '' ? cost_linked_inspection($dev) : null;
     $want = s($inspId) !== null ? (int) $inspId : ($linked ? (int) $linked['id'] : 0);
     if (!$want) return rec_save('T', $pk, $input);
+    if (!$linked && !can_cost()) throw new ForbiddenError('ลิงก์ต้นทุนเครื่องกับ Cost sheet ได้เฉพาะผู้รับผิดชอบ Cost sheet และ GM');
     if ($linked && (int) $linked['id'] !== $want) throw new AppError('เครื่อง ' . $dev . ' ลิงก์กับ Cost sheet ' . $linked['code'] . ' อยู่แล้ว');
     $i = insp_require($want);
     $c = cost_find($want);
@@ -733,7 +750,7 @@ function cost_pdf_add_signed(\Mpdf\Mpdf $mpdf, array $docs): bool
  */
 function cost_pdf(array $ids, string $filename, string $dest = 'D')
 {
-    require_manager();
+    require_cost();
     $mpdf = cost_mpdf($filename);
     $first = true;
     foreach ($ids as $id) {

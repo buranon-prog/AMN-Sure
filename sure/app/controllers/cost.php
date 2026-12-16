@@ -1,9 +1,9 @@
 <?php
-// Cost sheet (Manager / GM เท่านั้น) + อนุมัติราคา + PDF (พิมพ์ไปเซ็นบนกระดาษ) + รับเข้า SURE
+// Cost sheet (2.11: ผู้รับผิดชอบ Cost sheet ที่ GM เลือก + GM เท่านั้น) + อนุมัติราคา + PDF (พิมพ์ไปเซ็นบนกระดาษ) + รับเข้า SURE
 
 function c_cost_index(): void
 {
-    require_manager();
+    require_cost();
     $f = ['status' => (string) get('status', ''), 'q' => (string) get('q', ''), 'year' => (string) get('year', ''), 'signed' => (string) get('signed', '')];
     $years = array_column(all('SELECT DISTINCT year FROM sure_inspections ORDER BY year DESC'), 'year');
     render('cost/list', ['title' => 'Cost sheet', 'rows' => cost_list($f), 'f' => $f, 'years' => $years]);
@@ -11,7 +11,7 @@ function c_cost_index(): void
 
 function c_cost_edit(): void
 {
-    require_manager();
+    require_cost();
     $id = (int) get('id', 0);
     $i = insp_require($id);
     if ($i['status'] === 'se' && !cost_find($id)) {
@@ -23,7 +23,6 @@ function c_cost_edit(): void
     $data = cost_view_data($id);
     $data['title'] = 'Cost sheet ' . $i['code'];
     $data['history'] = cost_history($id);
-    $data['approverId'] = cost_approver_id();
     $data['signedDocs'] = cost_signed_docs($id);
     render('cost/edit', $data);
 }
@@ -41,7 +40,7 @@ function c_cost_post_submit(): void
     $id = (int) post('id', 0);
     if (post('save_first') === '1') cost_save($id, $_POST);
     cost_submit($id);
-    flash('success', 'ส่งให้ ' . cost_approver_label() . ' อนุมัติแล้ว');
+    flash('success', 'ส่งขออนุมัติแล้ว — แจ้ง ' . cost_approver_label() . ' แล้ว');
     redirect('cost.edit', ['id' => $id]);
 }
 
@@ -92,10 +91,10 @@ function c_cost_post_signed_delete(): void
     redirect('cost.edit', ['id' => (int) $f['owner_id']], 'signed');
 }
 
-/** รูปเครื่องในหัวข้อ 1 (Manager / GM เท่านั้น) */
+/** รูปเครื่องในหัวข้อ 1 (ผู้รับผิดชอบ Cost sheet / GM เท่านั้น) */
 function c_cost_photo(): void
 {
-    require_manager();
+    require_cost();
     $f = file_find((int) get('f', 0));
     if (!$f || $f['owner_type'] !== 'cost') throw new NotFoundError('ไม่พบรูป');
     file_send($f, true);
@@ -103,7 +102,7 @@ function c_cost_photo(): void
 
 function c_cost_pdf(): void
 {
-    require_manager();
+    require_cost();
     $id = (int) get('id', 0);
     $i = insp_require($id);
     // ค่าเริ่มต้น = เปิดดูในเบราว์เซอร์ (iPad / iPhone / แอป LINE ดาวน์โหลดไฟล์แบบแนบไม่ได้ — เปิดแล้วกดแชร์ › บันทึกไปยังไฟล์ / พิมพ์) · &dl=1 = ดาวน์โหลด
@@ -126,7 +125,7 @@ function c_cost_pdf(): void
 /** PDF รวมทุกเครื่องที่อนุมัติแล้ว (เลือกปีได้) หรือ ZIP แยกไฟล์ */
 function c_cost_pdf_all(): void
 {
-    require_manager();
+    require_cost();
     $year = (int) get('year', 0);
     $ids = array_column(all("SELECT i.id FROM sure_inspections i JOIN sure_cost_sheets c ON c.inspection_id = i.id
                               WHERE c.status = 'approved'" . ($year ? ' AND i.year = ' . $year : '') . ' ORDER BY i.year, i.seq'), 'id');
@@ -173,8 +172,8 @@ function c_cost_settings(): void
 {
     require_gm();
     $managers = [];
-    foreach (all('SELECT id, name FROM users WHERE role = ? AND active = 1 ORDER BY name', [ROLE_MANAGER]) as $r) $managers[$r['id']] = $r['name'];
-    render('cost/settings', ['title' => 'ตั้งค่าเครื่องมือสอง', 'managers' => $managers, 'approver' => cost_approver_id(),
+    foreach (all('SELECT id, name FROM users WHERE role = ? AND active = 1 AND is_gm = 0 ORDER BY name', [ROLE_MANAGER]) as $r) $managers[$r['id']] = $r['name']; // GM ทำได้เสมอ ไม่ต้องเลือก
+    render('cost/settings', ['title' => 'ตั้งค่าเครื่องมือสอง', 'managers' => $managers, 'costMembers' => cost_members(), 'seMembers' => se_members(),
         'roles' => insp_role_members(), 'people' => hr_member_options(), 'demandAdmins' => demand_admins(),
         // พนักงานที่เคยได้สิทธิ์ "งาน Inspect" ในหน้าบัญชีผู้ใช้ (เลิกใช้ตั้งแต่ 2.2.1) — ช่วยให้ GM ไม่ลืมใส่ในตำแหน่ง
         'legacy' => array_flip(array_column(all('SELECT p.user_id FROM user_permissions p JOIN users u ON u.id = p.user_id
@@ -189,9 +188,19 @@ function c_cost_post_insp_roles(): void
     redirect('cost.settings', [], 'insp-roles');
 }
 
+/** ผู้รับผิดชอบ Cost sheet (2.11 — Manager หลายคน: เห็น / ใส่ราคา / อนุมัติ) */
 function c_cost_post_settings(): void
 {
-    cost_set_approver((string) post('approver_id', ''));
-    flash('success', 'เปลี่ยนผู้อนุมัติ Cost sheet เป็น ' . user_name(cost_approver_id()) . ' แล้ว');
+    cost_members_set((array) ($_POST['members'] ?? []));
+    $names = array_values(cost_members());
+    flash('success', 'บันทึกผู้รับผิดชอบ Cost sheet แล้ว: ' . ($names ? implode(', ', $names) . ' + GM' : 'GM คนเดียว') . ' — Manager คนอื่นไม่เห็น Cost sheet');
     redirect('cost.settings');
+}
+
+/** ผู้กรอก Cost sheet (Service Engineer) — 2.11 แยกจากตำแหน่งผู้รับผิดชอบงาน Inspect */
+function c_cost_post_se_members(): void
+{
+    se_members_set((array) ($_POST['members'] ?? []));
+    flash('success', 'บันทึกผู้กรอก Cost sheet (Service Engineer) แล้ว — คนที่เพิ่มใหม่ได้รับแจ้งเตือน');
+    redirect('cost.settings', [], 'se-members');
 }

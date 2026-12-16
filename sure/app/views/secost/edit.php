@@ -9,9 +9,9 @@ $ro = $edit ? '' : ' readonly tabindex="-1" class="ro"';
   <div><h1>รายการสำหรับ Cost sheet</h1>
     <div class="sub"><span class="ref"><?= e($i['code']) ?></span> <?= insp_status_badge($i['status']) ?> <?= e($i['clinic']) ?></div></div>
   <div class="actions">
-    <a class="btn" href="<?= e(url('inspect.view', ['id' => $id])) ?>">ข้อมูลงาน Inspect</a>
+    <?php if (can_edit_inspect()): ?><a class="btn" href="<?= e(url('inspect.view', ['id' => $id])) ?>">ข้อมูลงาน Inspect</a><?php endif; ?>
     <?php if ($i['drive_link']): ?><a class="btn" href="<?= e($i['drive_link']) ?>" target="_blank" rel="noopener noreferrer">ลิงก์ Inspect หน้างาน ↗</a><?php endif; ?>
-    <?php if (is_manager() && !$edit): ?><a class="btn primary" href="<?= e(url('cost.edit', ['id' => $id])) ?>">เปิด Cost sheet (ใส่ราคา)</a><?php endif; ?>
+    <?php if (can_cost() && !$edit): ?><a class="btn primary" href="<?= e(url('cost.edit', ['id' => $id])) ?>">เปิด Cost sheet (ใส่ราคา)</a><?php endif; ?>
   </div>
 </div>
 

@@ -13,6 +13,7 @@ function install_schema(PDO $pdo): void
     schema_v10_apply($pdo);
     run_sql_file($pdo, APP_DIR . '/sql/schema_v11.sql');
     schema_v12_apply($pdo);
+    run_sql_file($pdo, APP_DIR . '/sql/schema_v13.sql');
 }
 
 /**
@@ -125,7 +126,23 @@ function seed_v4_data(): void
         $id = val('SELECT id FROM users WHERE email = ? AND role = ? AND active = 1', [COST_APPROVER_EMAIL, ROLE_MANAGER]);
         if ($id) setting_set('cost_approver_id', $id);
     }
+    cost_members_seed();
     options_reset();
+}
+
+/** 2.11: ผู้อนุมัติ Cost sheet เดิม (คนเดียว) → ผู้รับผิดชอบ Cost sheet คนแรก (เมื่อยังไม่มีใครในรายชื่อ) */
+function cost_members_seed(): void
+{
+    try {
+        if ((int) val('SELECT COUNT(*) FROM sure_cost_members') > 0) return;
+    } catch (PDOException $e) {
+        return; // ยังไม่มีตาราง (อัปเกรดจากรุ่นเก่ามาก — ทำตอนถึงรุ่น 13)
+    }
+    $id = setting('cost_approver_id');
+    if ($id && val('SELECT id FROM users WHERE id = ? AND role = ? AND active = 1', [$id, ROLE_MANAGER])) {
+        q('INSERT IGNORE INTO sure_cost_members (user_id, created_at, created_by) VALUES (?, ?, NULL)', [$id, now6()]);
+    }
+    unset($GLOBALS['__COST_MEMBERS']);
 }
 
 /** ใส่ค่าเริ่มต้นของรายการตัวเลือกและ VAT (ข้ามรายการที่มีอยู่แล้ว) */
@@ -207,7 +224,7 @@ function db_assert_ours(): void
 }
 
 /** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
@@ -304,6 +321,11 @@ function schema_upgrade(): void
     }
     if ($v < 12) {
         schema_v12_apply(db()); // 2.10: ขั้น Service Engineer ก่อน Cost sheet
+    }
+    if ($v < 13) {
+        // 2.11: ผู้รับผิดชอบ Cost sheet หลายคน (เริ่มจากผู้อนุมัติเดิม) + ผู้กรอก Cost sheet (Service Engineer) แยกจากตำแหน่งงาน Inspect (เริ่มว่าง)
+        run_sql_file(db(), APP_DIR . '/sql/schema_v13.sql');
+        cost_members_seed();
     }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }

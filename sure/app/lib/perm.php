@@ -108,20 +108,63 @@ function cost_approver_id(): ?string
     return $id ?: null;
 }
 
-/** ผู้อนุมัติ Cost sheet = Manager ที่ GM ตั้ง (เริ่มต้น Pongsak) + GM เป็นผู้อนุมัติอัตโนมัติเสมอ (2.7) */
-function is_cost_approver(): bool
+/**
+ * ผู้รับผิดชอบ Cost sheet (2.11) — Manager ที่ GM เลือก ได้หลายคน [user_id => ชื่อ]
+ * เห็น Cost sheet / ใส่ราคาประเมิน + ราคาจริง / อนุมัติ · Manager คนอื่นไม่เห็น Cost sheet · GM เห็นและทำได้เสมอ
+ */
+function cost_members(): array
 {
-    $u = current_user();
-    return $u !== null && $u['role'] === ROLE_MANAGER && ($u['id'] === cost_approver_id() || (int) $u['is_gm'] === 1);
+    if (isset($GLOBALS['__COST_MEMBERS'])) return $GLOBALS['__COST_MEMBERS'];
+    $out = [];
+    try {
+        foreach (all('SELECT m.user_id, u.name FROM sure_cost_members m JOIN users u ON u.id = m.user_id WHERE u.active = 1 AND u.role = ? ORDER BY u.name', [ROLE_MANAGER]) as $r) $out[$r['user_id']] = $r['name'];
+    } catch (PDOException $e) {
+        // ก่อนอัปเกรดฐานข้อมูลรุ่น 13: ผู้อนุมัติคนเดียวแบบเดิม
+        $id = cost_approver_id();
+        if ($id) $out[$id] = user_name($id);
+    }
+    return $GLOBALS['__COST_MEMBERS'] = $out;
 }
 
-/** ชื่อผู้อนุมัติสำหรับแสดง เช่น "Pongsak หรือ GM" */
+/** เปิด / กรอก / อนุมัติ Cost sheet ได้: GM หรือผู้รับผิดชอบ Cost sheet */
+function can_cost(): bool
+{
+    $u = current_user();
+    if ($u === null || $u['role'] !== ROLE_MANAGER) return false;
+    return (int) $u['is_gm'] === 1 || isset(cost_members()[$u['id']]);
+}
+
+function require_cost(): void
+{
+    if (!can_cost()) throw new ForbiddenError('Cost sheet เปิดได้เฉพาะผู้รับผิดชอบ Cost sheet ที่ GM เลือก และ GM');
+}
+
+/** ผู้อนุมัติ Cost sheet = ผู้รับผิดชอบ Cost sheet ทุกคน + GM (2.11) */
+function is_cost_approver(): bool
+{
+    return can_cost();
+}
+
+/** ชื่อผู้อนุมัติสำหรับแสดง เช่น "Pongsak, Somchai หรือ GM" */
 function cost_approver_label(): string
 {
-    $id = cost_approver_id();
-    $gm = val('SELECT id FROM users WHERE is_gm = 1 AND role = ? AND active = 1 LIMIT 1', [ROLE_MANAGER]);
-    if (!$id) return 'GM';
-    return $id === $gm ? user_name($id) . ' (GM)' : user_name($id) . ' หรือ GM';
+    $names = array_values(cost_members());
+    return $names ? implode(', ', $names) . ' หรือ GM' : 'GM';
+}
+
+/** คนที่ต้องได้แจ้งเรื่อง Cost sheet: ผู้รับผิดชอบ Cost sheet + GM (user id) */
+function cost_people_ids(): array
+{
+    $gm = array_column(all('SELECT id FROM users WHERE is_gm = 1 AND role = ? AND active = 1', [ROLE_MANAGER]), 'id');
+    return array_values(array_unique(array_merge(array_map('strval', array_keys(cost_members())), $gm)));
+}
+
+/** แจ้งผู้รับผิดชอบ Cost sheet + GM (ยกเว้นคนที่ทำรายการ) */
+function notify_cost_people(string $title, ?string $body, array $link, array $also = []): void
+{
+    foreach (array_unique(array_merge(cost_people_ids(), array_filter(array_map('strval', $also)))) as $uid) {
+        if ($uid !== current_user_id()) notify($uid, 'cost', $title, $body, $link);
+    }
 }
 
 /** สิทธิ์ดูตาราง: ต้นทุนเครื่อง (T) = Manager เท่านั้น */
