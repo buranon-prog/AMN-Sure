@@ -11,6 +11,7 @@ function install_schema(PDO $pdo): void
     run_sql_file($pdo, APP_DIR . '/sql/schema_v7.sql');
     schema_v8_apply($pdo);
     schema_v10_apply($pdo);
+    run_sql_file($pdo, APP_DIR . '/sql/schema_v11.sql');
 }
 
 /**
@@ -189,7 +190,7 @@ function db_assert_ours(): void
 }
 
 /** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
@@ -280,6 +281,9 @@ function schema_upgrade(): void
     }
     if ($v < 10) {
         schema_v10_apply(db()); // 2.8: สถานะงานรายคน + วันหยุดบริษัท
+    }
+    if ($v < 11) {
+        run_sql_file(db(), APP_DIR . '/sql/schema_v11.sql'); // 2.9: ความต้องการของลูกค้า
     }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }

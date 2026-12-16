@@ -27,6 +27,17 @@
   <p class="hint">Manager ใช้งานได้อยู่แล้ว ไม่ต้องใส่</p>
   <div class="form-actions"><button class="btn primary" type="submit">บันทึกผู้รับผิดชอบ</button></div>
 </form>
+<form method="post" action="<?= e(url('demand.admins')) ?>" class="card" id="demand-admins">
+  <?= csrf_field() ?>
+  <h2>ผู้บันทึกความต้องการลูกค้า</h2>
+  <p class="muted">คนที่เลือกเพิ่ม / แก้ / ลบ <a href="<?= e(url('demand')) ?>">ความต้องการลูกค้า</a> ได้ (GM ทำได้เสมอ) · ทุกคนเห็นรายการ แต่ลบไม่ได้ · ไม่ได้สิทธิ์งาน Inspect ไปด้วย</p>
+  <div class="check-list">
+  <?php foreach ($people as $uid => $name): $cid = 'dm_' . substr(md5($uid), 0, 8); ?>
+    <label for="<?= e($cid) ?>"><input type="checkbox" id="<?= e($cid) ?>" name="admins[]" value="<?= e($uid) ?>"<?= isset($demandAdmins[$uid]) ? ' checked' : '' ?>> <?= e($name) ?></label>
+  <?php endforeach; ?>
+  </div>
+  <div class="form-actions"><button class="btn primary" type="submit">บันทึกผู้บันทึก</button></div>
+</form>
 <div class="card narrow-left">
   <h2>สิทธิ์ของแต่ละขั้น</h2>
   <ul class="list-plain">
@@ -35,5 +46,6 @@
     <li><b>ลบงาน Inspect</b> — GM เท่านั้น · ลบแล้วรหัสงานที่ใหม่กว่าในปีเดียวกันเลื่อนขึ้นมาแทน</li>
     <li><b>Cost sheet</b> — Manager และ GM เท่านั้น (ดูและกรอกราคาประเมิน)</li>
     <li><b>อนุมัติราคา + ราคาจริง</b> — ผู้อนุมัติที่เลือกด้านบน และ GM</li>
+    <li><b>ความต้องการลูกค้า</b> — ทุกคนเห็น · ผู้บันทึกที่เลือกด้านบน และ GM เพิ่ม / แก้ / ลบ</li>
   </ul>
 </div>

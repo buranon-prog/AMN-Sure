@@ -30,10 +30,11 @@ class Client
     public $base; public $jar; public $csrf = ''; public $name; public $afterLogin = ''; public $skippedCode = false;
     public $last = ['status' => 0, 'body' => '', 'location' => null, 'headers' => ''];
     function __construct($base, $jar, $name) { $this->base = $base; $this->jar = $jar; $this->name = $name; @unlink($jar); }
-    function req($method, $path, $data = null)
+    function req($method, $path, $data = null, $headers = [])
     {
         $ch = curl_init($this->base . '/' . ltrim($path, '/'));
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEJAR => $this->jar, CURLOPT_COOKIEFILE => $this->jar, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 30]);
+        if ($headers) curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
         if ($method === 'POST') {
             curl_setopt($ch, CURLOPT_POST, true);
             curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
@@ -1133,7 +1134,50 @@ $y = new Client($base, "$tmp/y.txt", 'relogin');
 $y->get('hr.tasks', ['month' => substr($today, 0, 7)]);
 ok($y->last['status'] === 303 && strpos((string) $y->last['location'], 'auth.login') !== false, 'ยังไม่เข้าสู่ระบบ → ไปหน้าเข้าสู่ระบบ');
 ok($y->login($mUser, $mPass) && strpos($y->afterLogin, '?r=hr.tasks&month=' . substr($today, 0, 7)) === 0, 'เข้าสู่ระบบแล้วกลับไปหน้าที่ตั้งใจเปิด');
+// 2.9: หน้าเก่าโหลดรูปโปรไฟล์ตอนหลุดจากระบบ → ต้องไม่พาไปที่รูปหลังเข้าสู่ระบบ
+preg_match('/r=hr\.avatar&amp;u=([0-9a-f-]{36})&amp;v=(\d+)/', $y->last['body'], $avm);
 $y->logout();
+$y->req('GET', 'index.php?r=hr.tasks&month=' . substr($today, 0, 7), null, ['Sec-Fetch-Dest: document', 'Accept: text/html,*/*;q=0.8']);
+$y->req('GET', 'index.php?r=hr.avatar&u=' . ($avm[1] ?? 'x') . '&v=' . ($avm[2] ?? '1'), null, ['Sec-Fetch-Dest: image', 'Accept: image/webp,image/*,*/*;q=0.8']);
+ok($y->last['status'] === 303, 'ยังไม่เข้าสู่ระบบ: โหลดรูปโปรไฟล์ไม่ได้');
+ok($y->login($mUser, $mPass) && strpos($y->afterLogin, '?r=hr.tasks&month=') === 0 && strpos($y->afterLogin, 'avatar') === false, 'รูปโปรไฟล์ที่โหลดทีหลังไม่ทับหน้าที่ตั้งใจเปิด (เข้าสู่ระบบแล้วไม่เจอรูปโปรไฟล์)');
+$y->logout();
+$y->req('GET', 'index.php?r=hr.avatar&u=' . ($avm[1] ?? 'x') . '&v=' . ($avm[2] ?? '1'), null, ['Accept: image/webp,image/avif,image/*,*/*;q=0.5']);
+ok($y->login($mUser, $mPass) && strpos($y->afterLogin, 'avatar') === false && strpos($y->afterLogin, 'r=home') !== false, 'มีแค่คำขอรูปโปรไฟล์ → เข้าสู่ระบบแล้วไปหน้าแรก');
+$y->logout();
+
+section('2.9: ความต้องการลูกค้า (เครื่องมือสอง)');
+$e->get('demand');
+$e->okPage('demand (พนักงาน)');
+ok(strpos($e->last['body'], 'name="device"') === false && strpos($e->last['body'], 'r=demand&amp;new=1') === false, 'พนักงานทั่วไปเห็นหน้าแต่ไม่มีปุ่ม/ฟอร์มเพิ่ม');
+$e->get('home');
+ok(strpos($e->last['body'], 'href="?r=demand"') !== false, 'เมนูเครื่องมือสองมี "ความต้องการลูกค้า" ให้ทุกคน');
+$e->post('demand.save', ['sales_name' => 'x', 'clinic' => 'x', 'device' => 'x']);
+ok($e->last['status'] === 403, 'พนักงานที่ไม่ได้รับแต่งตั้งบันทึกไม่ได้');
+if ($isGm) {
+    $m->get('cost.settings');
+    ok(strpos($m->last['body'], 'id="demand-admins"') !== false && strpos($m->last['body'], 'name="admins[]"') !== false, 'ตั้งค่าเครื่องมือสอง (GM): เลือกผู้บันทึกความต้องการลูกค้า');
+    $m->post('demand.admins', ['admins' => [$sid]]);
+    $m->follow();
+    ok($m->flashHas('บันทึกผู้บันทึกความต้องการลูกค้าแล้ว'), 'GM แต่งตั้งพนักงานเป็นผู้บันทึก');
+    $e->get('demand', ['new' => 1]);
+    ok(strpos($e->last['body'], 'name="sales_name"') !== false && strpos($e->last['body'], 'ยืนยันบันทึก? หลังบันทึกทุกคนจะเห็นรายการนี้') !== false, 'ผู้บันทึกเห็นฟอร์ม (ยืนยันก่อนบันทึก)');
+    $e->post('demand.save', ['sales_name' => 'Sales AMN ' . $suffix, 'clinic' => 'คลินิกทดสอบ ' . $suffix, 'device' => 'เครื่องเลเซอร์ ' . $suffix, 'budget' => '1,250,000', 'conditions' => 'ปี 2021 ขึ้นไป']);
+    $e->follow();
+    ok($e->flashHas('บันทึกความต้องการลูกค้าแล้ว'), 'ผู้บันทึกเพิ่มความต้องการลูกค้า');
+    $m->get('demand', ['q' => $suffix]);
+    ok(strpos($m->last['body'], 'เครื่องเลเซอร์ ' . $suffix) !== false && strpos($m->last['body'], '1,250,000') !== false && strpos($m->last['body'], 'Sales AMN ' . $suffix) !== false, 'คนอื่นเห็นความต้องการ (เครื่อง งบ Sales)');
+    preg_match('/name="id" value="(\d+)"><button type="submit" class="btn sm danger">ลบ/', $m->last['body'], $dmm);
+    $dmid = $dmm[1] ?? '';
+    $m->get('notifications');
+    ok(strpos($m->last['body'], 'ความต้องการลูกค้าใหม่: เครื่องเลเซอร์ ' . $suffix) !== false, 'GM ได้รับแจ้งความต้องการใหม่');
+    $m->post('demand.admins', []);
+    $e->post('demand.delete', ['id' => $dmid]);
+    ok($e->last['status'] === 403, 'เอาออกจากผู้บันทึกแล้ว → ลบไม่ได้');
+    $m->post('demand.delete', ['id' => $dmid]);
+    $m->follow();
+    ok($m->flashHas('ลบความต้องการ เครื่องเลเซอร์ ' . $suffix), 'GM ลบได้');
+}
 
 section('v2.8: จดจำเครื่องนี้ 30 วัน (ไม่ต้องใส่รหัสทางอีเมลทุกครั้ง) + cookie ไม่หายเมื่อปิดแอป');
 /** cookie ใน cookie jar ของ curl → [ชื่อ => วันหมดอายุ (0 = cookie ชั่วคราว)] */

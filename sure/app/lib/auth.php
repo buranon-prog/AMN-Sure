@@ -185,14 +185,33 @@ function csrf_field(): string
     return '<input type="hidden" name="_csrf" value="' . e(csrf_token()) . '">';
 }
 
-/** จำหน้าที่ตั้งใจเปิดก่อนถูกส่งไปหน้าเข้าสู่ระบบ (เฉพาะ GET ภายในระบบ ?r=…) */
+/**
+ * ลิงก์ที่จำไว้ไปต่อหลังเข้าสู่ระบบได้: หน้าเว็บภายในระบบ ?r=… เท่านั้น
+ * 2.9: ไม่รวมรูปโปรไฟล์ / ไฟล์แนบ / PDF / Export / คำขอเบื้องหลัง — เดิมรูปโปรไฟล์ที่หน้าเก่าโหลดค้างไว้มาจำทับหน้าที่เปิด
+ * ทำให้เข้าสู่ระบบแล้วไปเจอรูปโปรไฟล์แทนหน้าแรก
+ */
+function after_login_target_ok(string $qs): bool
+{
+    if (strlen($qs) > 300 || !preg_match('/^r=[a-z_]+(\.[a-z_]+)?(&[A-Za-z0-9_]+=[A-Za-z0-9_%.\-]*)*$/', $qs)) return false;
+    $route = explode('&', substr($qs, 2), 2)[0];
+    $module = explode('.', $route, 2)[0];
+    if (in_array($module, ['auth', 'live', 'errors', 'export', 'push'], true)) return false;
+    if (in_array($route, ['hr.avatar', 'hr.doc', 'cost.signed', 'cost.photo', 'cost.pdf', 'cost.pdf_all'], true)) return false;
+    return !preg_match('/&dl=1(&|$)/', $qs);
+}
+
+/** จำหน้าที่ตั้งใจเปิดก่อนถูกส่งไปหน้าเข้าสู่ระบบ (เฉพาะการเปิดหน้าเว็บจริง — ไม่ใช่รูป / ไฟล์ / fetch ของหน้าเก่า) */
 function remember_after_login(): void
 {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') return;
+    // เบราว์เซอร์บอกว่าคำขอนี้มาจากอะไร: document = เปิดหน้า · image / script / empty (fetch) = ไม่จำ
+    $dest = strtolower((string) ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? ''));
+    if ($dest !== '' && !in_array($dest, ['document', 'iframe'], true)) return;
+    $accept = (string) ($_SERVER['HTTP_ACCEPT'] ?? '');
+    if ($accept !== '' && stripos($accept, 'text/html') === false && strpos($accept, '*/*') === false) return;
+    if ($accept !== '' && stripos($accept, 'text/html') === false && stripos($accept, 'image/') !== false) return;
     $qs = (string) ($_SERVER['QUERY_STRING'] ?? '');
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && strlen($qs) <= 300 && preg_match('/^r=[a-z_]+(\.[a-z_]+)?(&[A-Za-z0-9_]+=[A-Za-z0-9_%.\-]*)*$/', $qs)
-        && !preg_match('/^r=(auth|live|errors)[.&]/', $qs . '&')) {
-        $_SESSION['after_login'] = $qs;
-    }
+    if (after_login_target_ok($qs)) $_SESSION['after_login'] = $qs;
 }
 
 /** หลังเข้าสู่ระบบสำเร็จ: ไปหน้าที่จำไว้ (ถ้ามี) ไม่งั้นหน้าแรก */
@@ -200,7 +219,7 @@ function redirect_after_login(): void
 {
     $qs = $_SESSION['after_login'] ?? null;
     unset($_SESSION['after_login']);
-    if (is_string($qs) && preg_match('/^r=[a-z_]+(\.[a-z_]+)?(&[A-Za-z0-9_]+=[A-Za-z0-9_%.\-]*)*$/', $qs)) {
+    if (is_string($qs) && after_login_target_ok($qs)) {
         header('Location: ?' . $qs, true, 303);
         throw new RedirectSignal();
     }

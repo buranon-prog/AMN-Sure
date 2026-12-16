@@ -22,6 +22,7 @@ $nav = [
     ],
     'เครื่องมือสอง' => [
         ['catalog', 'แคตตาล็อกเครื่อง', can_view_inspect(), 'device'],
+        ['demand', 'ความต้องการลูกค้า', can_view_inspect(), 'chat'],
         ['inspect', 'งาน Inspect', can_edit_inspect(), 'clipboard'],
         ['cost', 'Cost sheet', $mgr, 'calc'],
     ],

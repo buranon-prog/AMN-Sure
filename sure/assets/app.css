@@ -870,3 +870,29 @@ input.ro[readonly] { background: var(--gray-soft, #f3f5f6); color: var(--text); 
 .cal td.holiday .dnum { color: var(--red); }
 .muted-row td { color: var(--muted); }
 .page-head .actions .btn .ic { width: 16px; height: 16px; vertical-align: -3px; }
+
+/* ---------------------------------------------------------------- 2.9 ความต้องการลูกค้า */
+.demand-list { display: grid; gap: 12px; }
+.demand-card { padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+.dm-head { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; grid-template-areas: "ic title budget"; gap: 12px; align-items: center; }
+.dm-head .dc-icon { grid-area: ic; }
+.dm-title { grid-area: title; min-width: 0; }
+.dm-budget { grid-area: budget; }
+.dm-title h3 { margin: 0; font-size: 16.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.dm-clinic { color: var(--muted); font-size: 13.5px; margin-top: 2px; overflow-wrap: anywhere; }
+.dm-clinic .ic { width: 14px; height: 14px; vertical-align: -2px; }
+.dm-budget { text-align: right; }
+.dm-budget b { display: block; font-size: 17px; color: var(--brand-dark, var(--teal)); }
+.dm-budget span { font-size: 12px; color: var(--muted); }
+.dm-cond { margin: 12px 0 0 58px; padding: 10px 12px; border-radius: 10px; background: var(--gray-soft); font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+.dm-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 12px 0 0 58px; font-size: 13px; }
+.dm-foot .muted { flex: 1 1 200px; }
+.demand-card:nth-child(3n+2) .dc-icon { background: var(--blue-soft); color: var(--blue); }
+.demand-card:nth-child(3n+3) .dc-icon { background: var(--purple-soft); color: var(--purple); }
+@media (max-width: 640px) {
+  .dm-head { grid-template-columns: 40px minmax(0, 1fr); grid-template-areas: "ic title" ". budget"; row-gap: 6px; align-items: start; }
+  .dm-head .dc-icon { width: 40px; height: 40px; }
+  .dm-budget { text-align: left; }
+  .dm-budget b { display: inline; margin-right: 4px; }
+  .dm-cond, .dm-foot { margin-left: 0; }
+}

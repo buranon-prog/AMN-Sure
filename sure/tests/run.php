@@ -626,7 +626,8 @@ eq((int) val('SELECT COUNT(*) FROM users WHERE is_gm = 1'), 1, 'มี GM คน
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'activated_at'") === 1, 'เพิ่มคอลัมน์ activated_at');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'auth_tokens'") === 1, 'สร้างตาราง auth_tokens');
 eq((int) val('SELECT COUNT(*) FROM users WHERE activated_at IS NULL'), 0, 'บัญชีเดิมถือว่าเปิดใช้งานแล้ว');
-eq(setting('schema_version'), '10', 'schema_version = 10');
+eq(setting('schema_version'), (string) SCHEMA_VERSION, 'schema_version = ' . SCHEMA_VERSION);
+ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('sure_demands', 'sure_demand_admins')") === 2, 'รุ่น 11: ตารางความต้องการลูกค้า + ผู้บันทึก');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('hr_holidays', 'hr_holiday_admins')") === 2, 'รุ่น 10: ตารางวันหยุดบริษัท + ผู้ดูแลวันหยุด');
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND ((table_name = 'hr_tasks' AND column_name IN ('owner_ack_at', 'owner_done_at')) OR (table_name = 'hr_task_members' AND column_name IN ('ack_at', 'done_at')))") === 4, 'รุ่น 10: คอลัมน์สถานะงานรายคน');
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name = 'sent_at'") === 1, 'รุ่น 8: งาน Inspect มีเวลาที่ส่งไปทำ Cost sheet');
@@ -662,7 +663,7 @@ ok($lp($lgDoing)[$staff]['ack_at'] !== null && $lp($lgDoing)[$viewer]['ack_at'] 
 ok($lp($lgTodo)[$staff]['ack_at'] === null && val('SELECT status FROM hr_tasks WHERE id = ?', [$lgTodo]) === 'todo', 'อัปเกรด: งานที่ GM สั่งแต่ยังไม่เริ่ม → รอบันทึกงาน');
 ok($lp($lgOwn)[$staff]['ack_at'] !== null && val('SELECT status FROM hr_tasks WHERE id = ?', [$lgOwn]) === 'doing', 'อัปเกรด: งานที่สร้างเอง → รับทราบแล้ว (กำลังทำ)');
 q('DELETE FROM hr_tasks WHERE id IN (?, ?, ?, ?)', [$lgDone, $lgDoing, $lgTodo, $lgOwn]);
-eq(setting('schema_version'), '10', 'อัปเกรดจากรุ่น 9 → 10');
+eq(setting('schema_version'), (string) SCHEMA_VERSION, 'อัปเกรดจากรุ่น 9 → ล่าสุด');
 // 2.1 → 2.2: ผู้รับผิดชอบเริ่มต้น (setting) ย้ายเป็นคนในตำแหน่ง
 setting_set('insp_default_engineer', $staff);
 setting_set('insp_default_salesco', $noperm);
@@ -1603,6 +1604,68 @@ $mkDevice($staff, $sec);
 $mkDevice($staff, $sec);
 eq(trusted_devices_forget($staff), 2, 'ผู้ใช้กด "ลืมทุกเครื่อง" เอง');
 unset($_COOKIE[trusted_device_cookie()]);
+as_user($manager);
+
+section('2.9: เข้าสู่ระบบแล้วไปหน้าที่ตั้งใจเปิด — ไม่ใช่รูปโปรไฟล์ / ไฟล์');
+$remember = function (string $qs, array $headers = []) {
+    $_SESSION = [];
+    $_SERVER['REQUEST_METHOD'] = 'GET';
+    $_SERVER['QUERY_STRING'] = $qs;
+    unset($_SERVER['HTTP_SEC_FETCH_DEST'], $_SERVER['HTTP_ACCEPT']);
+    foreach ($headers as $k => $v) $_SERVER[$k] = $v;
+    remember_after_login();
+    $got = $_SESSION['after_login'] ?? null;
+    $_SESSION = [];
+    return $got;
+};
+eq($remember('r=hr.tasks&month=2026-12', ['HTTP_SEC_FETCH_DEST' => 'document', 'HTTP_ACCEPT' => 'text/html,application/xhtml+xml,*/*;q=0.8']), 'r=hr.tasks&month=2026-12', 'เปิดหน้าเว็บ → จำไว้ไปต่อหลังเข้าสู่ระบบ');
+eq($remember('r=home'), 'r=home', 'เบราว์เซอร์รุ่นเก่า (ไม่บอกประเภทคำขอ) → จำหน้าเว็บได้');
+eq($remember('r=hr.avatar&u=abc&v=12', ['HTTP_SEC_FETCH_DEST' => 'image', 'HTTP_ACCEPT' => 'image/webp,image/*,*/*;q=0.8']), null, 'รูปโปรไฟล์ที่หน้าเก่าโหลด → ไม่จำ (ต้นเหตุเข้าสู่ระบบแล้วเจอรูปโปรไฟล์)');
+eq($remember('r=hr.avatar&u=abc&v=12', ['HTTP_ACCEPT' => 'image/webp,image/avif,video/*;q=0.8,image/png,image/*;q=0.8,*/*;q=0.5']), null, 'Safari รุ่นเก่าโหลดรูป (ดูจาก Accept) → ไม่จำ');
+eq($remember('r=hr.avatar&u=abc&v=12'), null, 'ลิงก์รูปโปรไฟล์ → ไม่จำเสมอ');
+eq($remember('r=hr.tasks', ['HTTP_SEC_FETCH_DEST' => 'empty', 'HTTP_ACCEPT' => '*/*']), null, 'fetch เบื้องหลัง → ไม่จำ');
+foreach (['r=cost.pdf&id=5', 'r=cost.signed&id=5', 'r=hr.doc&id=3', 'r=export.csv&t=C', 'r=live&page=home', 'r=push.key', 'r=inspect.view&id=4&dl=1'] as $qsx) {
+    ok($remember($qsx, ['HTTP_SEC_FETCH_DEST' => 'document']) === null, "ไฟล์ / ดาวน์โหลด / ระบบ ($qsx) → ไม่จำ");
+}
+ok(!after_login_target_ok('r=hr.avatar&u=abc&v=12') && after_login_target_ok('r=demand'), 'ค่าที่จำไว้จากเวอร์ชันก่อนเป็นรูปโปรไฟล์ → หลังเข้าสู่ระบบไปหน้าแรกแทน (ตรวจซ้ำตอนพาไป)');
+unset($_SERVER['HTTP_SEC_FETCH_DEST'], $_SERVER['HTTP_ACCEPT'], $_SERVER['QUERY_STRING']);
+
+section('2.9: ความต้องการลูกค้า (เครื่องมือสอง)');
+as_user($staff);
+ok(!can_manage_demands(), 'พนักงานทั่วไปยังไม่ใช่ผู้บันทึก');
+$inspBefore = (int) val('SELECT COUNT(*) FROM insp_role_members WHERE user_id = ?', [$staff]);
+throws(function () { demand_save(null, ['sales_name' => 'x', 'clinic' => 'x', 'device' => 'x']); }, ForbiddenError::class, 'คนที่ GM ไม่ได้แต่งตั้ง บันทึกไม่ได้');
+throws(function () use ($staff) { demand_admins_set([$staff]); }, ForbiddenError::class, 'แต่งตั้งผู้บันทึกได้เฉพาะ GM');
+as_user($gm);
+demand_admins_set([$staff]);
+eq(array_keys(demand_admins()), [$staff], 'GM แต่งตั้งผู้บันทึกความต้องการลูกค้า');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = 'คุณเป็นผู้บันทึกความต้องการลูกค้าแล้ว'", [$staff]) === 1, 'ผู้บันทึกที่ได้รับแต่งตั้งได้รับแจ้ง');
+throws(function () { demand_admins_set(['not-a-user']); }, AppError::class, 'ผู้บันทึกต้องเลือกจากรายชื่อ', 'รายชื่อ');
+as_user($staff);
+ok(can_manage_demands() && (int) val('SELECT COUNT(*) FROM insp_role_members WHERE user_id = ?', [$staff]) === $inspBefore, 'ผู้บันทึกเพิ่มความต้องการได้ แต่ไม่ได้ตำแหน่ง / สิทธิ์งาน Inspect ไปด้วย');
+throws(function () { demand_save(null, ['sales_name' => 'คุณเอ', 'clinic' => '', 'device' => 'Laser']); }, AppError::class, 'ต้องกรอกคลินิก', 'คลินิก');
+throws(function () { demand_save(null, ['sales_name' => 'คุณเอ', 'clinic' => 'คลินิก', 'device' => 'Laser', 'budget' => 'แพง']); }, AppError::class, 'งบประมาณต้องเป็นตัวเลข', 'งบประมาณ');
+$dm1 = demand_save(null, ['sales_name' => 'คุณเอ (AMN)', 'clinic' => 'คลินิกผิวสวย', 'device' => 'GentleMax Pro', 'budget' => '1,500,000', 'conditions' => "ปี 2020 ขึ้นไป\nมีประกัน 6 เดือน"]);
+$dm2 = demand_save(null, ['sales_name' => 'คุณบี', 'clinic' => 'โรงพยาบาลตัวอย่าง', 'device' => 'Ultherapy']);
+$drow = demand_find($dm1);
+ok($drow['budget'] === '1500000.00' && $drow['created_by'] === $staff, 'บันทึกความต้องการ (งบ 1,500,000 · ผู้บันทึก)');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = 'ความต้องการลูกค้าใหม่: GentleMax Pro'", [$gm]) === 1, 'แจ้ง GM / Manager ว่ามีความต้องการใหม่');
+as_user($viewer);
+eq(count(demand_list()), 2, 'ทุกคนเห็นรายการความต้องการ');
+eq(array_column(demand_list('ผิวสวย'), 'id'), [(string) $dm1], 'ค้นหาจากคลินิก');
+eq(count(demand_list('100%_')), 0, 'ค้นหาด้วยอักขระพิเศษไม่พัง');
+throws(function () use ($dm1) { demand_delete($dm1); }, ForbiddenError::class, 'คนทั่วไปลบไม่ได้');
+throws(function () use ($dm1) { demand_save($dm1, ['sales_name' => 'x', 'clinic' => 'x', 'device' => 'x']); }, ForbiddenError::class, 'คนทั่วไปแก้ไม่ได้');
+as_user($staff);
+demand_save($dm1, ['sales_name' => 'คุณเอ (AMN)', 'clinic' => 'คลินิกผิวสวย', 'device' => 'GentleMax Pro Plus', 'budget' => '']);
+ok(demand_find($dm1)['device'] === 'GentleMax Pro Plus' && demand_find($dm1)['budget'] === null, 'ผู้บันทึกแก้ไขได้ (ไม่ระบุงบได้)');
+eq(demand_delete($dm2)['device'], 'Ultherapy', 'ผู้บันทึกลบได้');
+as_user($gm);
+demand_admins_set([]);
+as_user($staff);
+throws(function () use ($dm1) { demand_delete($dm1); }, ForbiddenError::class, 'GM เอาออกจากผู้บันทึกแล้ว ลบไม่ได้');
+as_user($gm);
+eq(demand_delete($dm1)['clinic'], 'คลินิกผิวสวย', 'GM ลบได้เสมอ');
 as_user($manager);
 
 section('อัปเดตอัตโนมัติ (live) — แจ้งเตือนเด้ง + หน้าโหลดใหม่เมื่อข้อมูลเปลี่ยน');

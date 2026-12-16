@@ -17,6 +17,8 @@ function live_tables(string $route): array
             return array_merge(['hr_tasks', 'hr_task_members', 'hr_leaves', 'notifications_me', 'insp_role_members'], can_view_inspect() ? ['sure_inspections'] : [], $mgr ? ['sure_cost_sheets'] : []);
         case 'notifications':
             return ['notifications_me'];
+        case 'demand':
+            return ['sure_demands'];
         case 'inspect':
             // ตำแหน่งผู้รับผิดชอบเปลี่ยน → โหลดหน้าใหม่ (คนที่ถูกเอาออกจะเห็นว่าไม่มีสิทธิ์แล้วทันที)
             return array_merge(['insp_role_members'], can_view_inspect() ? ['sure_inspections'] : [], can_edit_inspect() ? [] : ['sure_devices', 'sure_sales'], $mgr ? ['sure_cost_sheets'] : []);
