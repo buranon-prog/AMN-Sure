@@ -7,7 +7,7 @@
 const INSP_STEP4_FIELDS = ['onsite_date' => 'วันที่ตรวจหน้างาน', 'drive_link' => 'ลิงก์ Inspect หน้างาน (Google Drive)', 'onsite_condition' => 'สภาพ (ที่พบหน้างาน)', 'onsite_history' => 'ประวัติการซ่อม (ที่พบหน้างาน)'];
 
 /** สถานะของเครื่องที่ตรวจเสร็จแล้ว (ตรวจหน้างาน + แนบลิงก์ครบ) — ขึ้นในแคตตาล็อกเครื่อง (ไม่รวมงานยกเลิก) */
-const INSP_DONE_STATUSES = ['ready', 'costing', 'submitted', 'approved'];
+const INSP_DONE_STATUSES = ['se', 'ready', 'costing', 'submitted', 'approved']; // ผู้รับผิดชอบกรอกครบ 4 ขั้นและส่งแล้ว (2.10: se = รอ Service Engineer กรอกรายการ)
 /** สถานะสต็อกของเครื่องใน SURE ที่ไม่อยู่ในสต็อกแล้ว — ไม่ขึ้นในแคตตาล็อก (เครื่องที่มีการขายที่ไม่ยกเลิกก็ไม่ขึ้นเช่นกัน) */
 const INSP_CATALOG_OUT_STOCK = ['คืนเจ้าของ (ฝากขาย)', 'ตัดจำหน่าย'];
 
@@ -62,6 +62,7 @@ function insp_status_labels(): array
         'device' => ['รอช่างตรวจหลังบ้าน', 'amber'],
         'visit' => ['รอตรวจหน้างาน', 'amber'],
         'onsite' => ['กรอกผลหน้างานแล้วบางส่วน', 'amber'],
+        'se' => ['รอ Service Engineer กรอกรายการ', 'amber'],
         'ready' => ['พร้อมทำ Cost sheet', 'blue'],
         'costing' => ['กำลังทำ Cost sheet', 'blue'],
         'submitted' => ['รออนุมัติราคา', 'purple'],
@@ -84,7 +85,8 @@ function insp_compute_status(array $r, ?string $costStatus): string
     if ($costStatus === 'submitted') return 'submitted';
     if ($costStatus === 'draft') return 'costing';
     // 2.7: ไป Cost sheet เมื่อกด "ส่งไปทำ Cost sheet" (ต้องกรอกขั้น 4 ครบทุกช่อง) — บันทึกขั้น 4 บางส่วนไว้ให้อีกแผนกมากรอกต่อได้
-    if (!empty($r['sent_at'])) return 'ready';
+    // 2.10: ส่งแล้ว → Service Engineer กรอกรายการอุปกรณ์ / อะไหล่ (ไม่มีราคา) แล้วกดส่ง → พร้อมให้ Manager ใส่ราคา
+    if (!empty($r['sent_at'])) return array_key_exists('se_submitted_at', $r) && empty($r['se_submitted_at']) ? 'se' : 'ready';
     foreach (INSP_STEP4_FIELDS as $k => $_) {
         if (s($r[$k] ?? null) !== null) return 'onsite';
     }
@@ -349,7 +351,14 @@ function insp_send(int $id): void
         insp_refresh_status($id);
     });
     $after = insp_require($id);
-    notify_managers('inspect', 'พร้อมทำ Cost sheet: ' . $after['code'], $after['clinic'] . ' — ตรวจหน้างานครบ ส่งโดย ' . user_name(current_user_id()), ['cost.edit', ['id' => $id]]);
+    // 2.10: แจ้ง Service Engineer ให้กรอกรายการอุปกรณ์ / อะไหล่ก่อน (ยังไม่มีใครในตำแหน่ง → แจ้ง Manager ให้กรอกแทน)
+    $se = array_keys(insp_role_members()['engineer'] ?? []);
+    $body = $after['clinic'] . ' — ตรวจหน้างานครบ ส่งโดย ' . user_name(current_user_id()) . ' · กรอกรายการอุปกรณ์ / Part No. / ข้อมูลเบื้องต้น แล้วกดส่ง';
+    if ($se) {
+        foreach ($se as $uid) if ((string) $uid !== current_user_id()) notify((string) $uid, 'inspect', 'กรอกรายการ Cost sheet (Service Engineer): ' . $after['code'], $body, ['secost.edit', ['id' => $id]]);
+    } else {
+        notify_managers('inspect', 'กรอกรายการ Cost sheet (Service Engineer): ' . $after['code'], $body . ' (ยังไม่มี Service Engineer — Manager กรอกแทนได้)', ['secost.edit', ['id' => $id]]);
+    }
 }
 
 function insp_cancel(int $id, ?string $reason): void
@@ -427,7 +436,7 @@ function insp_delete(int $id): array
         $year = (int) $i['year'];
         q('SELECT id FROM sure_inspections WHERE year = ? FOR UPDATE', [$year]); // กันรับแจ้งงานใหม่ปีเดียวกันระหว่างเลื่อนเลข
         q("DELETE FROM sure_files WHERE owner_type = 'cost' AND owner_id = ?", [(string) $id]);
-        q('DELETE FROM notifications WHERE link IN (?, ?)', [url('inspect.view', ['id' => $id]), url('cost.edit', ['id' => $id])]);
+        q('DELETE FROM notifications WHERE link IN (?, ?, ?)', [url('inspect.view', ['id' => $id]), url('cost.edit', ['id' => $id]), url('secost.edit', ['id' => $id])]);
         q('DELETE FROM sure_inspections WHERE id = ?', [$id]); // Cost sheet + รายการ + ประวัติ ลบตามกันอัตโนมัติ
         return insp_renumber_after($year, (int) $i['seq'], $i['code']);
     });

@@ -341,8 +341,8 @@
       out('pricevat-' + side, price === null ? null : price * (1 + vat / 100));
     });
   }
-  if (costForm) {
-    costForm.addEventListener('input', costRecalc);
+  if (costForm) costForm.addEventListener('input', costRecalc);
+  if (document.querySelector('[data-add-row]')) {
     document.addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-add-row]');
       if (!b) return;

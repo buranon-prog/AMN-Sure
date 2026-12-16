@@ -60,6 +60,9 @@ function cost_start(int $id): array
     require_manager();
     $i = insp_require($id);
     if ($i['status'] === 'cancelled') throw new AppError('งานนี้ยกเลิกแล้ว');
+    if ($i['status'] === 'se') {
+        throw new AppError('ยังทำ Cost sheet ไม่ได้ — รอ Service Engineer กรอกรายการอุปกรณ์ / อะไหล่ แล้วกดส่งก่อน (Manager กรอกแทนได้ที่หน้า Cost sheet — Service Engineer)');
+    }
     if (!in_array($i['status'], ['ready', 'costing', 'submitted', 'approved'], true)) {
         throw new AppError('ยังทำ Cost sheet ไม่ได้ — ผู้รับผิดชอบต้องกรอกขั้น 4 ให้ครบแล้วกดส่งไปทำ Cost sheet ก่อน');
     }
@@ -72,8 +75,12 @@ function cost_start(int $id): array
             'assess_date' => $i['onsite_date'] ?: today(), 'assessors' => $i['engineer_name'],
             'cond_note' => $i['onsite_condition'],
         ]);
-        foreach (cost_refurb_defaults() as $n => [$name, $spec]) {
-            db_insert('sure_cost_items', ['inspection_id' => $id, 'section' => 'refurb', 'sort' => $n + 1, 'name' => $name, 'spec' => $spec, 'flag' => 'รอดำเนินการ']);
+        // 2.10: รายการที่ Service Engineer กรอกไว้ → รายการตั้งต้นให้ใส่ราคา · ยังไม่มีงานปรับสภาพ → ใส่รายการเริ่มต้นตามแบบฟอร์ม
+        se_copy_to_cost($id);
+        if (!val("SELECT 1 FROM sure_cost_items WHERE inspection_id = ? AND section = 'refurb' LIMIT 1", [$id])) {
+            foreach (cost_refurb_defaults() as $n => [$name, $spec]) {
+                db_insert('sure_cost_items', ['inspection_id' => $id, 'section' => 'refurb', 'sort' => $n + 1, 'name' => $name, 'spec' => $spec, 'flag' => 'รอดำเนินการ']);
+            }
         }
         insp_refresh_status($id);
     });
@@ -614,7 +621,7 @@ function cost_save_device_cost(?string $pk, array $input, ?string $inspId): stri
 /** รายการ cost sheet สำหรับหน้า "Cost sheet" (Manager / GM) */
 function cost_list(array $f): array
 {
-    $where = ["i.status IN ('ready', 'costing', 'submitted', 'approved')"];
+    $where = ["i.status IN ('se', 'ready', 'costing', 'submitted', 'approved')"];
     $p = [];
     if (s($f['status'] ?? null) !== null) {
         $where[] = 'i.status = ?';
@@ -763,5 +770,6 @@ function cost_view_data(int $id): array
         'i' => $i, 'c' => $c, 'items' => $items, 'calc' => $c ? cost_calc($c, $items) : null,
         'photoDevice' => $c ? cost_photo($id, 'photo_device') : null, 'photoPlate' => $c ? cost_photo($id, 'photo_plate') : null,
         'approverName' => $c && $c['approved_by'] ? user_name($c['approved_by']) : null,
+        'seByName' => !empty($i['se_submitted_by']) ? user_name($i['se_submitted_by']) : null,
     ];
 }

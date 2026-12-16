@@ -14,6 +14,11 @@ function c_cost_edit(): void
     require_manager();
     $id = (int) get('id', 0);
     $i = insp_require($id);
+    if ($i['status'] === 'se' && !cost_find($id)) {
+        // 2.10: ยังรอ Service Engineer กรอกรายการ → ไปหน้าขั้น SE (Manager กรอกแทนได้)
+        flash('info', 'งานนี้รอ Service Engineer กรอกรายการอุปกรณ์ / อะไหล่ก่อน — Manager กรอกแทนแล้วกดส่งได้');
+        redirect('secost.edit', ['id' => $id]);
+    }
     if (!cost_find($id)) cost_start($id);
     $data = cost_view_data($id);
     $data['title'] = 'Cost sheet ' . $i['code'];

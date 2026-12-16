@@ -694,7 +694,28 @@ if (!$isGm) {
     ok(strpos((string) $e->flashError(), 'ประวัติการซ่อม (ที่พบหน้างาน)') !== false && strpos($e->last['body'], 'พร้อมทำ Cost sheet') === false, 'กดส่งทั้งที่ยังไม่ครบ → บอกช่องที่ขาด (ไม่ส่ง)');
     $e->post('inspect.step', ['id' => $iid, 'step' => 4, 'send' => '1', 'onsite_date' => $today, 'onsite_condition' => 'Laser head อ่อน', 'onsite_history' => 'เปลี่ยนเลนส์ 2024', 'drive_link' => 'https://drive.google.com/drive/folders/test' . $suffix]);
     $e->follow();
-    ok(strpos((string) $e->flashSuccess(), 'ส่งไปทำ Cost sheet แล้ว') === 0 && strpos($e->last['body'], 'พร้อมทำ Cost sheet') !== false, 'กรอกครบแล้วกดส่ง → พร้อมทำ Cost sheet');
+    ok(strpos((string) $e->flashSuccess(), 'ส่งไปทำ Cost sheet แล้ว') === 0 && strpos($e->last['body'], 'รอ Service Engineer กรอกรายการ') !== false && strpos($e->last['body'], 'รายการสำหรับ Cost sheet') !== false, '2.10: กรอกครบแล้วกดส่ง → Service Engineer ไปหน้ากรอกรายการต่อทันที');
+    // 2.10: ขั้น Service Engineer — กรอกรายการอุปกรณ์ / Part No. / ข้อมูลเบื้องต้น (ไม่มีราคา) → ส่งให้ Manager
+    ok(strpos($e->last['body'], '[est]') === false && strpos($e->last['body'], '[real]') === false && strpos($e->last['body'], 'ราคาประเมิน') === false, 'หน้า Service Engineer ไม่มีช่องราคา');
+    ok(strpos($e->last['body'], 'ทำสีตัวเครื่อง') !== false, 'มีรายการปรับสภาพเริ่มต้นให้');
+    $e->get('secost');
+    $e->okPage('secost');
+    ok(strpos($e->last['body'], 'คลินิกทดสอบ ' . $suffix) !== false, 'งานขึ้นในรายการรอกรอกของ Service Engineer');
+    $e->get('home');
+    ok(strpos($e->last['body'], 'รอกรอกรายการ Cost sheet (Service Engineer)') !== false && strpos($e->last['body'], 'href="?r=secost"') !== false, 'หน้าแรก + เมนู: งานรอกรอกรายการ (Service Engineer)');
+    $m->get('cost.edit', ['id' => $iid]);
+    ok($m->last['status'] === 303 && strpos((string) $m->last['location'], 'secost.edit') !== false, 'Manager เปิด Cost sheet ก่อน SE ส่ง → พาไปหน้ากรอกรายการ (กรอกแทนได้)');
+    $e->post('secost.save', ['id' => $iid, 'items' => ['acc' => [['name' => 'Handpiece 755 ' . $suffix, 'spec' => 'P/N 7010-1234', 'qty' => '1', 'flag' => 'ต้องซื้อ', 'est' => '99999']]], 'se_note' => 'ทดสอบ SE ' . $suffix]);
+    $e->follow();
+    ok($e->flashHas('บันทึกแล้ว (ยังไม่ส่ง)') && strpos($e->last['body'], 'Handpiece 755 ' . $suffix) !== false && strpos($e->last['body'], 'P/N 7010-1234') !== false && strpos($e->last['body'], '99,999') === false, 'SE บันทึกรายการ (ยังไม่ส่ง) — ราคาที่แอบส่งมาไม่ถูกบันทึก');
+    // เอารายการออก (ให้ตัวเลข Cost sheet ด้านล่างตรงเดิม) แล้วส่ง
+    $e->post('secost.save', ['id' => $iid, 'submit' => '1', 'items' => ['refurb' => []], 'se_note' => 'Laser head อ่อน ' . $suffix]);
+    $e->follow();
+    ok($e->flashHas('ส่งรายการแล้ว') && strpos($e->last['body'], 'ส่งรายการแล้ว') !== false && strpos($e->last['body'], 'name="submit"') === false, 'SE กดส่ง → ดูได้อย่างเดียว');
+    $e->post('secost.save', ['id' => $iid, 'items' => [], 'se_note' => 'แก้']);
+    $e->follow();
+    ok(strpos((string) $e->flashError(), 'แก้ไม่ได้') !== false, 'ส่งแล้วแก้ไม่ได้');
+    $e->get('inspect.view', ['id' => $iid]);
     ok(strpos($e->last['body'], 'name="step" value="4"') === false && strpos($e->last['body'], 'ส่งไปทำ Cost sheet แล้ว') !== false, 'ส่งแล้ว: ผู้รับผิดชอบดูได้อย่างเดียว');
     ok(strpos($e->last['body'], 'เริ่มทำ Cost sheet') === false && strpos($e->last['body'], 'r=cost.edit') === false, 'พนักงานไม่เห็นปุ่ม Cost sheet');
     $e->get('cost.edit', ['id' => $iid]);
@@ -754,6 +775,9 @@ if (!$isGm) {
     $m->get('cost.edit', ['id' => $iid]);
     $m->okPage('cost.edit');
     ok(strpos($m->last['body'], 'Candela') !== false && strpos($m->last['body'], '7) สูตรที่ระบบใช้คำนวณ') !== false && strpos($m->last['body'], '8) ผลการประเมิน') !== false, 'Cost sheet ครบทุกหัวข้อ ดึงข้อมูลเครื่องจากงาน Inspect');
+    ok(strpos($m->last['body'], 'ข้อมูลจาก Service Engineer') !== false && strpos($m->last['body'], 'Laser head อ่อน ' . $suffix) !== false, '2.10: Manager เห็นข้อมูลเบื้องต้นจาก Service Engineer ในหน้า Cost sheet');
+    $e->get('secost.edit', ['id' => $iid]);
+    ok($e->last['status'] === 403 || strpos($e->last['body'], '[est]') === false, '2.10: หน้า Service Engineer ไม่มีราคา แม้ Manager เริ่มใส่ราคาแล้ว');
     preg_match_all('/name="items\[refurb\]\[(\d+)\]\[id\]" value="(\d+)"/', $m->last['body'], $rr, PREG_SET_ORDER);
     $items = ['acc' => [['name' => 'Handpiece 755', 'qty' => '1', 'est' => '120000', 'flag' => 'ต้องซื้อ']], 'part' => [['name' => 'DCD', 'spec' => 'Fin101110', 'qty' => '7', 'est' => '2930.2']], 'refurb' => []];
     foreach ($rr as $r) $items['refurb'][] = ['id' => $r[2], 'name' => 'ปรับสภาพ ' . $r[1], 'est' => $r[1] === '0' ? '10000' : ''];

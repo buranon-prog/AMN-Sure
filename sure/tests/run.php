@@ -628,6 +628,7 @@ ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema 
 eq((int) val('SELECT COUNT(*) FROM users WHERE activated_at IS NULL'), 0, 'บัญชีเดิมถือว่าเปิดใช้งานแล้ว');
 eq(setting('schema_version'), (string) SCHEMA_VERSION, 'schema_version = ' . SCHEMA_VERSION);
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('sure_demands', 'sure_demand_admins')") === 2, 'รุ่น 11: ตารางความต้องการลูกค้า + ผู้บันทึก');
+ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name IN ('se_submitted_at', 'se_submitted_by', 'se_note')") === 3, 'รุ่น 12: ขั้น Service Engineer ก่อน Cost sheet');
 ok((int) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('hr_holidays', 'hr_holiday_admins')") === 2, 'รุ่น 10: ตารางวันหยุดบริษัท + ผู้ดูแลวันหยุด');
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND ((table_name = 'hr_tasks' AND column_name IN ('owner_ack_at', 'owner_done_at')) OR (table_name = 'hr_task_members' AND column_name IN ('ack_at', 'done_at')))") === 4, 'รุ่น 10: คอลัมน์สถานะงานรายคน');
 ok((int) val("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name = 'sent_at'") === 1, 'รุ่น 8: งาน Inspect มีเวลาที่ส่งไปทำ Cost sheet');
@@ -908,7 +909,14 @@ $ins6 = insp_create(['clinic' => 'ลงผิดมี Cost sheet', 'phone' => 
 insp_save_step($ins6, 4, ['onsite_date' => '2026-09-28', 'onsite_condition' => 'x', 'onsite_history' => 'x', 'drive_link' => 'https://drive.google.com/drive/folders/del']);
 insp_send($ins6);
 as_user($manager);
+// 2.10: Manager กรอกขั้น Service Engineer แทนได้ · รายการที่กรอกไว้ไปอยู่ใน Cost sheet (ยังไม่มีราคา)
+throws(function () use ($ins6) { cost_start($ins6); }, AppError::class, 'ยังไม่ผ่านขั้น Service Engineer → เริ่ม Cost sheet ไม่ได้', 'Service Engineer');
+se_save($ins6, ['items' => ['acc' => [['name' => 'Handpiece 755', 'spec' => 'P/N 7010-1234', 'qty' => '2', 'flag' => 'ต้องซื้อ', 'est' => '50000']], 'refurb' => [['name' => 'ทำสี', 'flag' => 'รอดำเนินการ']]], 'se_note' => 'ข้อมูลเบื้องต้น']);
+se_submit($ins6);
 cost_start($ins6);
+$ci6 = cost_items($ins6);
+ok(count($ci6['acc']) === 1 && $ci6['acc'][0]['spec'] === 'P/N 7010-1234' && (float) $ci6['acc'][0]['qty'] === 2.0 && $ci6['acc'][0]['est'] === null, 'รายการจาก Service Engineer อยู่ใน Cost sheet (ราคายังว่าง ให้ Manager ใส่)');
+ok(count($ci6['refurb']) === 1, 'SE กรอกงานปรับสภาพแล้ว → ไม่เพิ่มรายการเริ่มต้นซ้ำ');
 ok(cost_find($ins6)['status'] === 'draft', 'งานที่มี Cost sheet ร่าง');
 as_user($gm);
 $codeB2 = insp_find($insB)['code'];
@@ -921,6 +929,10 @@ as_user($manager);
 insp_cancel($ins5, 'ทดสอบ');
 as_user($staff);
 throws(function () use ($ins1) { insp_save_step($ins1, 4, ['drive_link' => 'drive.google.com/abc']); }, AppError::class, 'ลิงก์ Drive ต้องเป็น https://', 'https://');
+as_user($gm);
+$seUser = create_user_raw('se1', null, 'ช่าง SE', 'Passw0rd123', ROLE_EMPLOYEE, false, false, false);
+insp_set_roles(['receiver' => [$staff], 'salesco' => [$staff], 'engineer' => [$seUser]]);
+as_user($staff);
 $mgrNotesBefore = (int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]);
 // 2.7: ขั้น 4 บันทึกบางส่วนได้ (ให้อีกแผนกมากรอกต่อ) · ส่งไปทำ Cost sheet ได้เมื่อกรอกครบทุกช่อง
 $hrBefore = hr_metrics($staff, '2026-01-01', '2026-12-31')['inspections_done'];
@@ -933,9 +945,56 @@ insp_save_step($ins1, 4, ['onsite_date' => '2026-09-30', 'onsite_condition' => '
 eq(insp_find($ins1)['status'], 'onsite', 'กรอกครบแล้วแต่ยังไม่กดส่ง → ยังแก้ได้');
 insp_send($ins1);
 $sent = insp_find($ins1);
-ok($sent['status'] === 'ready' && $sent['sent_by'] === $staff && $sent['sent_at'] !== null, 'กดส่ง (ครบทุกช่อง) → พร้อมทำ Cost sheet');
-ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]) === $mgrNotesBefore + 1, 'Manager ได้รับแจ้งว่าพร้อมทำ Cost sheet');
+ok($sent['status'] === 'se' && $sent['sent_by'] === $staff && $sent['sent_at'] !== null, '2.10: กดส่ง (ครบทุกช่อง) → รอ Service Engineer กรอกรายการ');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = ?", [$seUser, 'กรอกรายการ Cost sheet (Service Engineer): ' . $sent['code']]) === 1, 'Service Engineer ได้รับแจ้งให้กรอกรายการ');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]) === $mgrNotesBefore, 'ยังไม่แจ้ง Manager จนกว่า SE จะส่ง');
 throws(function () use ($ins1) { insp_send($ins1); }, AppError::class, 'ส่งซ้ำไม่ได้ (ผู้รับผิดชอบดูได้อย่างเดียวแล้ว)');
+// 2.10: ขั้น Service Engineer
+throws(function () use ($ins1) { se_save($ins1, ['items' => []]); }, ForbiddenError::class, 'คนที่ไม่ใช่ Service Engineer / Manager กรอกขั้นนี้ไม่ได้');
+as_user($seUser);
+ok(can_se_cost() && !is_manager() && in_array((string) $ins1, array_column(se_list('todo'), 'id'), true), 'งานขึ้นในรายการรอกรอกของ Service Engineer');
+se_save($ins1, ['items' => ['acc' => [['name' => 'Handpiece 755', 'spec' => 'P/N 7010-00-1234', 'qty' => '1', 'flag' => 'ต้องซื้อ', 'est' => '99999', 'real' => '88888']], 'part' => [['name' => '', 'spec' => 'แถวว่าง']]], 'se_note' => 'Laser head อ่อน']);
+$si = se_items($ins1);
+ok(count($si['acc']) === 1 && count($si['part']) === 0 && $si['acc'][0]['spec'] === 'P/N 7010-00-1234', 'SE บันทึกรายการ + Part No. (แถวไม่มีชื่อไม่บันทึก)');
+ok(!array_key_exists('est', $si['acc'][0]) && !array_key_exists('real_amount', $si['acc'][0]), 'รายการที่ SE เห็นไม่มีคอลัมน์ราคา');
+ok(!array_intersect(['est', 'real_amount'], array_column(all("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_se_items'"), 'c'))
+    && (int) val('SELECT COUNT(*) FROM sure_cost_items WHERE inspection_id = ?', [$ins1]) === 0, 'รายการของ SE เก็บแยก ไม่มีช่องราคา (ราคาที่แอบส่งมาไม่ถูกบันทึก)');
+throws(function () use ($ins1) { se_save($ins1, ['items' => ['acc' => [['name' => 'x', 'flag' => 'ไม่มีตัวเลือกนี้']]]]); }, AppError::class, 'สถานะรายการต้องเลือกจากตัวเลือก');
+eq(insp_find($ins1)['status'], 'se', 'บันทึก (ยังไม่ส่ง) → ยังรอ Service Engineer');
+as_user($manager);
+throws(function () use ($ins1) { cost_start($ins1); }, AppError::class, 'Manager เริ่ม Cost sheet ก่อน SE ส่งไม่ได้', 'Service Engineer');
+as_user($seUser);
+se_save($ins1, ['items' => [], 'se_note' => 'Laser head อ่อน — อุปกรณ์ / อะไหล่ Manager ประเมินเอง']);
+eq(count(array_merge(...array_values(se_items($ins1)))), 0, 'บันทึกใหม่แทนชุดเดิม (เอารายการออกได้)');
+se_submit($ins1);
+$sent = insp_find($ins1);
+ok($sent['status'] === 'ready' && $sent['se_submitted_by'] === $seUser && $sent['se_note'] === 'Laser head อ่อน — อุปกรณ์ / อะไหล่ Manager ประเมินเอง', 'SE กดส่ง → พร้อมทำ Cost sheet');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'พร้อมทำ Cost sheet%'", [$manager]) === $mgrNotesBefore + 1, 'Manager ได้รับแจ้งว่าพร้อมทำ Cost sheet (หลัง SE ส่ง)');
+throws(function () use ($ins1) { se_save($ins1, ['items' => []]); }, AppError::class, 'ส่งแล้วแก้ไม่ได้', 'แก้ไม่ได้');
+throws(function () use ($ins1) { se_submit($ins1); }, AppError::class, 'ส่งซ้ำไม่ได้');
+ok(in_array((string) $ins1, array_column(se_list('done'), 'id'), true) && !in_array((string) $ins1, array_column(se_list('todo'), 'id'), true), 'งานย้ายไปแท็บ "ส่งแล้ว"');
+throws(function () use ($ins1) { cost_start($ins1); }, ForbiddenError::class, 'Service Engineer เปิด Cost sheet ของ Manager ไม่ได้');
+// SE กรอก → Manager ใส่ราคา → SE ยังเห็นแค่รายการที่ตัวเองกรอก ไม่เห็นราคา
+as_user($staff);
+$ins8 = insp_create(['clinic' => 'ทดสอบขั้น SE', 'phone' => '1', 'received_date' => '2026-10-02']);
+insp_save_step($ins8, 4, ['onsite_date' => '2026-10-02', 'onsite_condition' => 'x', 'onsite_history' => 'x', 'drive_link' => 'https://drive.google.com/drive/folders/se8']);
+insp_send($ins8);
+as_user($seUser);
+se_save($ins8, ['items' => ['part' => [['name' => 'Flashlamp', 'spec' => 'P/N FL-200', 'qty' => '2', 'flag' => 'จำเป็น']]]]);
+se_submit($ins8);
+as_user($manager);
+cost_start($ins8);
+$p8 = cost_items($ins8)['part'][0];
+cost_save($ins8, ['buy_est' => '100000', 'items' => ['part' => [['id' => $p8['id'], 'name' => 'Flashlamp', 'spec' => 'P/N FL-200', 'qty' => '2', 'est' => '45678', 'flag' => 'จำเป็น'], ['name' => 'อะไหล่ที่ Manager เพิ่ม', 'qty' => '1', 'est' => '1000']]]]);
+eq((float) cost_items($ins8)['part'][0]['est'], 45678.0, 'Manager ใส่ราคาให้รายการที่ SE กรอก');
+as_user($seUser);
+$si8 = se_items($ins8);
+ok(count($si8['part']) === 1 && $si8['part'][0]['name'] === 'Flashlamp' && !array_key_exists('est', $si8['part'][0]) && strpos(json_encode($si8), '45678') === false, 'SE เห็นเฉพาะรายการที่ตัวเองกรอก ไม่เห็นราคา / รายการที่ Manager เพิ่ม');
+throws(function () use ($ins8) { cost_save($ins8, []); }, ForbiddenError::class, 'Service Engineer แก้ Cost sheet ของ Manager ไม่ได้');
+as_user($gm);
+insp_delete($ins8);
+ok((int) val('SELECT COUNT(*) FROM sure_se_items WHERE inspection_id = ?', [$ins8]) === 0, 'ลบงาน → รายการของ SE ลบตามไปด้วย');
+as_user($staff);
 eq(hr_metrics($staff, '2026-01-01', '2026-12-31')['inspections_done'], $hrBefore + 1, 'HR: งานตรวจเครื่องเสร็จนับเมื่อกดส่งไปทำ Cost sheet');
 ok(count(insp_list(['status' => 'done', 'q' => '9914-9035'])) === 1, 'ค้นหางานด้วย Serial (ตัวกรอง "ตรวจครบแล้ว")');
 ok(count(insp_list(['status' => 'open', 'q' => '9914-9035'])) === 0, 'ตัวกรอง "กำลังตรวจ" ไม่รวมงานที่บันทึกครบ 4 ขั้นแล้ว');
@@ -1147,7 +1206,7 @@ eq((float) ds()['T'][$dev]['cost'], 960000.0, 'ผู้อนุมัติแ
 ok(!function_exists('cost_reopen'), '2.6: ไม่มีปุ่ม "เปิดแก้ไขใหม่" (แก้ได้จนกว่าจะแนบเอกสารที่เซ็น)');
 $histCount = array_count_values(array_column(cost_history($ins1), 'action'));
 ksort($histCount);
-eq($histCount, ['approve' => 1, 'edit_approved' => 1, 'merge' => 1, 'reapprove' => 1, 'reject' => 1, 'signed' => 2, 'signed_del' => 1, 'submit' => 1],
+eq($histCount, ['approve' => 1, 'edit_approved' => 1, 'merge' => 1, 'reapprove' => 1, 'reject' => 1, 'se_submit' => 1, 'signed' => 2, 'signed_del' => 1, 'submit' => 1],
     'ประวัติ: ส่ง ตีกลับ อนุมัติ แก้หลังอนุมัติ แก้ราคาที่อนุมัติ แนบ/ลบเอกสารที่เซ็น รับเข้า SURE ครบทุกครั้ง');
 
 section('ต้นทุนเครื่องดึงจาก Cost sheet (ลิงก์กัน)');
@@ -1158,6 +1217,7 @@ insp_save_step($ins7, 4, ['onsite_date' => '2026-10-01', 'onsite_condition' => '
 insp_send($ins7);
 throws(function () use ($ins7) { insp_save_step($ins7, 2, ['serial' => 'แก้']); }, AppError::class, 'ผู้รับผิดชอบบันทึกครบ 4 ขั้นแล้ว → แก้ไม่ได้', 'ดูได้อย่างเดียว');
 as_user($manager);
+se_submit($ins7);
 insp_save_step($ins7, 3, ['backend_condition' => 'Manager แก้เพิ่มหลังครบ 4 ขั้น']);
 eq(insp_find($ins7)['backend_condition'], 'Manager แก้เพิ่มหลังครบ 4 ขั้น', 'Manager / GM ยังแก้ข้อมูลงาน Inspect ได้ (จนกว่าจะเซ็น Cost sheet)');
 cost_start($ins7);

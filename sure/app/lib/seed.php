@@ -12,6 +12,23 @@ function install_schema(PDO $pdo): void
     schema_v8_apply($pdo);
     schema_v10_apply($pdo);
     run_sql_file($pdo, APP_DIR . '/sql/schema_v11.sql');
+    schema_v12_apply($pdo);
+}
+
+/**
+ * รุ่น 12 (2.10): ขั้น Service Engineer ก่อน Cost sheet — SE กรอกรายการอุปกรณ์ / อะไหล่ / ปรับสภาพ (ไม่มีราคา) แล้วกดส่ง
+ * งานเดิมที่ส่งไปทำ Cost sheet แล้ว ข้ามขั้นนี้ (ถือว่าส่งแล้ว)
+ */
+function schema_v12_apply(PDO $pdo): void
+{
+    $st = $pdo->prepare("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sure_inspections' AND column_name = 'se_submitted_at'");
+    $st->execute();
+    if ((int) $st->fetchColumn() === 0) {
+        $pdo->exec('ALTER TABLE sure_inspections ADD COLUMN se_submitted_at DATETIME NULL AFTER sent_by, ADD COLUMN se_submitted_by CHAR(36) NULL AFTER se_submitted_at,
+            ADD COLUMN se_note TEXT NULL AFTER se_submitted_by, ADD CONSTRAINT fk_insp_sesubmit FOREIGN KEY (se_submitted_by) REFERENCES users (id) ON DELETE SET NULL');
+        $pdo->exec('UPDATE sure_inspections SET se_submitted_at = sent_at, se_submitted_by = sent_by WHERE sent_at IS NOT NULL');
+    }
+    run_sql_file($pdo, APP_DIR . '/sql/schema_v12.sql');
 }
 
 /**
@@ -190,7 +207,7 @@ function db_assert_ours(): void
 }
 
 /** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
@@ -284,6 +301,9 @@ function schema_upgrade(): void
     }
     if ($v < 11) {
         run_sql_file(db(), APP_DIR . '/sql/schema_v11.sql'); // 2.9: ความต้องการของลูกค้า
+    }
+    if ($v < 12) {
+        schema_v12_apply(db()); // 2.10: ขั้น Service Engineer ก่อน Cost sheet
     }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }

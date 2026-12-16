@@ -9,9 +9,11 @@
 
 ระบบตามสเปก `SURE-ClaudeCode-Prompt.md` สร้างเป็นแอป PHP + MySQL แยกใน [`sure/`](./sure/) เพื่อวางบน cPanel subdomain
 (สเปกระบุ Next.js แต่ต้องใช้บน cPanel + MySQL — รายละเอียดใน [`sure/README.md`](./sure/README.md)) · ติดตั้ง: [`sure/INSTALL-TH.md`](./sure/INSTALL-TH.md)
-· ไฟล์อัปโหลด: `dist/amnsure-sure-v2.9.0.zip`
+· ไฟล์อัปโหลด: `dist/amnsure-sure-v2.10.0.zip`
 
 **2.0** เพิ่ม งาน Inspect เครื่องมือสอง · Cost sheet + อนุมัติ + PDF พิมพ์ไปเซ็นแล้วแนบกลับ · HR (ข้อมูลพนักงาน การลา งาน & ปฏิทิน Dashboard Goal/KPI) · แจ้งเตือนในระบบ (LINE OA พักไว้) · หลุดเมื่อไม่ใช้งาน 2 ชั่วโมง
+
+**2.10** Cost sheet (Service Engineer): ก่อน Manager ทำ Cost sheet ให้ Service Engineer กรอกรายการอุปกรณ์ / Part No. / ข้อมูลเบื้องต้น (ไม่มีราคา) แล้วส่ง — Manager ใส่ราคาประเมิน / ราคาจริง อนุมัติ เซ็นเหมือนเดิม · SE ไม่เห็นราคา
 
 **2.9** แก้เข้าสู่ระบบแล้วขึ้นรูปโปรไฟล์แทนหน้าแรก · ความต้องการลูกค้า (เครื่องมือสอง): Sales บันทึกเครื่องที่ลูกค้าอยากได้ งบ เงื่อนไข — ทุกคนเห็น ผู้บันทึกที่ GM แต่งตั้ง + GM ลบได้
 

@@ -22,6 +22,10 @@ function c_home_index(): void
         $n = (int) val("SELECT COUNT(*) FROM sure_inspections WHERE status = 'ready'");
         if ($n) $waiting[] = ['งาน Inspect พร้อมทำ Cost sheet', $n, url('cost', ['status' => 'ready']), 'calc'];
     }
+    if (can_se_cost()) {
+        $n = se_todo_count();
+        if ($n) $waiting[] = ['รอกรอกรายการ Cost sheet (Service Engineer)', $n, url('secost'), 'wrench'];
+    }
     if (can_view_inspect()) {
         $n = insp_waiting_for($uid);
         if ($n) $waiting[] = ['งาน Inspect ที่รอขั้นของฉัน', $n, url('inspect', ['mine' => 1]), 'clipboard'];

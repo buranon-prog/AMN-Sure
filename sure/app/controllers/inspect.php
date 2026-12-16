@@ -40,7 +40,12 @@ function c_inspect_post_step(): void
     insp_save_step($id, $step, $_POST);
     if ($step === 4 && post('send') === '1') {
         insp_send($id); // ไม่ครบ → แจ้งช่องที่ขาด (ข้อมูลที่กรอกบันทึกไว้แล้ว)
-        flash('success', 'ส่งไปทำ Cost sheet แล้ว — แจ้ง Manager แล้ว');
+        // 2.10: ขั้นถัดไป = Service Engineer กรอกรายการอุปกรณ์ / อะไหล่ (ไม่มีราคา) แล้วกดส่งให้ Manager ใส่ราคา
+        if (can_se_cost()) {
+            flash('success', 'ส่งไปทำ Cost sheet แล้ว — ขั้นถัดไป: กรอกรายการอุปกรณ์ / Part No. / ข้อมูลเบื้องต้น แล้วกดส่งให้ Manager');
+            redirect('secost.edit', ['id' => $id]);
+        }
+        flash('success', 'ส่งไปทำ Cost sheet แล้ว — แจ้ง Service Engineer ให้กรอกรายการอุปกรณ์ / อะไหล่แล้ว');
         redirect('inspect.view', ['id' => $id]);
     }
     flash('success', 'บันทึกขั้นที่ ' . $step . ' แล้ว' . ($step === 4 ? ' (ยังไม่ส่ง — กรอกครบแล้วกด "ส่งไปทำ Cost sheet")' : ''));

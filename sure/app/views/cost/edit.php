@@ -33,6 +33,12 @@ $vat = (float) $calc['vat'];
 <p class="lead">ใช้สำหรับประเมินต้นทุนการจัดซื้อ ซ่อมแซม ปรับสภาพ และกำหนดช่วงราคาขายของเครื่องมือแพทย์มือสอง/เครื่องปรับสภาพ
   · <b>ราคาประเมิน</b> = ประเมินจากข้อมูลของช่าง (worst case) · <b>ราคาจริง</b> = ผู้อนุมัติ (<?= e(cost_approver_label()) ?>) ลงหลังซ่อมจริง</p>
 
+<?php if (!empty($i['se_submitted_at']) && ($seByName || s($i['se_note'] ?? null) !== null)): ?>
+<div class="card se-info">
+  <div class="card-head"><h2>ข้อมูลจาก Service Engineer</h2><span class="muted small">ส่งรายการ <?= e(dt($i['se_submitted_at'])) ?><?= $seByName ? ' โดย ' . e($seByName) : '' ?></span></div>
+  <?php if (s($i['se_note'] ?? null) !== null): ?><div class="dm-cond se-note"><?= nl2br(e($i['se_note'])) ?></div><?php else: ?><p class="muted small">ไม่มีข้อมูลเบื้องต้นเพิ่มเติม — รายการอุปกรณ์ / อะไหล่อยู่ในหัวข้อ 3–5</p><?php endif; ?>
+</div>
+<?php endif; ?>
 <?php if ($c['reject_note'] && $c['status'] === 'draft'): ?><div class="flash warning">ถูกตีกลับ: <?= e($c['reject_note']) ?></div><?php endif; ?>
 <?php if ($signed): ?><div class="flash info"><b>เซ็นแล้ว — Cost sheet ล็อก</b> แก้ไม่ได้<?= $realEdit ? ' · คุณยังลงราคาจริงหลังซ่อมได้' : '' ?> · ลบได้เฉพาะ GM (ลบทั้งงาน)</div>
 <?php elseif ($estEdit && $c['status'] !== 'draft'): ?><div class="flash info"><?= $c['status'] === 'approved' ? 'อนุมัติแล้ว' : 'รออนุมัติ' ?> — ยังแก้ได้จนกว่าจะแนบเอกสารที่เซ็น<?= $c['status'] === 'approved' ? ' (แก้แล้วระบบแจ้งผู้อนุมัติ)' : '' ?></div><?php endif; ?>
@@ -236,7 +242,7 @@ $vat = (float) $calc['vat'];
   <?php if ($history): ?>
   <h3 class="mt">ประวัติ</h3>
   <ul class="list-plain small">
-    <?php $act = ['submit' => 'ส่งขออนุมัติ', 'approve' => 'อนุมัติ', 'reapprove' => 'แก้ราคาที่อนุมัติ', 'reject' => 'ตีกลับ', 'reopen' => 'เปิดแก้ไขใหม่', 'edit_approved' => 'แก้ไขหลังอนุมัติ',
+    <?php $act = ['se_submit' => 'Service Engineer ส่งรายการ', 'submit' => 'ส่งขออนุมัติ', 'approve' => 'อนุมัติ', 'reapprove' => 'แก้ราคาที่อนุมัติ', 'reject' => 'ตีกลับ', 'reopen' => 'เปิดแก้ไขใหม่', 'edit_approved' => 'แก้ไขหลังอนุมัติ',
         'merge' => 'รับเข้า SURE', 'link' => 'ลิงก์ต้นทุนเครื่อง', 'signed' => 'แนบเอกสารที่เซ็นแล้ว', 'signed_del' => 'ลบเอกสารที่เซ็นแล้ว', 'renumber' => 'เปลี่ยนรหัส']; ?>
     <?php foreach ($history as $h): ?><li><?= e(dt($h['created_at'])) ?> · <b><?= e($act[$h['action']] ?? $h['action']) ?></b> โดย <?= e($h['name'] ?? '—') ?><?= $h['amount'] !== null ? ' · ' . e(money($h['amount'])) . ' บาท' : '' ?><?= $h['note'] ? ' · ' . e($h['note']) : '' ?></li><?php endforeach; ?>
   </ul>

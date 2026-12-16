@@ -9,7 +9,7 @@
   <input type="hidden" name="r" value="cost">
   <div class="field field-search"><label for="q">ค้นหา</label><input type="search" id="q" name="q" value="<?= e($f['q']) ?>" placeholder="รหัส คลินิก Serial รุ่น"></div>
   <div class="field"><label for="flt_status">สถานะ</label><select id="flt_status" name="status" data-autosubmit><option value="">ทั้งหมด</option>
-    <?php foreach (['ready', 'costing', 'submitted', 'approved'] as $k): ?><option value="<?= e($k) ?>"<?= $f['status'] === $k ? ' selected' : '' ?>><?= e(insp_status_labels()[$k][0]) ?></option><?php endforeach; ?></select></div>
+    <?php foreach (['se', 'ready', 'costing', 'submitted', 'approved'] as $k): ?><option value="<?= e($k) ?>"<?= $f['status'] === $k ? ' selected' : '' ?>><?= e(insp_status_labels()[$k][0]) ?></option><?php endforeach; ?></select></div>
   <div class="field"><label for="flt_year">ปี</label><select id="flt_year" name="year" data-autosubmit><option value="">ทุกปี</option>
     <?php foreach ($years as $y): ?><option value="<?= (int) $y ?>"<?= (string) $f['year'] === (string) $y ? ' selected' : '' ?>><?= (int) $y ?></option><?php endforeach; ?></select></div>
   <div class="field"><label for="flt_signed">เอกสารเซ็น</label><select id="flt_signed" name="signed" data-autosubmit><option value="">ทั้งหมด</option>
@@ -22,9 +22,9 @@
   <div class="table-wrap"><table class="table cards">
     <thead><tr><th>รหัส</th><th>คลินิก / ลูกค้า</th><th>เครื่อง</th><th>Serial</th><th class="num">ราคาขายเป้าหมาย</th><th class="num">ราคาที่อนุมัติ (รวม VAT)</th><th>สถานะ</th><th></th></tr></thead>
     <tbody>
-    <?php foreach ($rows as $r): ?>
-      <tr data-href="<?= e(url('cost.edit', ['id' => $r['id']])) ?>">
-        <td data-label="รหัส" class="nowrap"><a href="<?= e(url('cost.edit', ['id' => $r['id']])) ?>"><b><?= e($r['code']) ?></b></a></td>
+    <?php foreach ($rows as $r): $href = $r['status'] === 'se' ? url('secost.edit', ['id' => $r['id']]) : url('cost.edit', ['id' => $r['id']]); ?>
+      <tr data-href="<?= e($href) ?>">
+        <td data-label="รหัส" class="nowrap"><a href="<?= e($href) ?>"><b><?= e($r['code']) ?></b></a></td>
         <td data-label="คลินิก / ลูกค้า"><?= e($r['clinic']) ?></td>
         <td data-label="เครื่อง"><?= e(trim(($r['brand'] ?? '') . ' ' . ($r['model'] ?? '')) ?: '—') ?></td>
         <td data-label="Serial" class="nowrap"><?= e($r['serial'] ?? '—') ?></td>
