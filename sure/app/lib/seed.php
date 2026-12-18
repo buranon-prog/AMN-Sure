@@ -14,6 +14,7 @@ function install_schema(PDO $pdo): void
     run_sql_file($pdo, APP_DIR . '/sql/schema_v11.sql');
     schema_v12_apply($pdo);
     run_sql_file($pdo, APP_DIR . '/sql/schema_v13.sql');
+    run_sql_file($pdo, APP_DIR . '/sql/schema_v14.sql');
 }
 
 /**
@@ -224,7 +225,7 @@ function db_assert_ours(): void
 }
 
 /** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
@@ -326,6 +327,9 @@ function schema_upgrade(): void
         // 2.11: ผู้รับผิดชอบ Cost sheet หลายคน (เริ่มจากผู้อนุมัติเดิม) + ผู้กรอก Cost sheet (Service Engineer) แยกจากตำแหน่งงาน Inspect (เริ่มว่าง)
         run_sql_file(db(), APP_DIR . '/sql/schema_v13.sql');
         cost_members_seed();
+    }
+    if ($v < 14) {
+        run_sql_file(db(), APP_DIR . '/sql/schema_v14.sql'); // 2.12: แผน MA ของเครื่อง
     }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }

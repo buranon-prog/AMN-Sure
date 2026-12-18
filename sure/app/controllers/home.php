@@ -30,7 +30,12 @@ function c_home_index(): void
         $n = insp_waiting_for($uid);
         if ($n) $waiting[] = ['งาน Inspect ที่รอขั้นของฉัน', $n, url('inspect', ['mine' => 1]), 'clipboard'];
     }
+    // 2.12: นัด MA ที่ตัวเองรับผิดชอบ (เลยกำหนด + 30 วันข้างหน้า)
+    $ma = ma_upcoming($uid, 30);
+    $maSoon = count(array_filter($ma, function ($m) { return $m['plan_date'] <= add_days(today(), MA_REMIND_DAYS); }));
+    if ($maSoon) $waiting[] = ['นัด MA ของฉัน ภายใน ' . MA_REMIND_DAYS . ' วัน', $maSoon, url('ma', ['days' => 7]), 'wrench'];
     render('home/index', [
+        'ma' => array_slice($ma, 0, 5),
         'title' => 'หน้าแรก',
         'notes' => my_notifications(8, true),
         'tasks' => hr_open_tasks($uid, 7),

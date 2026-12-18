@@ -142,9 +142,17 @@ function t_edit(string $t): void
     $pk = get('id');
     $row = $pk !== null ? rec_find($t, $pk) : null;
     if (!$row) throw new NotFoundError('ไม่พบ' . $def['title'] . ' ' . (string) $pk);
-    $editable = $def['mgr'] ? is_manager() : can_edit_sure();
-    render('table/form', ['title' => $def['title'] . ' ' . $pk, 't' => $t, 'def' => $def, 'row' => $row, 'isNew' => false,
-        'editable' => $editable, 'ctx' => form_ctx($t, false)]);
+    $canEdit = $def['mgr'] ? is_manager() : can_edit_sure();
+    // 2.12: เปิดแถวแล้วเป็นหน้าดูข้อมูล (พิมพ์ไม่ได้) — กด "แก้ไข" (&mode=edit) จึงเป็นฟอร์ม
+    if ($canEdit && get('mode') === 'edit') {
+        render('table/form', ['title' => 'แก้ไข' . $def['title'] . ' ' . $pk, 't' => $t, 'def' => $def, 'row' => $row, 'isNew' => false,
+            'editable' => true, 'ctx' => form_ctx($t, false)]);
+        return;
+    }
+    $vars = ['title' => $def['title'] . ' ' . $pk, 't' => $t, 'def' => $def, 'row' => $row, 'canEdit' => $canEdit,
+        'related' => rec_related($t, $row), 'ctx' => form_ctx($t, false)];
+    if ($t === 'D') $vars['ma'] = ['plan' => ma_plan((string) $pk), 'visits' => ma_visits((string) $pk), 'defaults' => ma_defaults((string) $pk), 'people' => hr_member_options()];
+    render('table/view', $vars);
 }
 
 function t_post_save(string $t): void

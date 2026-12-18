@@ -7,6 +7,7 @@ $list = $mode === 'device' ? $ds['D'] : $ds['C'];
 <div class="page-head"><div><h1>ค้นหา</h1><div class="sub">ใส่หรือเลือกรหัส แล้วกดค้นหา</div></div></div>
 
 <nav class="subnav">
+  <a href="<?= e(url('search', ['mode' => 'all'])) ?>">ทุกอย่าง</a>
   <a href="<?= e(url('search', ['mode' => 'device'])) ?>" class="<?= $mode === 'device' ? 'active' : '' ?>">ค้นหาเครื่อง</a>
   <a href="<?= e(url('search', ['mode' => 'customer'])) ?>" class="<?= $mode === 'customer' ? 'active' : '' ?>">ค้นหาลูกค้า</a>
 </nav>

@@ -10,7 +10,7 @@ $pkVal = $row[$def['pk']] ?? null;
     <?php if (!$isNew): ?><div class="sub audit"><?= audit_line($row) ?></div><?php endif; ?>
     <?php if (!$isNew && !$editable): ?><div class="sub"><span class="badge gray">ดูอย่างเดียว</span></div><?php endif; ?>
   </div>
-  <div class="actions"><a class="btn" href="<?= e(url($def['route'])) ?>">กลับไปรายการ</a></div>
+  <div class="actions"><?php if (!$isNew): ?><a class="btn" href="<?= e(rec_url($t, (string) $pkVal)) ?>">ดูข้อมูล</a><?php endif; ?><a class="btn" href="<?= e(url($def['route'])) ?>">กลับไปรายการ</a></div>
 </div>
 
 <?php if ($editable): ?>
@@ -59,7 +59,7 @@ $pkVal = $row[$def['pk']] ?? null;
 <?php if ($editable): ?>
     <div class="form-actions sticky">
       <button class="btn primary" type="submit"><?= $isNew ? 'บันทึก' : 'บันทึกการแก้ไข' ?></button>
-      <a class="btn" href="<?= e(url($def['route'])) ?>">ยกเลิก</a>
+      <a class="btn" href="<?= e($isNew ? url($def['route']) : rec_url($t, (string) $pkVal)) ?>">ยกเลิก</a>
     </div>
 </form>
 <?php else: ?>

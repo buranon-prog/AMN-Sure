@@ -22,11 +22,12 @@ if (can_edit_sure()) {
 if (can_edit_inspect()) $qa[] = [url('inspect.new'), 'รับแจ้ง Inspect', 'clipboard'];
 $qa[] = [url('hr.tasks', ['new' => 1]), 'เพิ่มงาน', 'calendar'];
 if ($u['role'] === ROLE_EMPLOYEE) $qa[] = [url('hr.leave'), 'ขอลา', 'sun'];
-$qa[] = [url('catalog'), 'แคตตาล็อก', 'device'];
-if (can_view_sure()) $qa[] = [url('search'), 'ค้นหา', 'search'];
+if (can_view_inspect()) $qa[] = [url('catalog'), 'แคตตาล็อก', 'device'];
+if (can_view_sure() || ma_is_owner()) $qa[] = [url('ma'), 'นัด MA', 'wrench'];
+$qa[] = [url('search', ['mode' => 'all']), 'ค้นหา', 'search', true];
 ?>
 <nav class="quick-actions" aria-label="ทางลัด">
-  <?php foreach ($qa as [$href, $label, $ic]): ?><a class="qa" href="<?= e($href) ?>"><span class="qa-ic"><?= icon($ic) ?></span><span><?= e($label) ?></span></a><?php endforeach; ?>
+  <?php foreach ($qa as $q): [$href, $label, $ic] = $q; ?><a class="qa" href="<?= e($href) ?>"<?= !empty($q[3]) ? ' data-search-open' : '' ?>><span class="qa-ic"><?= icon($ic) ?></span><span><?= e($label) ?></span></a><?php endforeach; ?>
 </nav>
 <?php partial('push_card', ['compact' => true]); /* ชวนเปิดแจ้งเตือนบนมือถือ — ซ่อนเองเมื่อเปิดแล้ว / กด "ไว้ทีหลัง" */ ?>
 
@@ -77,6 +78,21 @@ if (can_view_sure()) $qa[] = [url('search'), 'ค้นหา', 'search'];
     <thead><tr><th>วันนัด</th><th>รหัส</th><th>คลินิก / ลูกค้า</th></tr></thead>
     <tbody><?php foreach ($visits as $v): ?><tr><td class="nowrap"><?= e(d($v['visit_date'])) ?></td><td><a href="<?= e(url('inspect.view', ['id' => $v['id']])) ?>"><?= e($v['code']) ?></a></td><td><?= e($v['clinic']) ?></td></tr><?php endforeach; ?></tbody>
   </table></div>
+</div>
+<?php endif; ?>
+
+<?php if ($ma): ?>
+<div class="card flush">
+  <div class="card-head"><h2>นัด MA ของฉัน</h2><a href="<?= e(url('ma')) ?>">ดูทั้งหมด</a></div>
+  <div class="ma-list in-card">
+  <?php foreach ($ma as $m): [$st, $col] = ma_visit_state($m); $left = days_between(today(), $m['plan_date']); ?>
+    <a class="ma-item <?= e($col) ?>" href="<?= e(url('ma', ['dev' => $m['dev']])) ?>">
+      <span class="ma-when"><b><?= e(date('j', strtotime($m['plan_date']))) ?></b><small><?= e(th_month_short((int) date('n', strtotime($m['plan_date'])))) ?></small></span>
+      <span class="ma-what"><b><?= e(ma_dev_label($m['dev'])) ?></b><span class="small muted">ครั้งที่ <?= (int) $m['seq'] ?>/<?= (int) $m['visits'] ?></span></span>
+      <span class="ma-right"><span class="badge <?= e($col) ?>"><?= e($st) ?></span><small class="<?= $left < 0 ? 'text-red' : 'muted' ?>"><?= $left < 0 ? 'เลย ' . -$left . ' วัน' : ($left === 0 ? 'วันนี้' : 'อีก ' . $left . ' วัน') ?></small></span>
+    </a>
+  <?php endforeach; ?>
+  </div>
 </div>
 <?php endif; ?>
 

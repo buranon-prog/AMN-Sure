@@ -226,6 +226,20 @@ function hr_leave_cancel(int $id): void
     db_update('hr_leaves', 'id', $id, ['status' => 'cancelled']);
 }
 
+/** 2.12: GM ลบรายการลาออกถาวร (ทุกสถานะ) — วันลาที่อนุมัติแล้วคืนโควตา · แจ้งเจ้าของใบลา */
+function hr_leave_delete(int $id): array
+{
+    require_gm();
+    $l = one('SELECT l.*, u.name FROM hr_leaves l JOIN users u ON u.id = l.user_id WHERE l.id = ?', [$id]);
+    if (!$l) throw new NotFoundError('ไม่พบใบลา');
+    q('DELETE FROM hr_leaves WHERE id = ?', [$id]);
+    app_log('LEAVE DELETE #' . $id . ' by ' . current_user_id() . ': ' . $l['user_id'] . ' ' . $l['type'] . ' ' . $l['start_date'] . '–' . $l['end_date'] . ' (' . $l['status'] . ')');
+    if ($l['user_id'] !== current_user_id()) {
+        notify($l['user_id'], 'leave', 'GM ลบรายการลา: ' . $l['type'] . ' ' . d($l['start_date']), d($l['start_date']) . ($l['end_date'] !== $l['start_date'] ? ' – ' . d($l['end_date']) : '') . ' (' . rtrim(rtrim($l['days'], '0'), '.') . ' วัน)', ['hr.leave']);
+    }
+    return $l;
+}
+
 function hr_leave_decide(int $id, bool $approve, ?string $note): void
 {
     require_gm();
@@ -652,6 +666,11 @@ function hr_calendar(?string $userId, string $month): array
     foreach (all("SELECT i.id, i.code, i.clinic, i.visit_date, u.name FROM sure_inspections i LEFT JOIN users u ON u.id = i.engineer_id
                   WHERE i.visit_date BETWEEN ? AND ? AND i.cancelled_at IS NULL AND i.engineer_id IS NOT NULL" . $iw, $ip) as $i) {
         $ev[$i['visit_date']][] = ['visit', ($userId === null ? $i['name'] . ': ' : '') . 'ตรวจเครื่อง ' . $i['code'] . ' ' . $i['clinic'], url('inspect.view', ['id' => $i['id']]), 'visit'];
+    }
+    // 2.12: นัด MA ของเครื่องที่รับผิดชอบ (ปฏิทินทุกคน: ทุกเครื่องที่มีผู้รับผิดชอบ)
+    foreach (ma_between($userId, $from, $to) as $m) {
+        if ($userId === null && !$m['owner_id']) continue;
+        $ev[$m['done_date'] ?: $m['plan_date']][] = ['ma', ($userId === null ? $m['owner_name'] . ': ' : '') . 'MA ' . $m['dev'] . ' ครั้งที่ ' . $m['seq'] . '/' . $m['visits'] . ($m['done_date'] ? ' ✓' : ((int) $m['confirmed'] === 1 ? '' : ' (ประมาณ)')), url('ma', ['dev' => $m['dev']]), $m['done_date'] ? 'done' : 'ma'];
     }
     ksort($ev);
     return $ev;

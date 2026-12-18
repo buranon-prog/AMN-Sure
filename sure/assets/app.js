@@ -367,6 +367,31 @@
     });
   }
 
+  // 2.12: แผ่นค้นหา (ปุ่มค้นหากลางแถบล่าง) — แตะหมวดหลังพิมพ์ = เปิดรายการพร้อมคำค้น
+  var sheet = document.getElementById('search-sheet');
+  if (sheet) {
+    var sInput = sheet.querySelector('[data-search-input]');
+    var openSheet = function () {
+      sheet.hidden = false;
+      document.documentElement.classList.add('sheet-open');
+      setTimeout(function () { if (sInput) sInput.focus(); }, 30);
+    };
+    var closeSheet = function () { sheet.hidden = true; document.documentElement.classList.remove('sheet-open'); };
+    document.addEventListener('click', function (ev) {
+      var o = ev.target.closest && ev.target.closest('[data-search-open]');
+      if (o && window.matchMedia('(max-width: 900px)').matches) { ev.preventDefault(); openSheet(); return; }
+      if (ev.target.closest && ev.target.closest('[data-search-close]')) { ev.preventDefault(); closeSheet(); return; }
+      var chip = ev.target.closest && ev.target.closest('[data-search-chip]');
+      if (chip && sInput && sInput.value.trim() !== '') {
+        ev.preventDefault();
+        var u = new URL(chip.href, window.location.href);
+        u.searchParams.set('q', sInput.value.trim());
+        window.location.href = u.toString();
+      }
+    });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !sheet.hidden) closeSheet(); });
+  }
+
   // ปุ่มพิมพ์
   document.querySelectorAll('[data-print]').forEach(function (b) {
     b.addEventListener('click', function (ev) { ev.preventDefault(); window.print(); });

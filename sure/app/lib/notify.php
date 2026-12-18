@@ -123,7 +123,7 @@ function cron_daily(?string $today = null): array
 {
     $today = $today ?? today();
     $tomorrow = add_days($today, 1);
-    $n = ['due_tomorrow' => 0, 'due_today' => 0, 'overdue' => 0, 'visit_tomorrow' => 0, 'holiday_tomorrow' => 0, 'pruned' => 0];
+    $n = ['due_tomorrow' => 0, 'due_today' => 0, 'overdue' => 0, 'visit_tomorrow' => 0, 'holiday_tomorrow' => 0, 'ma' => 0, 'pruned' => 0];
     // 2.8: แจ้งเฉพาะคนในงานที่ยังไม่ได้กด "เสร็จแล้ว" (เจ้าของงาน + ผู้รับผิดชอบร่วม — คีย์กันแจ้งซ้ำแยกต่อคน)
     $people = function (array $t): array {
         $out = [];
@@ -162,6 +162,7 @@ function cron_daily(?string $today = null): array
     foreach (all('SELECT * FROM sure_inspections WHERE visit_date = ? AND engineer_id IS NOT NULL AND cancelled_at IS NULL AND sent_at IS NULL', [$tomorrow]) as $i) {
         if (notify($i['engineer_id'], 'inspect', 'พรุ่งนี้นัดตรวจเครื่อง ' . $i['code'], $i['clinic'] . ' · โทร ' . $i['phone'], ['inspect.view', ['id' => $i['id']]], 'visit:' . $i['id'] . ':' . $i['visit_date'])) $n['visit_tomorrow']++;
     }
+    $n['ma'] = ma_cron($today); // 2.12: นัด MA ภายใน 7 วัน → แจ้งผู้รับผิดชอบ
     $n['pruned'] = q('DELETE FROM notifications WHERE read_at IS NOT NULL AND created_at < ?', [date('Y-m-d H:i:s', strtotime($today . ' -180 days'))])->rowCount();
     return $n;
 }

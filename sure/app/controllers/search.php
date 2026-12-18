@@ -3,6 +3,19 @@
 
 function c_search_index(): void
 {
+    // 2.12: ค้นหาทุกอย่าง (?q=) — รหัสลูกค้า / รหัสเครื่องตรงตัว → หน้าสรุปเดิม · นอกนั้นค้นทุกตารางที่ผู้ใช้เห็น
+    $q = trim((string) get('q', ''));
+    if (get('mode') === 'all' || ($q !== '' && get('code') === null)) {
+        if ($q !== '' && can_view_sure() && get('mode') !== 'all') {
+            $ds = ds();
+            $exact = strtoupper(strtok($q, ' '));
+            if (isset($ds['C'][$exact])) redirect('search', ['mode' => 'customer', 'code' => $exact]);
+            if (isset($ds['D'][$exact])) redirect('search', ['mode' => 'device', 'code' => $exact]);
+        }
+        render('search/all', ['title' => 'ค้นหา', 'q' => $q, 'results' => $q !== '' ? global_search($q) : [],
+            'catalog' => $q !== '' ? array_slice(insp_catalog(['q' => $q]), 0, 5) : [], 'demands' => $q !== '' ? array_slice(demand_list($q), 0, 5) : []]);
+        return;
+    }
     require_sure_view();
     $ds = ds();
     $code = get('code') !== null ? strtoupper((string) get('code')) : null;

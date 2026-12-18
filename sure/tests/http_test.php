@@ -457,6 +457,13 @@ ok($v->last['status'] === 403, 'เปิดฟอร์มเพิ่ม → 4
 $v->get('customers.edit', ['id' => 'SURE001']);
 $v->okPage('customers.edit');
 ok(strpos($v->last['body'], 'customers.save') === false, 'หน้ารายละเอียดเป็นแบบอ่านอย่างเดียว');
+$v->get('customers.edit', ['id' => 'SURE001', 'mode' => 'edit']);
+ok($v->last['status'] === 200 && strpos($v->last['body'], 'ดูอย่างเดียว') !== false && strpos($v->last['body'], 'customers.save') === false && strpos($v->last['body'], 'mode=edit') === false, 'ดูอย่างเดียว: ใส่ mode=edit ก็ยังเป็นหน้าดูข้อมูล');
+$v->get('devices.edit', ['id' => 'SURE26001']);
+$v->okPage('devices.edit (ดูอย่างเดียว)');
+ok(strpos($v->last['body'], 'id="ma"') !== false && strpos($v->last['body'], 'action="?r=ma.plan"') === false, 'ดูอย่างเดียว: เห็นแผน MA แต่วางแผนไม่ได้');
+$v->post('ma.plan', ['dev' => 'SURE26001', 'ma_from' => '2026-01-01', 'ma_to' => '2027-01-01', 'visits' => '2']);
+ok($v->last['status'] === 403, '2.12: ดูอย่างเดียว วางแผน MA ไม่ได้ → 403');
 $v->post('customers.save', ['_pk' => 'SURE001', 'name' => 'แก้']);
 ok($v->last['status'] === 403, 'POST แก้ไข → 403');
 $v->get('export.csv', ['t' => 'S']);
@@ -474,7 +481,9 @@ $n->get('home');
 $n->okPage('home');
 ok(strpos($n->last['body'], 'r=customers') === false && strpos($n->last['body'], 'r=hr.tasks') !== false, 'ไม่มีสิทธิ์ SURE: ไม่เห็นเมนู SURE แต่ยังมีเมนู HR ของตัวเอง');
 foreach (array_keys($tables) as $p) ok(strpos($n->last['body'], 'r=' . $p) === false, "ไม่เห็นเมนู $p");
-ok(strpos($n->last['body'], 'r=search') === false && strpos($n->last['body'], 'r=settings') === false && strpos($n->last['body'], 'r=export') === false, 'ไม่เห็นเมนูค้นหา/ตัวเลือก/export');
+ok(strpos($n->last['body'], 'r=settings') === false && strpos($n->last['body'], 'r=export') === false, 'ไม่เห็นเมนูตัวเลือก/export');
+ok(strpos($n->last['body'], 'r=search&amp;mode=all') !== false && strpos($n->last['body'], 'id="search-sheet"') !== false, '2.12: ปุ่มค้นหาทุกอย่างมีให้ทุกคน (แคตตาล็อก / ความต้องการลูกค้า)');
+ok(strpos($n->last['body'], 'data-search-chip') !== false && strpos($n->last['body'], 'r=customers') === false, '2.12: แผ่นค้นหาของคนที่ไม่มีสิทธิ์ SURE ไม่มีหมวด SURE');
 foreach (array_merge(array_keys($tables), ['search', 'settings', 'export', 'costs', 'profit', 'dashboard', 'users', 'customers.new']) as $p) {
     $n->get($p);
     ok($n->last['status'] === 403, "เปิด $p → 403");
@@ -485,6 +494,13 @@ $n->get('export.csv', ['t' => 'C']);
 ok($n->last['status'] === 403, 'export → 403');
 $n->get('search', ['code' => 'SURE26001']);
 ok($n->last['status'] === 403 && strpos($n->last['body'], 'HF300-21A045') === false, 'ค้นหา → 403 ไม่มีข้อมูลเครื่อง');
+$n->get('search', ['q' => 'SO26001']);
+ok($n->last['status'] === 200 && strpos($n->last['body'], 'r=sales.edit') === false && strpos($n->last['body'], 'HF300-21A045') === false, 'ไม่มีสิทธิ์ SURE: ค้นหาได้ แต่ไม่เห็นข้อมูล SURE');
+no_leak($n, 'ค้นหาทุกอย่าง (ไม่มีสิทธิ์ SURE)', false, true);
+$n->get('ma', ['dev' => 'SURE26001']);
+ok($n->last['status'] === 403, '2.12: ไม่มีสิทธิ์ SURE และไม่ใช่ผู้รับผิดชอบ → เปิดแผน MA ของเครื่องไม่ได้');
+$n->get('ma');
+ok($n->last['status'] === 200 && strpos($n->last['body'], 'ไม่มีนัด MA') !== false, '2.12: หน้านัด MA ของตัวเอง (ว่าง) เปิดได้');
 
 // ================================================================ ความปลอดภัยอื่น ๆ
 section('ความปลอดภัย');
@@ -873,7 +889,7 @@ if (!$isGm) {
     $m->post('cost.merge', ['id' => $iid, 'regdate' => $today, 'cat' => 'Laser', 'acq' => 'ซื้อขาด', 'stock' => 'กำลังซ่อม / Refurbish']);
     $m->follow();
     ok(strpos((string) $m->flashSuccess(), 'สร้างเครื่อง ' . $newDev) === 0, 'รับเครื่องเข้า SURE เป็นเครื่อง ' . $newDev);
-    $m->get('costs.edit', ['id' => $newDev]);
+    $m->get('costs.edit', ['id' => $newDev, 'mode' => 'edit']);
     ok(strpos($m->last['body'], '500,000.00') !== false, 'ต้นทุนเครื่องใน SURE มาจาก Cost sheet');
     ok(strpos($m->last['body'], 'ลิงก์กับ Cost sheet') !== false && strpos($m->last['body'], 'data-cost-link-fixed') !== false, '2.6: หน้าต้นทุนเครื่องบอกว่าลิงก์กับ Cost sheet (ต้นทุนดึงจาก Cost sheet)');
     $m->get('costs.new');
@@ -888,8 +904,8 @@ if (!$isGm) {
     $e->follow();
     ok(strpos((string) $e->flashSuccess(), 'รอ GM อนุมัติ') !== false, 'พนักงานส่งใบลา');
     $m->get('hr.leave', ['status' => 'pending', 'year' => substr($leaveDay, 0, 4)]);
-    ok(preg_match('/<b>ทดสอบ staff<\/b><\/td>\s*<td>ลากิจ.*?name="id" value="(\d+)"/s', $m->last['body'], $mm) === 1, 'GM เห็นใบลารออนุมัติ');
-    ok(preg_match('/<td>ลากิจ\s*<div class="small (muted|neg)">ใช้แล้ว [0-9.]+\/[0-9.]+ วัน/', $m->last['body']) === 1, 'GM เห็นโควตาที่ใช้แล้วของคนที่ขอลา');
+    ok(preg_match('/<b>ทดสอบ staff<\/b><\/td>\s*<td data-label="ประเภท">ลากิจ.*?name="id" value="(\d+)"/s', $m->last['body'], $mm) === 1, 'GM เห็นใบลารออนุมัติ');
+    ok(preg_match('/<td data-label="ประเภท">ลากิจ\s*<div class="small (muted|neg)">ใช้แล้ว [0-9.]+\/[0-9.]+ วัน/', $m->last['body']) === 1, 'GM เห็นโควตาที่ใช้แล้วของคนที่ขอลา');
     $m->post('hr.leave_decide', ['id' => $mm[1] ?? '0', 'decision' => 'approve']);
     $e->get('hr.leave', ['year' => substr($leaveDay, 0, 4)]);
     ok(strpos($e->last['body'], 'อนุมัติแล้ว') !== false, 'พนักงานเห็นว่าอนุมัติแล้ว');
@@ -1302,6 +1318,94 @@ if ($isGm) {
     $m->post('hr.holiday_admins', []);
     $e->post('hr.holiday', ['name' => 'ทดสอบ', 'holiday_date' => $hy . '-12-28']);
     ok($e->last['status'] === 403, 'GM เอาออกจากผู้ดูแล → เพิ่มวันหยุดไม่ได้แล้ว');
+}
+
+section('2.12: หน้าดูข้อมูล (กด "แก้ไข" จึงพิมพ์ได้) + ค้นหาทุกอย่าง + แผน MA + GM ลบรายการลา');
+$e->get('customers.edit', ['id' => $cust]);
+$e->okPage('customers.edit (ดูข้อมูล)');
+ok(strpos($e->last['body'], 'class="rec-hero"') !== false && strpos($e->last['body'], 'action="?r=customers.save"') === false && strpos($e->last['body'], 'id="f_name"') === false, 'เปิดรหัสลูกค้า → หน้าดูข้อมูล (ไม่มีช่องให้พิมพ์)');
+ok(strpos($e->last['body'], 'r=customers.edit&amp;id=' . $cust . '&amp;mode=edit') !== false, 'มีปุ่ม "แก้ไข" ไปหน้าฟอร์ม');
+ok(strpos($e->last['body'], 'href="tel:0800000000"') !== false, 'ปุ่มโทรหาลูกค้า (tel:)');
+ok(strpos($e->last['body'], 'r=branches.edit&amp;id=' . $cust . '-01') !== false && strpos($e->last['body'], 'r=branches.new&amp;cust=' . $cust) !== false, 'ข้อมูลที่เกี่ยวข้อง: สาขาของลูกค้า + ปุ่มเพิ่มสาขา (ใส่รหัสลูกค้าให้)');
+no_leak($e, 'หน้าดูข้อมูลลูกค้า');
+$e->get('customers.edit', ['id' => $cust, 'mode' => 'edit']);
+ok(strpos($e->last['body'], 'action="?r=customers.save"') !== false && strpos($e->last['body'], 'id="f_name"') !== false && strpos($e->last['body'], 'ดูข้อมูล') !== false, 'กด "แก้ไข" → ฟอร์มแก้ไข (มีปุ่มกลับไปดูข้อมูล)');
+$e->get('devices.edit', ['id' => $dev]);
+ok(strpos($e->last['body'], 'r=customers.edit&amp;id=' . $cust) !== false || strpos($e->last['body'], 'ส่งมอบแล้ว') !== false, 'หน้าดูข้อมูลเครื่อง: รหัสที่อ้างถึงเป็นลิงก์');
+ok(strpos($e->last['body'], 'id="ma"') !== false && strpos($e->last['body'], 'action="?r=ma.plan"') !== false, 'หน้าเครื่องมีการ์ด "แผน MA" + ฟอร์มวางแผน');
+
+$e->get('search', ['q' => 'SO26001']);
+$e->okPage('search?q= (ทุกอย่าง)');
+ok(strpos($e->last['body'], 'r=sales.edit&amp;id=SO26001') !== false && strpos($e->last['body'], 'class="search-hero') !== false, 'ค้นหาทุกอย่าง: เจอการขาย SO26001');
+$e->get('search', ['q' => 'SURE001']);
+ok($e->last['status'] === 303 && strpos((string) $e->last['location'], 'mode=customer') !== false, 'พิมพ์รหัสลูกค้าตรงตัว → หน้าสรุปลูกค้า');
+$e->get('home');
+ok(strpos($e->last['body'], 'data-search-open') !== false && strpos($e->last['body'], 'class="bn-fab"') !== false && strpos($e->last['body'], 'viewport-fit=cover') !== false, 'มือถือ: ปุ่มค้นหากลางแถบล่าง + แผ่นค้นหา + เว้นที่แถบสถานะ (viewport-fit)');
+
+// แผน MA: Manager วางแผน 4 ครั้ง ให้พนักงาน (staff) รับผิดชอบ → พนักงานได้แจ้งเตือน เลื่อนวัน (ต้องยืนยันกับลูกค้า) บันทึกเข้าแล้ว
+$m->get('users');
+preg_match('/r=users\.edit&amp;id=([0-9a-f-]{36})"><b>ทดสอบ staff<\/b><\/a><\/td><td>' . preg_quote($su, '/') . '</', $m->last['body'], $mm);
+$staffId = $mm[1] ?? '';
+$m->get('devices.edit', ['id' => $dev]);
+ok($staffId !== '' && strpos($m->last['body'], '<option value="' . $staffId . '">ทดสอบ staff</option>') !== false, 'ฟอร์มแผน MA: เลือกผู้รับผิดชอบจากรายชื่อพนักงาน');
+$maFrom = date('Y-m-d');
+$maTo = date('Y-m-d', strtotime('+1 year'));
+$m->post('ma.plan', ['dev' => $dev, 'ma_from' => $maFrom, 'ma_to' => $maTo, 'visits' => '4', 'owner_id' => $staffId, 'note' => 'MA ทดสอบ']);
+ok(strpos((string) $m->last['location'], 'devices.edit') !== false && strpos((string) $m->last['location'], '#ma') !== false, 'บันทึกแผน MA → กลับหน้าเครื่อง (#ma)');
+$m->follow();
+ok($m->flashHas('บันทึกแผน MA ของ ' . $dev) && substr_count($m->last['body'], 'class="ma-v ') === 4 && strpos($m->last['body'], 'เข้าแล้ว 0/4 ครั้ง') !== false, 'ประมาณวันเข้า MA ให้ 4 ครั้ง');
+$m->post('ma.plan', ['dev' => $dev, 'ma_from' => $maTo, 'ma_to' => $maFrom, 'visits' => '4']);
+$m->follow();
+ok($m->flashError() === 'MA ถึงวันที่ ต้องหลังวันเริ่มสัญญา', 'วันที่ผิด → ถูกปฏิเสธ');
+$e->get('notifications');
+ok(strpos($e->last['body'], 'คุณรับผิดชอบ MA: ' . $dev) !== false, 'ผู้รับผิดชอบได้รับแจ้งเตือน');
+$e->get('devices.edit', ['id' => $dev]);
+preg_match_all('/action="\?r=ma\.move" class="ma-form"><input type="hidden" name="_csrf" value="[^"]*">\s*<input type="hidden" name="id" value="(\d+)"/', $e->last['body'], $mv);
+$v1 = $mv[1][0] ?? '';
+ok(count($mv[1]) === 4, 'ผู้รับผิดชอบเห็นปุ่ม ยืนยัน / เลื่อนวัน ทุกครั้ง');
+$soon = date('Y-m-d', strtotime('+3 days'));
+$e->post('ma.move', ['id' => $v1, 'plan_date' => $soon, 'note' => 'ลูกค้าขอเลื่อน']);
+$e->follow();
+ok($e->flashError() === 'เลื่อนวันได้เมื่อยืนยันวันใหม่กับลูกค้าแล้ว — ติ๊ก "ยืนยันกับลูกค้าแล้ว"', 'เลื่อนวันโดยยังไม่ยืนยันกับลูกค้า → ถูกปฏิเสธ');
+$e->post('ma.move', ['id' => $v1, 'plan_date' => $soon, 'confirmed' => '1', 'note' => 'ลูกค้าขอเลื่อน']);
+$e->follow();
+ok($e->flashHas('เลื่อนนัด MA ครั้งที่ 1 เป็น ' . date('d/m/Y', strtotime($soon))), 'ยืนยันกับลูกค้าแล้ว → เลื่อนวันได้');
+$e->get('devices.edit', ['id' => $dev]);
+ok(strpos($e->last['body'], 'เลื่อน 1 ครั้ง') !== false && strpos($e->last['body'], 'ลูกค้าขอเลื่อน') !== false, 'แสดงว่าเลื่อนแล้ว + หมายเหตุ');
+$e->get('home');
+ok(strpos($e->last['body'], 'นัด MA ของฉัน') !== false && strpos($e->last['body'], 'r=ma&amp;dev=' . $dev) !== false, 'หน้าแรก: นัด MA ของฉัน (ภายใน 7 วัน)');
+$e->get('ma');
+$e->okPage('ma (นัด MA ของฉัน)');
+ok(strpos($e->last['body'], $dev) !== false && strpos($e->last['body'], 'class="ma-item') !== false, 'หน้านัด MA: เห็นเครื่องที่รับผิดชอบ');
+$e->get('hr.tasks', ['month' => substr($soon, 0, 7)]);
+ok(strpos($e->last['body'], 'class="ev ma"') !== false && strpos($e->last['body'], 'MA ' . $dev . ' ครั้งที่ 1/4') !== false, 'ปฏิทินของผู้รับผิดชอบมีนัด MA');
+$e->post('ma.done', ['id' => $v1]);
+$e->follow();
+ok($e->flashHas('บันทึกว่าเข้า MA แล้ว'), 'กด "เข้า MA แล้ว"');
+$e->get('devices.edit', ['id' => $dev]);
+ok(strpos($e->last['body'], 'เข้าแล้ว 1/4 ครั้ง') !== false, 'ความคืบหน้า 1/4');
+$m->post('ma.plan', ['dev' => $dev, 'ma_from' => $maFrom, 'ma_to' => $maTo, 'visits' => '3', 'owner_id' => $staffId]);
+$m->follow();
+ok(substr_count($m->last['body'], 'class="ma-v ') === 3 && strpos($m->last['body'], 'เข้าแล้ว 1/3 ครั้ง') !== false, 'แก้แผนเหลือ 3 ครั้ง: ครั้งที่เข้าแล้วยังอยู่');
+$m->post('ma.delete', ['dev' => $dev]);
+$m->follow();
+ok($m->flashHas('ลบแผน MA ของ ' . $dev), 'ลบแผน MA');
+
+if ($isGm) {
+    $lvDay = date('Y-m-d', strtotime('next wednesday +' . (20 + (int) substr($suffix, -2)) . ' weeks'));
+    $e->post('hr.leave', ['type' => 'ลากิจ', 'start_date' => $lvDay, 'reason' => 'ลา 2.12 ' . $suffix]);
+    $m->get('hr.leave', ['year' => substr($lvDay, 0, 4)]);
+    ok(preg_match('/ลา 2\.12 ' . preg_quote($suffix, '/') . '<\/td>.*?action="\?r=hr\.leave_delete"[^>]*><input type="hidden" name="_csrf" value="[^"]*"><input type="hidden" name="id" value="(\d+)"/s', $m->last['body'], $lm) === 1, 'GM: ทุกรายการลามีปุ่ม "ลบ"');
+    $lid = $lm[1] ?? '';
+    $e->post('hr.leave_delete', ['id' => $lid]);
+    ok($e->last['status'] === 403, 'พนักงานลบรายการลาไม่ได้ → 403');
+    $m->post('hr.leave_delete', ['id' => $lid]);
+    $m->follow();
+    ok($m->flashHas('ลบรายการลาของ ทดสอบ staff'), 'GM ลบรายการลาได้');
+    $m->get('hr.leave', ['year' => substr($lvDay, 0, 4)]);
+    ok(strpos($m->last['body'], 'ลา 2.12 ' . $suffix) === false, 'รายการลาหายไปแล้ว');
+    $e->get('notifications');
+    ok(strpos($e->last['body'], 'GM ลบรายการลา: ลากิจ') !== false, 'เจ้าของใบลาได้รับแจ้งว่า GM ลบรายการ');
 }
 
 section('ล้างข้อมูลที่ test สร้าง (Manager ลบ) — รันซ้ำได้');

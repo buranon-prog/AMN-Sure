@@ -179,3 +179,151 @@ function rec_url(string $t, $pk): string
 {
     return url(tdef($t)['route'] . '.edit', ['id' => (string) $pk]);
 }
+
+// ---------------------------------------------------------------- 2.12: ค้นหาทุกอย่าง + สรุปแถวแบบสั้น
+
+/** ชื่อหลักของแถว (ใช้ในผลค้นหา / รายการที่เกี่ยวข้อง / หัวการ์ด) */
+function rec_title(string $t, array $r): string
+{
+    switch ($t) {
+        case 'C': return (string) ($r['name'] ?? '');
+        case 'B': return trim((string) ($r['bname'] ?? '')) ?: (string) ($r['custname'] ?? '');
+        case 'A': return trim(($r['custname'] ?? '') . ($r['topic'] ? ' · ' . $r['topic'] : ''));
+        case 'D': return trim(($r['brand'] ?? '') . ' ' . ($r['model'] ?? ''));
+        case 'S': return (string) ($r['custname'] ?? '');
+        case 'P': return (string) ($r['custname'] ?? '');
+        case 'V': return trim(($r['devname'] ?? '') . ($r['type'] ? ' · ' . $r['type'] : ''));
+        case 'T': return (string) ($r['dev'] ?? '');
+    }
+    return '';
+}
+
+/** รายละเอียดสั้นของแถว: คอลัมน์ในรายการที่ไม่ใช่รหัส / ชื่อหลัก 3 ช่องแรกที่มีค่า */
+function rec_sub(string $t, array $r, int $max = 3): string
+{
+    $def = tdef($t);
+    $fields = visible_fields($t);
+    $skip = [$def['pk'], 'name', 'bname', 'custname', 'brand', 'model', 'devname', 'topic', 'type'];
+    $out = [];
+    foreach ($def['list'] as $k) {
+        if (in_array($k, $skip, true) || !isset($fields[$k])) continue;
+        $v = fmt_value($fields[$k], $r[$k] ?? null);
+        if ($v === '' || $v === '–') continue;
+        $out[] = $v;
+        if (count($out) >= $max) break;
+    }
+    return implode(' · ', $out);
+}
+
+/** แถวตรงกับข้อความค้นหาไหม (ทุกฟิลด์ที่ผู้ใช้เห็น — เหมือนช่องค้นหาของหน้ารายการ) */
+function rec_matches(array $r, array $fields, string $needle): bool
+{
+    foreach ($fields as $k => $f) {
+        $v = $r[$k] ?? null;
+        if ($v === null || $v === '') continue;
+        if (mb_strpos(mb_strtolower((string) $v), $needle) !== false) return true;
+        if ($f['type'] !== 'text' && $f['type'] !== 'textarea' && mb_strpos(fmt_value($f, $v), $needle) !== false) return true;
+    }
+    return false;
+}
+
+/** ค้นหาทุกตาราง SURE ที่ผู้ใช้เห็น [t => ['total' => n, 'rows' => [แถวแรก ๆ]]] */
+function global_search(string $q, int $per = 5): array
+{
+    $needle = mb_strtolower(trim($q));
+    if ($needle === '' || !can_view_sure()) return [];
+    $ds = ds();
+    $out = [];
+    foreach (['C', 'B', 'D', 'S', 'V', 'A', 'P', 'T'] as $t) {
+        if (tdef($t)['mgr'] && !is_manager()) continue;
+        $fields = visible_fields($t);
+        $hits = [];
+        foreach ($ds[$t] as $r) if (rec_matches($r, $fields, $needle)) $hits[] = $r;
+        if (!$hits) continue;
+        $pk = tdef($t)['pk'];
+        usort($hits, function ($a, $b) use ($pk) { return strnatcmp((string) $b[$pk], (string) $a[$pk]); });
+        $out[$t] = ['total' => count($hits), 'rows' => array_slice($hits, 0, $per)];
+    }
+    return $out;
+}
+
+/** ไอคอนของตาราง */
+function table_icon(string $t): string
+{
+    return ['C' => 'users', 'B' => 'building', 'A' => 'chat', 'D' => 'device', 'S' => 'tag', 'P' => 'card', 'V' => 'wrench', 'T' => 'coins'][$t] ?? 'search';
+}
+
+// ---------------------------------------------------------------- 2.12: หน้าดูข้อมูล (ไม่ใช่ฟอร์ม)
+
+/** ค่าในหน้าดูข้อมูล: รหัสที่อ้างถึงตารางอื่นเป็นลิงก์ · เบอร์โทรกดโทรได้ · อีเมลกดส่งได้ */
+function view_value_html(string $t, string $key, array $f, $v): string
+{
+    if ($v === null || $v === '') return '';
+    $ref = null;
+    if ($f['how'] === 'fk') $ref = $f['src'];
+    // รหัสที่ระบบดึงมาเอง (ฟิลด์อัตโนมัติ) ซึ่งเป็นรหัสของตารางอื่น
+    $autoRefs = ['D' => ['buyer' => 'C', 'branch' => 'B', 'soid' => 'S'], 'V' => ['owner' => 'C'], 'P' => ['cust' => 'C', 'dev' => 'D']];
+    if ($ref === null && isset($autoRefs[$t][$key])) $ref = $autoRefs[$t][$key];
+    if ($ref !== null && (!tdef($ref)['mgr'] || is_manager())) {
+        return '<a href="' . e(rec_url($ref, (string) $v)) . '">' . e((string) $v) . '</a>';
+    }
+    if (in_array($key, ['phone', 'phone2'], true)) {
+        $digits = preg_replace('/[^0-9+]/', '', (string) $v);
+        if (strlen($digits) >= 6) return '<a href="tel:' . e($digits) . '">' . e((string) $v) . '</a>';
+    }
+    if ($key === 'email' && filter_var((string) $v, FILTER_VALIDATE_EMAIL)) return '<a href="mailto:' . e((string) $v) . '">' . e((string) $v) . '</a>';
+    if ($key === 'social' && preg_match('#^https?://#i', (string) $v)) return '<a href="' . e((string) $v) . '" target="_blank" rel="noopener noreferrer">' . e((string) $v) . '</a>';
+    return fmt_html($t, $key, $f, $v);
+}
+
+/** ปุ่มลัดบนหัวการ์ด: โทร · LINE · อีเมล · แผนที่ · โฟลเดอร์เอกสาร [[ข้อความ, href, ไอคอน, เปิดแท็บใหม่]] */
+function rec_quick_actions(string $t, array $r): array
+{
+    $out = [];
+    foreach (['phone' => 'โทร', 'phone2' => 'โทรสำรอง'] as $k => $label) {
+        $digits = preg_replace('/[^0-9+]/', '', (string) ($r[$k] ?? ''));
+        if (strlen($digits) >= 6) $out[] = [$label, 'tel:' . $digits, 'phone', false];
+    }
+    $line = trim((string) ($r['line'] ?? ''));
+    if ($line !== '' && preg_match('/^@?[A-Za-z0-9._-]{2,40}$/', $line)) $out[] = ['LINE', 'https://line.me/R/ti/p/' . rawurlencode(strpos($line, '@') === 0 ? $line : '~' . $line), 'message', true];
+    if (filter_var((string) ($r['email'] ?? ''), FILTER_VALIDATE_EMAIL)) $out[] = ['อีเมล', 'mailto:' . $r['email'], 'chat', false];
+    foreach (['maps' => ['แผนที่', 'building'], 'docs' => ['เอกสาร', 'clipboard'], 'photos' => ['รูป / รายงาน', 'camera']] as $k => [$label, $ic]) {
+        if (preg_match('#^https?://#i', (string) ($r[$k] ?? ''))) $out[] = [$label, (string) $r[$k], $ic, true];
+    }
+    if ($t === 'C') $out[] = ['สรุปลูกค้า', url('search', ['mode' => 'customer', 'code' => $r['id']]), 'search', false];
+    if ($t === 'D') $out[] = ['สรุปเครื่อง', url('search', ['mode' => 'device', 'code' => $r['id']]), 'search', false];
+    return $out;
+}
+
+/**
+ * รายการที่เกี่ยวข้องของแถว (สูงสุด 5 แถวต่อกลุ่ม) [[ชื่อกลุ่ม, ตาราง, แถว, ทั้งหมด, ลิงก์ "เพิ่ม" (null = ไม่มี)]]
+ * เฉพาะตารางที่ผู้ใช้เห็นได้
+ */
+function rec_related(string $t, array $r): array
+{
+    $ds = ds();
+    $pk = (string) $r[tdef($t)['pk']];
+    $groups = [
+        'C' => [['สาขา', 'B', 'cust'], ['เครื่องที่ซื้อ', 'D', 'buyer'], ['การขาย', 'S', 'cust'], ['งานบริการ', 'V', 'owner'], ['ติดตามลูกค้า', 'A', 'cust']],
+        'B' => [['เครื่องที่ติดตั้ง', 'D', 'branch'], ['การขาย', 'S', 'branch'], ['ติดตามลูกค้า', 'A', 'branch']],
+        'D' => [['การขาย', 'S', 'dev'], ['งานบริการ', 'V', 'dev'], ['รับชำระเงิน', 'P', 'dev'], ['ติดตามลูกค้า', 'A', 'dev']],
+        'S' => [['รับชำระเงิน', 'P', 'so']],
+    ][$t] ?? [];
+    $out = [];
+    foreach ($groups as [$label, $rt, $col]) {
+        $rd = tdef($rt);
+        if ($rd['mgr'] && !is_manager()) continue;
+        $rows = array_values(array_filter($ds[$rt], function ($x) use ($col, $pk) { return (string) ($x[$col] ?? '') === $pk; }));
+        $rpk = $rd['pk'];
+        usort($rows, function ($a, $b) use ($rpk) { return strnatcmp((string) $b[$rpk], (string) $a[$rpk]); });
+        // "เพิ่ม" พร้อมเลือกรหัสให้แล้ว (เฉพาะคอลัมน์ที่เป็น FK กรอกเองได้)
+        $add = null;
+        if (can_edit_sure() && ($rd['fields'][$col]['how'] ?? '') === 'fk') {
+            $params = [$col => $pk];
+            if ($t === 'B' && isset($rd['fields']['cust'])) $params['cust'] = $r['cust'];
+            $add = url($rd['route'] . '.new', $params);
+        }
+        $out[] = [$label, $rt, array_slice($rows, 0, 5), count($rows), $add];
+    }
+    return $out;
+}

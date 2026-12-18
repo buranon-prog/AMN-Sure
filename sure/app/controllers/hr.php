@@ -222,6 +222,14 @@ function c_hr_post_leave_cancel(): void
     redirect_back('hr.leave');
 }
 
+/** 2.12: GM ลบรายการลา */
+function c_hr_post_leave_delete(): void
+{
+    $l = hr_leave_delete((int) post('id', 0));
+    flash('success', 'ลบรายการลาของ ' . $l['name'] . ' (' . $l['type'] . ' ' . d($l['start_date']) . ') แล้ว');
+    redirect_back('hr.leave');
+}
+
 function c_hr_post_leave_decide(): void
 {
     $approve = post('decision') === 'approve';

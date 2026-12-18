@@ -55,22 +55,22 @@
 
 <div class="card flush">
   <?php if (!$rows): ?><div class="empty-state">ไม่มีใบลา</div><?php else: ?>
-  <div class="table-wrap"><table class="table">
+  <div class="table-wrap"><table class="table cards">
     <thead><tr><?php if ($gm): ?><th>พนักงาน</th><?php endif; ?><th>ประเภท</th><th>วันที่</th><th class="num">วัน</th><th>เหตุผล</th><th>สถานะ</th><th></th></tr></thead>
     <tbody>
     <?php foreach ($rows as $l): [$sl, $sc] = LEAVE_STATUS[$l['status']]; ?>
       <tr>
-        <?php if ($gm): ?><td><b><?= e($l['name']) ?></b></td><?php endif; ?>
-        <td><?= e($l['type']) ?><?php
+        <?php if ($gm): ?><td data-label=""><b><?= e($l['name']) ?></b></td><?php endif; ?>
+        <td data-label="ประเภท"><?= e($l['type']) ?><?php
           $pb = $pendingBalance[$l['user_id'] . '|' . substr($l['start_date'], 0, 4)][$l['type']] ?? null;
           if ($pb && $pb['quota'] !== null): $after = $pb['quota'] - $pb['used'] - (float) $l['days']; ?>
             <div class="small <?= $after < 0 ? 'neg' : 'muted' ?>">ใช้แล้ว <?= e(rtrim(rtrim(number_format($pb['used'], 1), '0'), '.')) ?>/<?= e(rtrim(rtrim(number_format($pb['quota'], 1), '0'), '.')) ?> วัน · <?= $after < 0 ? 'อนุมัติแล้วเกินโควตา ' . e(rtrim(rtrim(number_format(-$after, 1), '0'), '.')) . ' วัน' : 'อนุมัติแล้วเหลือ ' . e(rtrim(rtrim(number_format($after, 1), '0'), '.')) . ' วัน' ?></div>
           <?php endif; ?></td>
-        <td class="nowrap"><?= e(d($l['start_date'])) ?><?= $l['end_date'] !== $l['start_date'] ? ' – ' . e(d($l['end_date'])) : '' ?></td>
-        <td class="num"><?= e(rtrim(rtrim($l['days'], '0'), '.')) ?></td>
-        <td><?= nl2br(e($l['reason'])) ?></td>
-        <td><span class="badge <?= e($sc) ?>"><?= e($sl) ?></span><?php if ($l['decided_name']): ?><div class="muted small"><?= e($l['decided_name']) ?> <?= e(dt($l['decided_at'])) ?><?= $l['decision_note'] ? ' · ' . e($l['decision_note']) : '' ?></div><?php endif; ?></td>
-        <td class="nowrap">
+        <td class="nowrap" data-label="วันที่"><?= e(d($l['start_date'])) ?><?= $l['end_date'] !== $l['start_date'] ? ' – ' . e(d($l['end_date'])) : '' ?></td>
+        <td class="num" data-label="วัน"><?= e(rtrim(rtrim($l['days'], '0'), '.')) ?></td>
+        <td data-label="เหตุผล"><?= nl2br(e($l['reason'])) ?></td>
+        <td data-label="สถานะ"><span class="badge <?= e($sc) ?>"><?= e($sl) ?></span><?php if ($l['decided_name']): ?><div class="muted small"><?= e($l['decided_name']) ?> <?= e(dt($l['decided_at'])) ?><?= $l['decision_note'] ? ' · ' . e($l['decision_note']) : '' ?></div><?php endif; ?></td>
+        <td class="nowrap leave-acts" data-label="">
           <?php if ($gm && $l['status'] === 'pending'): ?>
             <form method="post" action="<?= e(url('hr.leave_decide')) ?>" class="inline-form tight"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $l['id'] ?>">
               <input type="text" name="note" placeholder="หมายเหตุ (ไม่อนุมัติต้องระบุ)" aria-label="หมายเหตุ">
@@ -80,6 +80,9 @@
           <?php endif; ?>
           <?php if (($l['status'] === 'pending' && $l['user_id'] === current_user_id()) || ($gm && in_array($l['status'], ['pending', 'approved'], true))): ?>
             <?= post_button('hr.leave_cancel', ['id' => $l['id']], 'ยกเลิก', ['class' => 'sm', 'confirm' => 'ยกเลิกใบลานี้?']) ?>
+          <?php endif; ?>
+          <?php if ($gm): ?>
+            <?= post_button('hr.leave_delete', ['id' => $l['id']], 'ลบ', ['class' => 'sm danger', 'confirm' => 'ลบรายการลาของ ' . $l['name'] . ' (' . $l['type'] . ' ' . d($l['start_date']) . ') ถาวร? กู้คืนไม่ได้ — ถ้าอนุมัติแล้ว วันลาจะคืนโควตา']) ?>
           <?php endif; ?>
         </td>
       </tr>

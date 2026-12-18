@@ -240,3 +240,10 @@ function safe_trace(Throwable $e): string
     }
     return implode("\n", $out);
 }
+
+/** ชื่อเดือนแบบย่อ (1–12) */
+function th_month_short(int $m): string
+{
+    $n = ['', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    return $n[$m] ?? '';
+}

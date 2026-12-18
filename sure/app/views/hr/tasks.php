@@ -86,7 +86,7 @@ $canEdit = $edit ? hr_task_can_edit($edit) : true;
     <h2><?= e($monthName) ?></h2>
     <a class="btn sm" href="<?= e(url('hr.tasks', $extra + ['month' => $next])) ?>" aria-label="เดือนถัดไป">›</a>
     <a class="btn sm" href="<?= e(url('hr.tasks', $extra)) ?>">เดือนนี้</a>
-    <span class="cal-legend"><?php if (!$all): ?><i class="ev ack"></i>รอบันทึกงาน <?php endif; ?><i class="ev task"></i>งาน <i class="ev late"></i>เลยกำหนด <i class="ev done"></i>เสร็จแล้ว <i class="ev leave"></i>ลา <i class="ev visit"></i>นัดตรวจเครื่อง <i class="ev holiday"></i>วันหยุดบริษัท</span>
+    <span class="cal-legend"><?php if (!$all): ?><i class="ev ack"></i>รอบันทึกงาน <?php endif; ?><i class="ev task"></i>งาน <i class="ev late"></i>เลยกำหนด <i class="ev done"></i>เสร็จแล้ว <i class="ev leave"></i>ลา <i class="ev visit"></i>นัดตรวจเครื่อง <i class="ev ma"></i>นัด MA <i class="ev holiday"></i>วันหยุดบริษัท</span>
   </div>
   <div class="cal-wrap"><table class="cal">
     <thead><tr><?php foreach (['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'] as $dn): ?><th><?= $dn ?></th><?php endforeach; ?></tr></thead>

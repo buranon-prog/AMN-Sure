@@ -11,7 +11,7 @@ $nav = [
         ['home', 'หน้าแรก', true, 'home'],
     ],
     'SURE' => [
-        ['search', 'ค้นหา', $view, 'search'],
+        ['search', 'ค้นหา', true, 'search'],
         ['customers', 'ลูกค้า', $view, 'users'],
         ['branches', 'สาขา', $view, 'building'],
         ['followups', 'ติดตามลูกค้า', $view, 'chat'],
@@ -19,6 +19,7 @@ $nav = [
         ['sales', 'การขาย', $view, 'tag'],
         ['payments', 'รับชำระเงิน', $view, 'card'],
         ['services', 'บริการ', $view, 'wrench'],
+        ['ma', 'นัด MA', $view || ma_is_owner(), 'calendar'],
     ],
     'เครื่องมือสอง' => [
         ['catalog', 'แคตตาล็อกเครื่อง', can_view_inspect(), 'device'],
@@ -58,7 +59,7 @@ $unread = unread_count();
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title><?= e(($title ?? '') ? $title . ' · ' : '') ?><?= e(APP_NAME) ?></title>
 <link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
@@ -84,6 +85,9 @@ $unread = unread_count();
   <symbol id="i-user" viewBox="0 0 24 24"><circle fill="currentColor" fill-opacity=".16" stroke="none" cx="12" cy="8" r="4"/><path fill="currentColor" fill-opacity=".16" stroke="none" d="M4.5 20.5a7.5 7.5 0 0 1 15 0z"/><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><path fill="currentColor" fill-opacity=".16" stroke="none" d="M3.5 7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v3h-17z"/><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle fill="currentColor" fill-opacity=".16" stroke="none" cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M2.5 12h2M19.5 12h2M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path fill="currentColor" fill-opacity=".16" stroke="none" d="M5 4h3.5l1.8 4.3-2.3 1.4a11 11 0 0 0 6.3 6.3l1.4-2.3L20 15.5V19a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/><path d="M5 4h3.5l1.8 4.3-2.3 1.4a11 11 0 0 0 6.3 6.3l1.4-2.3L20 15.5V19a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path fill="currentColor" fill-opacity=".16" stroke="none" d="M15.5 4.5l4 4L9 19H5v-4z"/><path d="M15.5 4.5l4 4L9 19H5v-4z"/><path d="M13 7l4 4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><circle fill="currentColor" fill-opacity=".16" stroke="none" cx="12" cy="12" r="9"/><path d="M12 7.5v9M7.5 12h9"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path fill="currentColor" fill-opacity=".16" stroke="none" d="M6 4.5h11.5l-2.5 4 2.5 4H6z"/><path d="M6 21V4.5h11.5l-2.5 4 2.5 4H6"/></symbol>
   <symbol id="i-idcard" viewBox="0 0 24 24"><rect fill="currentColor" fill-opacity=".16" stroke="none" x="3" y="5" width="18" height="14" rx="2"/><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16a3.4 3.4 0 0 1 6.4 0M14.5 10h4M14.5 13.5h3"/></symbol>
   <symbol id="i-team" viewBox="0 0 24 24"><circle fill="currentColor" fill-opacity=".16" stroke="none" cx="8" cy="9" r="3"/><circle fill="currentColor" fill-opacity=".16" stroke="none" cx="16" cy="9" r="3"/><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19.5a5.5 5.5 0 0 1 11 0M10.5 19.5a5.5 5.5 0 0 1 11 0"/></symbol>
@@ -124,13 +128,11 @@ $unread = unread_count();
   <div class="main">
     <header class="topbar">
       <label for="nav-toggle" class="hamburger" title="เมนู"><?= icon('menu') ?></label>
-      <?php if ($view): ?>
       <form class="topsearch" method="get" action="">
         <input type="hidden" name="r" value="search">
         <svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg>
-        <input type="search" name="code" value="" placeholder="ค้นหารหัสเครื่อง / รหัสลูกค้า" aria-label="ค้นหารหัสเครื่องหรือรหัสลูกค้า">
+        <input type="search" name="q" value="" placeholder="<?= $view ? 'ค้นหา รหัส ชื่อ เบอร์โทร Serial' : 'ค้นหาเครื่อง / ความต้องการลูกค้า' ?>" aria-label="ค้นหา" enterkeyhint="search" autocomplete="off">
       </form>
-      <?php endif; ?>
       <a class="bell" href="<?= e(url('notifications')) ?>" title="แจ้งเตือน" aria-label="แจ้งเตือน <?= (int) $unread ?> รายการ"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg><?php if ($unread): ?><span class="count"><?= $unread > 99 ? '99+' : (int) $unread ?></span><?php endif; ?></a>
       <div class="usermenu">
         <details>
@@ -155,11 +157,37 @@ $unread = unread_count();
 <nav class="bottom-nav" aria-label="เมนูลัด">
   <a href="<?= e(url('home')) ?>" class="<?= $active === 'home' ? 'on' : '' ?>"><?= icon('home') ?><span>หน้าแรก</span></a>
   <a href="<?= e(url('hr.tasks')) ?>" class="<?= $active === 'hr.tasks' ? 'on' : '' ?>"><?= icon('calendar') ?><span>งาน</span></a>
-  <?php if (can_edit_inspect()): ?><a href="<?= e(url('inspect')) ?>" class="<?= $active === 'inspect' ? 'on' : '' ?>"><?= icon('clipboard') ?><span>Inspect</span></a>
-  <?php else: ?><a href="<?= e(url('catalog')) ?>" class="<?= $active === 'catalog' ? 'on' : '' ?>"><?= icon('device') ?><span>แคตตาล็อก</span></a><?php endif; ?>
+  <a href="<?= e(url('search', ['mode' => 'all'])) ?>" class="bn-search<?= $mod === 'search' ? ' on' : '' ?>" data-search-open aria-label="ค้นหา"><span class="bn-fab"><?= icon('search') ?></span><span>ค้นหา</span></a>
   <a href="<?= e(url('notifications')) ?>" class="<?= $mod === 'notifications' ? 'on' : '' ?>"><?= icon('bell') ?><span>แจ้งเตือน</span><?php if ($unread): ?><b class="count"><?= $unread > 99 ? '99+' : (int) $unread ?></b><?php endif; ?></a>
   <label for="nav-toggle"><?= icon('menu') ?><span>เมนู</span></label>
 </nav>
+<?php
+// 2.12: แผ่นค้นหา (มือถือ / แอปบนหน้าจอโฮม) — พิมพ์แล้วค้นหาทุกอย่าง หรือแตะหมวดเพื่อเปิดรายการพร้อมคำค้น
+$sheetChips = [];
+if ($view) {
+    foreach (['C', 'B', 'D', 'S', 'V', 'A', 'P'] as $tk) $sheetChips[] = [tdef($tk)['route'], tdef($tk)['title'], table_icon($tk)];
+}
+if (can_view_inspect()) {
+    $sheetChips[] = ['catalog', 'แคตตาล็อก', 'device'];
+    $sheetChips[] = ['demand', 'ความต้องการลูกค้า', 'chat'];
+}
+if ($view || ma_is_owner()) $sheetChips[] = ['ma', 'นัด MA', 'calendar'];
+if (can_edit_inspect()) $sheetChips[] = ['inspect', 'งาน Inspect', 'clipboard'];
+?>
+<div class="search-sheet" id="search-sheet" hidden>
+  <div class="ss-backdrop" data-search-close></div>
+  <div class="ss-panel" role="dialog" aria-modal="true" aria-label="ค้นหา">
+    <form class="ss-form" method="get" action="">
+      <input type="hidden" name="r" value="search">
+      <div class="ss-box"><?= icon('search') ?><input type="search" name="q" placeholder="<?= $view ? 'รหัส ชื่อ เบอร์โทร Serial…' : 'ชื่อเครื่อง ยี่ห้อ รุ่น…' ?>" aria-label="คำค้นหา" enterkeyhint="search" autocomplete="off" data-search-input></div>
+      <button type="button" class="ss-close" data-search-close>ปิด</button>
+    </form>
+    <div class="ss-label">เปิดหมวด <small>(พิมพ์คำค้นก่อน = ค้นในหมวดนั้น)</small></div>
+    <nav class="ss-grid">
+      <?php foreach ($sheetChips as [$route, $label, $ic]): ?><a href="<?= e(url($route)) ?>" data-search-chip><span class="ss-ic"><?= icon($ic) ?></span><span><?= e($label) ?></span></a><?php endforeach; ?>
+    </nav>
+  </div>
+</div>
 <script src="<?= e(asset('app.js')) ?>"></script>
 </body>
 </html>

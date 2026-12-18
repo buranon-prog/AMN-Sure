@@ -14,11 +14,13 @@ function live_tables(string $route): array
     $sure = can_view_sure() ? array_merge(LIVE_SURE_TABLES, $mgr ? ['sure_costs'] : []) : [];
     switch ($m) {
         case 'home':
-            return array_merge(['hr_tasks', 'hr_task_members', 'hr_leaves', 'notifications_me', 'insp_role_members'], can_view_inspect() ? ['sure_inspections'] : [], can_cost() ? ['sure_cost_sheets'] : []);
+            return array_merge(['hr_tasks', 'hr_task_members', 'hr_leaves', 'notifications_me', 'insp_role_members', 'sure_ma_visits'], can_view_inspect() ? ['sure_inspections'] : [], can_cost() ? ['sure_cost_sheets'] : []);
         case 'notifications':
             return ['notifications_me'];
         case 'demand':
             return ['sure_demands'];
+        case 'ma':
+            return ['sure_ma_plans', 'sure_ma_visits'];
         case 'secost':
             return can_se_cost() ? ['sure_inspections'] : [];
         case 'inspect':
@@ -36,7 +38,8 @@ function live_tables(string $route): array
         case 'users':
             return $mgr ? ['users', 'user_permissions'] : [];
     }
-    return table_key_for_route($m) !== null ? $sure : [];
+    if (table_key_for_route($m) === null || !$sure) return [];
+    return $m === 'devices' ? array_merge($sure, ['sure_ma_plans', 'sure_ma_visits']) : $sure;
 }
 
 /** รหัสความเปลี่ยนแปลงของข้อมูลในหน้า (จำนวนแถว + เวลาแก้ล่าสุดของแต่ละตาราง) · null = หน้านี้ไม่ติดตาม */
