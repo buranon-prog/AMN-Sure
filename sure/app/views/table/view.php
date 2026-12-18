@@ -5,13 +5,7 @@ $pkVal = (string) $row[$def['pk']];
 $title = rec_title($t, $row);
 $editUrl = url($def['route'] . '.edit', ['id' => $pkVal, 'mode' => 'edit']);
 $quick = rec_quick_actions($t, $row);
-// ป้ายสถานะบนหัวการ์ด
-$badges = [];
-foreach (['status', 'cover', 'jstatus', 'paystatus', 'wstatus', 'result', 'rel'] as $k) {
-    if (!isset($fields[$k]) || ($row[$k] ?? '') === '' || ($row[$k] ?? '') === '–' || ($row[$k] ?? null) === null) continue;
-    $h = fmt_html($t, $k, $fields[$k], $row[$k]);
-    $badges[] = strpos($h, 'badge') !== false ? $h : '<span class="badge">' . $h . '</span>';
-}
+$badges = rec_badges($t, $row); // ป้ายสถานะบนหัวการ์ด
 ?>
 <div class="crumbs"><a href="<?= e(url($def['route'])) ?>"><?= e($def['title']) ?></a> › <?= e($pkVal) ?></div>
 

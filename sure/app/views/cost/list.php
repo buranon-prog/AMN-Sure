@@ -19,7 +19,7 @@
 </form>
 <div class="card flush">
   <?php if (!$rows): ?><div class="empty-state">ยังไม่มีงานที่พร้อมทำ Cost sheet — งานจะมาที่นี่เมื่อช่างตรวจหน้างานและแนบลิงก์ Google Drive แล้ว</div><?php else: ?>
-  <div class="table-wrap"><table class="table cards">
+  <div class="table-wrap list-wrap"><table class="table cards">
     <thead><tr><th>รหัส</th><th>คลินิก / ลูกค้า</th><th>เครื่อง</th><th>Serial</th><th class="num">ราคาขายเป้าหมาย</th><th class="num">ราคาที่อนุมัติ (รวม VAT)</th><th>สถานะ</th><th></th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): $href = $r['status'] === 'se' ? url('secost.edit', ['id' => $r['id']]) : url('cost.edit', ['id' => $r['id']]); ?>
@@ -36,5 +36,14 @@
     <?php endforeach; ?>
     </tbody>
   </table></div>
+  <ul class="m-list">
+    <?php foreach ($rows as $r): $href = $r['status'] === 'se' ? url('secost.edit', ['id' => $r['id']]) : url('cost.edit', ['id' => $r['id']]); ?>
+      <li><a href="<?= e($href) ?>">
+        <span class="ml-top"><b class="ml-code"><?= e($r['code']) ?></b><span class="ml-badges"><?= insp_status_badge($r['status']) ?><?php if ($r['status'] === 'approved'): ?><?= (int) $r['signed_docs'] > 0 ? '<span class="badge green">เซ็นแล้ว</span>' : '<span class="badge amber">รอเอกสารเซ็น</span>' ?><?php endif; ?></span></span>
+        <span class="ml-title"><?= e($r['clinic']) ?></span>
+        <span class="ml-sub"><?= e(implode(' · ', array_filter([trim(($r['brand'] ?? '') . ' ' . ($r['model'] ?? '')) ?: null, $r['approved_price'] !== null ? 'อนุมัติ ' . money($r['approved_price']) : ($r['target_price'] !== null ? 'เป้าหมาย ' . money($r['target_price']) : null)]))) ?></span>
+      </a></li>
+    <?php endforeach; ?>
+  </ul>
   <?php endif; ?>
 </div>

@@ -55,6 +55,11 @@ $allRoutes = [];
 foreach ($nav as $items) foreach ($items as $it) $allRoutes[] = $it[0];
 $active = in_array($routeOnly, $allRoutes, true) ? $routeOnly : (in_array($mod, $allRoutes, true) ? $mod : '');
 $unread = unread_count();
+// 2.13: หัวหน้า (page-head) ทุกหน้ามีไอคอนเดียวกับเมนู — หน้าตาเดียวกันทั้งคอมพิวเตอร์และแอป
+$pageIcon = null;
+foreach ($nav as $items) foreach ($items as $it) if ($it[0] === $active) $pageIcon = $it[3];
+$pageIcon = ['notifications' => 'bell', 'hr.holidays' => 'flag', 'search' => 'search', 'gm' => 'pulse', 'line' => 'message'][$routeOnly] ?? $pageIcon ?? ['notifications' => 'bell', 'ma' => 'calendar', 'inspect' => 'clipboard', 'cost' => 'calc', 'secost' => 'wrench', 'hr' => 'user'][$mod] ?? null;
+if ($pageIcon) $content = preg_replace('#<div class="page-head">#', '<div class="page-head has-ic"><span class="ph-ic" aria-hidden="true">' . icon($pageIcon) . '</span>', $content, 1);
 ?><!doctype html>
 <html lang="th">
 <head>

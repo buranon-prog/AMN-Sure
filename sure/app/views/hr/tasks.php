@@ -96,14 +96,25 @@ $canEdit = $edit ? hr_task_can_edit($edit) : true;
           $date = $month . '-' . str_pad((string) $day, 2, '0', STR_PAD_LEFT);
           $dow = (int) date('N', strtotime($date)); ?>
         <td class="<?= $date === today() ? 'today' : '' ?><?= $dow >= 6 ? ' weekend' : '' ?><?= isset($holidays[$date]) ? ' holiday' : '' ?>">
-          <div class="dnum"><?= $day ?></div>
-          <?php foreach ($events[$date] ?? [] as [$type, $label, $href, $cls]): ?><a class="ev <?= e($cls) ?>" href="<?= e($href) ?>" title="<?= e($label) ?>"><?= e($label) ?></a><?php endforeach; ?>
+          <div class="dnum"><?php if (!empty($events[$date])): ?><a href="#ag-<?= e($date) ?>"><?= $day ?></a><?php else: ?><?= $day ?><?php endif; ?></div>
+          <?php $dayEv = $events[$date] ?? []; foreach (array_slice($dayEv, 0, 4) as [$type, $label, $href, $cls]): ?><a class="ev <?= e($cls) ?>" href="<?= e($href) ?>" title="<?= e($label) ?>"><?= e($label) ?></a><?php endforeach; ?>
+          <?php if (count($dayEv) > 4): ?><details class="ev-more"><summary>+<?= count($dayEv) - 4 ?> รายการ</summary><?php foreach (array_slice($dayEv, 4) as [$type, $label, $href, $cls]): ?><a class="ev <?= e($cls) ?>" href="<?= e($href) ?>" title="<?= e($label) ?>"><?= e($label) ?></a><?php endforeach; ?></details><?php endif; ?>
         </td>
         <?php if ($dow === 7 && $day < $daysIn): ?></tr><tr><?php endif; ?>
       <?php endfor; ?>
       <?php for ($b = (int) date('N', strtotime($month . '-' . $daysIn)); $b < 7; $b++): ?><td class="pad-day"></td><?php endfor; ?>
     </tr></tbody>
   </table></div>
+  <?php /* 2.13: มือถือ — ปฏิทินเป็นจุดสี + รายการตามวันด้านล่าง (แตะวันที่เพื่อเลื่อนลงมา) */ ?>
+  <div class="cal-agenda">
+    <?php $agN = 0; foreach ($events as $date => $evs): if (substr($date, 0, 7) !== $month || !$evs) continue; $agN++; $ts = strtotime($date); ?>
+      <div class="ag-day<?= $date === today() ? ' today' : '' ?>" id="ag-<?= e($date) ?>">
+        <div class="ag-date"><small><?= e(['', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'][(int) date('N', $ts)]) ?></small><b><?= (int) date('j', $ts) ?></b><small><?= e(th_month_short((int) date('n', $ts))) ?></small></div>
+        <div class="ag-list"><?php foreach ($evs as [$type, $label, $href, $cls]): ?><a class="ev <?= e($cls) ?>" href="<?= e($href) ?>"><?= e($label) ?></a><?php endforeach; ?></div>
+      </div>
+    <?php endforeach; ?>
+    <?php if (!$agN): ?><p class="muted small mb-0">ไม่มีรายการในเดือนนี้</p><?php endif; ?>
+  </div>
 </section>
 
 <section class="card flush">

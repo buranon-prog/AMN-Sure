@@ -1408,6 +1408,19 @@ if ($isGm) {
     ok(strpos($e->last['body'], 'GM ลบรายการลา: ลากิจ') !== false, 'เจ้าของใบลาได้รับแจ้งว่า GM ลบรายการ');
 }
 
+section('2.13: หน้าตาเดียวกันทั้งคอมพิวเตอร์และแอป');
+$e->get('customers');
+ok(strpos($e->last['body'], 'class="page-head has-ic"><span class="ph-ic" aria-hidden="true"><svg') !== false, 'หัวหน้าทุกหน้ามีไอคอนเดียวกับเมนู');
+ok(strpos($e->last['body'], '<ul class="m-list">') !== false && strpos($e->last['body'], 'class="ml-code">' . $cust . '</b>') !== false && strpos($e->last['body'], 'href="?r=customers.edit&amp;id=' . $cust . '"') !== false, 'รายการ SURE มีการ์ดสั้นสำหรับมือถือ (แตะแล้วเปิดหน้าดูข้อมูล)');
+no_leak($e, 'รายการลูกค้า (การ์ดมือถือ)');
+foreach (['devices', 'sales', 'payments', 'services'] as $p) { $e->get($p); no_leak($e, "รายการ $p (การ์ดมือถือ)"); }
+$e->get('customers', ['f' => ['ctype' => 'คลินิกความงาม']]);
+ok(strpos($e->last['body'], 'class="filters card fold open"') !== false, 'มีตัวกรองที่ใช้อยู่ → แผงตัวกรองเปิดไว้');
+$e->get('hr.tasks');
+ok(strpos($e->last['body'], 'class="cal-agenda"') !== false, 'ปฏิทินมีรายการตามวันสำหรับมือถือ');
+$e->get('home');
+ok(strpos($e->last['body'], 'class="quick-actions"') !== false && strpos($e->last['body'], 'qa-search') !== false, 'หน้าแรก: แผงทางลัดแบบไอคอน');
+
 section('ล้างข้อมูลที่ test สร้าง (Manager ลบ) — รันซ้ำได้');
 if (!empty($newDev)) {
     $m->post('costs.delete', ['_pk' => $newDev]);

@@ -21,7 +21,7 @@
 
 <div class="card flush">
   <?php if (!$rows): ?><div class="empty-state">ไม่พบงาน Inspect<?php if (can_edit_inspect()): ?> — กด "+ รับแจ้ง Inspect" เพื่อเริ่มงานแรก<?php endif; ?></div><?php else: ?>
-  <div class="table-wrap"><table class="table cards">
+  <div class="table-wrap list-wrap"><table class="table cards">
     <thead><tr><th>รหัส</th><th>วันที่รับแจ้ง</th><th>คลินิก / ลูกค้า</th><th>เครื่อง</th><th>Serial / AMN</th><th>Sales Co / ช่าง</th><th>นัดตรวจ</th><th>สถานะ</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
@@ -38,5 +38,14 @@
     <?php endforeach; ?>
     </tbody>
   </table></div>
+  <ul class="m-list">
+    <?php foreach ($rows as $r): ?>
+      <li><a href="<?= e(url('inspect.view', ['id' => $r['id']])) ?>">
+        <span class="ml-top"><b class="ml-code"><?= e($r['code']) ?></b><span class="ml-badges"><?= insp_status_badge($r['status']) ?></span></span>
+        <span class="ml-title"><?= e($r['clinic']) ?></span>
+        <span class="ml-sub"><?= e(implode(' · ', array_filter([trim(($r['brand'] ?? '') . ' ' . ($r['model'] ?? '')) ?: ($r['device_name'] ?? null), $r['serial'] ?? null, $r['visit_date'] ? 'นัดตรวจ ' . d($r['visit_date']) : null]))) ?></span>
+      </a></li>
+    <?php endforeach; ?>
+  </ul>
   <?php endif; ?>
 </div>

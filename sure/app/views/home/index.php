@@ -27,12 +27,12 @@ if (can_view_sure() || ma_is_owner()) $qa[] = [url('ma'), 'นัด MA', 'wrenc
 $qa[] = [url('search', ['mode' => 'all']), 'ค้นหา', 'search', true];
 ?>
 <nav class="quick-actions" aria-label="ทางลัด">
-  <?php foreach ($qa as $q): [$href, $label, $ic] = $q; ?><a class="qa" href="<?= e($href) ?>"<?= !empty($q[3]) ? ' data-search-open' : '' ?>><span class="qa-ic"><?= icon($ic) ?></span><span><?= e($label) ?></span></a><?php endforeach; ?>
+  <?php foreach ($qa as $q): [$href, $label, $ic] = $q; ?><a class="qa<?= !empty($q[3]) ? ' qa-search' : '' ?>" href="<?= e($href) ?>"<?= !empty($q[3]) ? ' data-search-open' : '' ?>><span class="qa-ic"><?= icon($ic) ?></span><span><?= e($label) ?></span></a><?php endforeach; ?>
 </nav>
 <?php partial('push_card', ['compact' => true]); /* ชวนเปิดแจ้งเตือนบนมือถือ — ซ่อนเองเมื่อเปิดแล้ว / กด "ไว้ทีหลัง" */ ?>
 
 <?php if ($waiting): ?>
-<div class="grid-4 kpis">
+<div class="grid-4 kpis waiting">
   <?php foreach ($waiting as $w): [$label, $n, $href] = $w; ?>
     <a class="stat link-stat" href="<?= e($href) ?>"><span class="chip-ic"><?= icon($w[3] ?? 'chart') ?></span><div class="l"><?= e($label) ?></div><div class="n"><?= (int) $n ?></div></a>
   <?php endforeach; ?>
@@ -59,7 +59,7 @@ $qa[] = [url('search', ['mode' => 'all']), 'ค้นหา', 'search', true];
     <div class="table-wrap"><table class="table">
       <thead><tr><th>ต้องเสร็จ</th><th>งาน</th><th>สถานะ</th></tr></thead>
       <tbody>
-      <?php foreach ($tasks as $t): $late = $t['due_date'] < today(); ?>
+      <?php foreach (array_slice($tasks, 0, 8) as $t): $late = $t['due_date'] < today(); ?>
         <tr><td class="nowrap<?= $late ? ' neg' : '' ?>"><?= e(d($t['due_date'])) ?><?= $late ? ' (เลยกำหนด)' : '' ?></td>
           <td><a href="<?= e(url('hr.tasks', ['id' => $t['id']])) ?>"><?= e($t['title']) ?></a></td>
           <td><?php [$l, $c] = hr_task_badge($t, true); ?><span class="badge <?= e($c) ?>"><?= e($l) ?></span>
@@ -67,6 +67,7 @@ $qa[] = [url('search', ['mode' => 'all']), 'ค้นหา', 'search', true];
       <?php endforeach; ?>
       </tbody>
     </table></div>
+    <?php if (count($tasks) > 8): ?><a class="more-row" href="<?= e(url('hr.tasks')) ?>">ดูงานทั้งหมด <?= count($tasks) ?> งาน →</a><?php endif; ?>
     <?php endif; ?>
   </div>
 </div>

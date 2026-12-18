@@ -199,11 +199,12 @@ function rec_title(string $t, array $r): string
 }
 
 /** รายละเอียดสั้นของแถว: คอลัมน์ในรายการที่ไม่ใช่รหัส / ชื่อหลัก 3 ช่องแรกที่มีค่า */
-function rec_sub(string $t, array $r, int $max = 3): string
+function rec_sub(string $t, array $r, int $max = 3, bool $noBadges = false): string
 {
     $def = tdef($t);
     $fields = visible_fields($t);
     $skip = [$def['pk'], 'name', 'bname', 'custname', 'brand', 'model', 'devname', 'topic', 'type'];
+    if ($noBadges) $skip = array_merge($skip, ['status', 'cover', 'jstatus', 'paystatus', 'wstatus', 'result', 'rel']); // แสดงเป็นป้ายแล้ว
     $out = [];
     foreach ($def['list'] as $k) {
         if (in_array($k, $skip, true) || !isset($fields[$k])) continue;
@@ -324,6 +325,22 @@ function rec_related(string $t, array $r): array
             $add = url($rd['route'] . '.new', $params);
         }
         $out[] = [$label, $rt, array_slice($rows, 0, 5), count($rows), $add];
+    }
+    return $out;
+}
+
+/** ป้ายสถานะของแถว (หัวหน้าดูข้อมูล + รายการแบบการ์ดบนมือถือ) — เฉพาะฟิลด์ที่ผู้ใช้เห็น */
+function rec_badges(string $t, array $r, int $max = 3): array
+{
+    $fields = visible_fields($t);
+    $out = [];
+    foreach (['status', 'cover', 'jstatus', 'paystatus', 'wstatus', 'result', 'rel'] as $k) {
+        $v = $r[$k] ?? null;
+        if (!isset($fields[$k]) || $v === null || $v === '' || $v === '–') continue;
+        $h = fmt_html($t, $k, $fields[$k], $v);
+        if ($h === '') continue;
+        $out[] = strpos($h, 'badge') !== false ? $h : '<span class="badge">' . $h . '</span>';
+        if (count($out) >= $max) break;
     }
     return $out;
 }

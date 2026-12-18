@@ -26,12 +26,13 @@ $toggleUrl = '?' . http_build_query(array_filter($toggle, function ($v) { return
   </div>
 </div>
 
-<form class="filters card" method="get" action="">
+<?php $nActive = count(array_filter($filters, function ($v) { return $v !== null && $v !== ''; })); ?>
+<form class="filters card fold<?= $nActive ? ' open' : '' ?>" method="get" action="">
   <input type="hidden" name="r" value="<?= e($route) ?>">
   <?php if ($allCols): ?><input type="hidden" name="cols" value="all"><?php endif; ?>
   <div class="field field-search"><label for="q">ค้นหา</label><input type="search" id="q" name="q" value="<?= e($q) ?>" placeholder="พิมพ์คำค้น…"></div>
-  <?php if ($filterOptions): $nActive = count(array_filter($filters, function ($v) { return $v !== null && $v !== ''; })); ?>
-  <div class="field field-toggle"><button type="button" class="btn" data-filter-toggle aria-expanded="false"><?= icon('sliders') ?> ตัวกรอง<?= $nActive ? ' <b class="count">' . $nActive . '</b>' : '' ?></button></div>
+  <?php if ($filterOptions): ?>
+  <div class="field field-toggle"><button type="button" class="btn" data-filter-toggle aria-expanded="<?= $nActive ? 'true' : 'false' ?>"><?= icon('sliders') ?> ตัวกรอง<?= $nActive ? ' <b class="count">' . $nActive . '</b>' : '' ?></button></div>
   <?php endif; ?>
   <?php foreach ($filterOptions as $k => $vals): ?>
     <div class="field">
@@ -48,9 +49,9 @@ $toggleUrl = '?' . http_build_query(array_filter($toggle, function ($v) { return
 <div class="card flush">
   <div class="card-head">
     <span class="muted">ทั้งหมด <?= number_format($pager['total']) ?> รายการ</span>
-    <a class="btn sm" href="<?= e($toggleUrl) ?>"><?= $allCols ? 'แสดงเฉพาะคอลัมน์หลัก' : 'แสดงทุกคอลัมน์' ?></a>
+    <a class="btn sm cols-toggle" href="<?= e($toggleUrl) ?>"><?= $allCols ? 'แสดงเฉพาะคอลัมน์หลัก' : 'แสดงทุกคอลัมน์' ?></a>
   </div>
-  <div class="table-wrap"><table class="table list cards">
+  <div class="table-wrap list-wrap"><table class="table list cards">
     <thead><tr>
       <?php foreach ($cols as $k): $f = $fields[$k]; ?>
         <th class="<?= is_numeric_type($f) ? 'num' : '' ?><?= $f['how'] === 'auto' ? ' autocol' : '' ?>"><a href="<?= e($sortUrl($k)) ?>"><?= e($f['label']) ?><?= $sort === $k ? ($dir === 'asc' ? ' ▲' : ' ▼') : '' ?></a></th>
@@ -73,5 +74,16 @@ $toggleUrl = '?' . http_build_query(array_filter($toggle, function ($v) { return
     <?php endforeach; ?>
     </tbody>
   </table></div>
+  <?php /* 2.13: มือถือ — การ์ดสั้น (รหัส · ชื่อ · รายละเอียด · ป้ายสถานะ) แตะแล้วเปิดหน้าดูข้อมูล */ ?>
+  <ul class="m-list">
+    <?php if (!$rows): ?><li class="m-empty">ไม่พบข้อมูล</li><?php endif; ?>
+    <?php foreach ($rows as $r): $pk = (string) $r[$def['pk']]; $mt = rec_title($t, $r); $ms = rec_sub($t, $r, 3, true); $mb = rec_badges($t, $r, 2); ?>
+      <li><a href="<?= e(rec_url($t, $pk)) ?>">
+        <span class="ml-top"><b class="ml-code"><?= e($pk) ?></b><?php if ($mb): ?><span class="ml-badges"><?= implode('', $mb) ?></span><?php endif; ?></span>
+        <span class="ml-title"><?= e($mt !== '' ? $mt : '—') ?></span>
+        <?php if ($ms !== ''): ?><span class="ml-sub"><?= e($ms) ?></span><?php endif; ?>
+      </a></li>
+    <?php endforeach; ?>
+  </ul>
   <div class="pad"><?= pager($pager) ?></div>
 </div>
