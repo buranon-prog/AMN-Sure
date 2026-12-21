@@ -4,16 +4,18 @@
 /** หน้านัด MA: ?dev= = แผนของเครื่องนั้น · ไม่ระบุ = นัดของฉัน / ทั้งหมด (คนที่ดู SURE ได้) */
 function c_ma_index(): void
 {
+    // 2.15: เห็นเฉพาะ GM + ผู้ดูแลนัด MA ที่ GM เลือก (ตั้งค่า SURE)
+    if (!can_ma()) throw new ForbiddenError('นัด MA เห็นได้เฉพาะ GM และผู้ดูแลนัด MA ที่ GM เลือก');
     $dev = s(get('dev'));
     if ($dev !== null) {
         $plan = ma_plan($dev);
         $row = ds()['D'][$dev] ?? null;
         if (!$row) throw new NotFoundError('ไม่พบเครื่อง ' . $dev);
         // ผู้รับผิดชอบที่ไม่มีสิทธิ์ดู SURE เห็นได้เฉพาะแผน MA ของเครื่องที่ตัวเองรับผิดชอบ
-        if (!can_view_sure() && !in_array((string) current_user_id(), ma_people($plan), true)) throw new ForbiddenError('ดูได้เฉพาะผู้รับผิดชอบ MA ของเครื่องนี้');
+        if (!can_view_sure() && !is_gm() && !in_array((string) current_user_id(), ma_people($plan), true)) throw new ForbiddenError('ดูได้เฉพาะผู้รับผิดชอบ MA ของเครื่องนี้');
         if (can_view_sure()) redirect('devices.edit', ['id' => $dev], 'ma');
         render('ma/device', ['title' => 'แผน MA ' . $dev, 'dev' => $dev, 'devRow' => $row, 'plan' => $plan, 'visits' => ma_visits($dev),
-            'defaults' => ma_defaults($dev), 'people' => hr_member_options()]);
+            'defaults' => ma_defaults($dev), 'people' => ma_staff_options()]);
         return;
     }
     $all = can_view_sure() && get('who') === 'all';

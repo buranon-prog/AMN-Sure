@@ -23,7 +23,7 @@ if (can_edit_inspect()) $qa[] = [url('inspect.new'), 'รับแจ้ง Insp
 $qa[] = [url('hr.tasks', ['new' => 1]), 'เพิ่มงาน', 'calendar'];
 if ($u['role'] === ROLE_EMPLOYEE) $qa[] = [url('hr.leave'), 'ขอลา', 'sun'];
 if (can_view_inspect()) $qa[] = [url('catalog'), 'แคตตาล็อก', 'device'];
-if (can_view_sure() || ma_is_owner()) $qa[] = [url('ma'), 'นัด MA', 'wrench'];
+if (can_ma()) $qa[] = [url('ma'), 'นัด MA', 'wrench'];
 $qa[] = [url('search', ['mode' => 'all']), 'ค้นหา', 'search', true];
 ?>
 <nav class="quick-actions" aria-label="ทางลัด">

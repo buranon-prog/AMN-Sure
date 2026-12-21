@@ -461,7 +461,7 @@ $v->get('customers.edit', ['id' => 'SURE001', 'mode' => 'edit']);
 ok($v->last['status'] === 200 && strpos($v->last['body'], 'ดูอย่างเดียว') !== false && strpos($v->last['body'], 'customers.save') === false && strpos($v->last['body'], 'mode=edit') === false, 'ดูอย่างเดียว: ใส่ mode=edit ก็ยังเป็นหน้าดูข้อมูล');
 $v->get('devices.edit', ['id' => 'SURE26001']);
 $v->okPage('devices.edit (ดูอย่างเดียว)');
-ok(strpos($v->last['body'], 'id="ma"') !== false && strpos($v->last['body'], 'action="?r=ma.plan"') === false, 'ดูอย่างเดียว: เห็นแผน MA แต่วางแผนไม่ได้');
+ok(strpos($v->last['body'], 'id="ma"') === false && strpos($v->last['body'], 'href="?r=ma"') === false, '2.15: ไม่ได้อยู่ในผู้ดูแลนัด MA → ไม่เห็นแผน MA / เมนูนัด MA (ซ่อน)');
 $v->post('ma.plan', ['dev' => 'SURE26001', 'ma_from' => '2026-01-01', 'ma_to' => '2027-01-01', 'visits' => '2']);
 ok($v->last['status'] === 403, '2.12: ดูอย่างเดียว วางแผน MA ไม่ได้ → 403');
 $v->post('customers.save', ['_pk' => 'SURE001', 'name' => 'แก้']);
@@ -500,7 +500,7 @@ no_leak($n, 'ค้นหาทุกอย่าง (ไม่มีสิท�
 $n->get('ma', ['dev' => 'SURE26001']);
 ok($n->last['status'] === 403, '2.12: ไม่มีสิทธิ์ SURE และไม่ใช่ผู้รับผิดชอบ → เปิดแผน MA ของเครื่องไม่ได้');
 $n->get('ma');
-ok($n->last['status'] === 200 && strpos($n->last['body'], 'ไม่มีนัด MA') !== false, '2.12: หน้านัด MA ของตัวเอง (ว่าง) เปิดได้');
+ok($n->last['status'] === 403, '2.15: ไม่ได้อยู่ในผู้ดูแลนัด MA → เปิดหน้านัด MA ไม่ได้');
 
 // ================================================================ ความปลอดภัยอื่น ๆ
 section('ความปลอดภัย');
@@ -1332,7 +1332,28 @@ $e->get('customers.edit', ['id' => $cust, 'mode' => 'edit']);
 ok(strpos($e->last['body'], 'action="?r=customers.save"') !== false && strpos($e->last['body'], 'id="f_name"') !== false && strpos($e->last['body'], 'ดูข้อมูล') !== false, 'กด "แก้ไข" → ฟอร์มแก้ไข (มีปุ่มกลับไปดูข้อมูล)');
 $e->get('devices.edit', ['id' => $dev]);
 ok(strpos($e->last['body'], 'r=customers.edit&amp;id=' . $cust) !== false || strpos($e->last['body'], 'ส่งมอบแล้ว') !== false, 'หน้าดูข้อมูลเครื่อง: รหัสที่อ้างถึงเป็นลิงก์');
-ok(strpos($e->last['body'], 'id="ma"') !== false && strpos($e->last['body'], 'action="?r=ma.plan"') !== false, 'หน้าเครื่องมีการ์ด "แผน MA" + ฟอร์มวางแผน');
+ok(strpos($e->last['body'], 'id="ma"') === false, '2.15: ยังไม่ได้อยู่ในผู้ดูแลนัด MA → หน้าเครื่องไม่มีแผน MA');
+$e->get('ma');
+ok($e->last['status'] === 403, '2.15: ยังไม่ได้อยู่ในผู้ดูแลนัด MA → เปิดหน้านัด MA ไม่ได้');
+$e->get('settings.sure');
+ok($e->last['status'] === 403, '2.15: พนักงานเปิดตั้งค่า SURE ไม่ได้');
+$m->get('users');
+preg_match('/r=users\.edit&amp;id=([0-9a-f-]{36})"><b>ทดสอบ staff<\/b><\/a><\/td><td>' . preg_quote($su, '/') . '</', $m->last['body'], $mm);
+$staffId = $mm[1] ?? '';
+$e->post('settings.sure_role', ['role' => 'ma', 'members' => [$staffId]]);
+ok($e->last['status'] === 403, '2.15: พนักงานเลือกผู้ดูแลนัด MA เองไม่ได้');
+$m->get('settings.sure');
+$m->okPage('settings.sure (GM)');
+ok(strpos($m->last['body'], 'id="role-ma"') !== false && strpos($m->last['body'], 'value="' . $staffId . '"') !== false && strpos($m->last['body'], 'href="?r=settings.sure"') !== false, '2.15: GM — เมนู/หน้า ตั้งค่า SURE เลือกผู้ดูแลนัด MA');
+$m->post('settings.sure_role', ['role' => 'ma', 'members' => [$staffId]]);
+$m->follow();
+ok($m->flashHas('บันทึกผู้ดูแลนัด MA แล้ว'), '2.15: GM เลือกพนักงานเป็นผู้ดูแลนัด MA');
+$e->get('home');
+ok(strpos($e->last['body'], 'href="?r=ma"') !== false, '2.15: เลือกแล้ว → เมนูนัด MA ขึ้น');
+$e->get('notifications');
+ok(strpos($e->last['body'], 'คุณเป็นผู้ดูแลนัด MA แล้ว') !== false, '2.15: ผู้ดูแลนัด MA ที่ถูกเลือกได้รับแจ้งเตือน');
+$e->get('devices.edit', ['id' => $dev]);
+ok(strpos($e->last['body'], 'id="ma"') !== false && strpos($e->last['body'], 'action="?r=ma.plan"') !== false && strpos($e->last['body'], 'name="owner_id"') === false && strpos($e->last['body'], 'GM เป็นผู้เลือก') !== false, 'หน้าเครื่องมีการ์ด "แผน MA" + ฟอร์มวางแผน · ช่องเลือกผู้รับผิดชอบเฉพาะ GM');
 
 $e->get('search', ['q' => 'SO26001']);
 $e->okPage('search?q= (ทุกอย่าง)');
@@ -1396,10 +1417,13 @@ $e->get('ma', ['days' => 365]);
 ok(strpos($e->last['body'], 'r=ma&amp;dev=' . $dev) !== false && strpos($e->last['body'], '<span class="badge purple">ร่วม</span>') !== false, '2.14: ผู้รับผิดชอบร่วมเห็นนัดในหน้า "นัด MA ของฉัน" (ป้าย ร่วม)');
 $m->post('ma.plan', ['dev' => $dev, 'ma_from' => $maFrom, 'ma_to' => $maTo, 'visits' => '3', 'owner_id' => '', 'members' => ['00000000-0000-0000-0000-000000000000']]);
 $m->follow();
-ok($m->flashError() === 'เลือกผู้รับผิดชอบร่วมจากรายชื่อพนักงานเท่านั้น', '2.14: ผู้รับผิดชอบร่วมนอกรายชื่อ → ถูกปฏิเสธ');
+ok($m->flashError() === 'เลือกผู้รับผิดชอบร่วมจากผู้ดูแลนัด MA (ตั้งค่า SURE) เท่านั้น', '2.14: ผู้รับผิดชอบร่วมนอกรายชื่อ → ถูกปฏิเสธ');
 $m->post('ma.delete', ['dev' => $dev]);
 $m->follow();
 ok($m->flashHas('ลบแผน MA ของ ' . $dev), 'ลบแผน MA');
+$m->post('settings.sure_role', ['role' => 'ma', 'members' => []]);
+$e->get('ma');
+ok($e->last['status'] === 403, '2.15: GM เอาออกจากผู้ดูแลนัด MA → ไม่เห็นนัด MA ทันที');
 
 if ($isGm) {
     $lvDay = date('Y-m-d', strtotime('next wednesday +' . (20 + (int) substr($suffix, -2)) . ' weeks'));

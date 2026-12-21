@@ -668,7 +668,8 @@ function hr_calendar(?string $userId, string $month): array
         $ev[$i['visit_date']][] = ['visit', ($userId === null ? $i['name'] . ': ' : '') . 'ตรวจเครื่อง ' . $i['code'] . ' ' . $i['clinic'], url('inspect.view', ['id' => $i['id']]), 'visit'];
     }
     // 2.12: นัด MA ของเครื่องที่รับผิดชอบ (ปฏิทินทุกคน: ทุกเครื่องที่มีผู้รับผิดชอบ)
-    foreach (ma_between($userId, $from, $to) as $m) {
+    $maRows = ($userId === null || is_gm() || sure_has_role('ma', $userId)) ? ma_between($userId, $from, $to) : []; // 2.15: เฉพาะผู้ดูแลนัด MA
+    foreach ($maRows as $m) {
         if ($userId === null && !$m['owner_id'] && !(int) $m['member_n']) continue;
         $who = $userId === null ? ($m['owner_name'] ?: 'ผู้รับผิดชอบร่วม') . ((int) $m['member_n'] ? ' +' . (int) $m['member_n'] : '') . ': ' : ($m['owner_id'] !== $userId ? '(ร่วม) ' : '');
         $ev[$m['done_date'] ?: $m['plan_date']][] = ['ma', $who . 'MA ' . $m['dev'] . ' ครั้งที่ ' . $m['seq'] . '/' . $m['visits'] . ($m['done_date'] ? ' ✓' : ((int) $m['confirmed'] === 1 ? '' : ' (ประมาณ)')), url('ma', ['dev' => $m['dev']]), $m['done_date'] ? 'done' : 'ma'];

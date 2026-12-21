@@ -4,6 +4,7 @@
 // ผู้รับผิดชอบได้แจ้งเตือนล่วงหน้า 7 วัน · คุยกับลูกค้าแล้ว: ยืนยันวัน / เลื่อนวันของครั้งนั้นได้ · เข้า MA แล้วกด "เสร็จแล้ว"
 // - วางแผน / แก้แผน: คนที่แก้ข้อมูล SURE ได้ · ยืนยัน / เลื่อน / เสร็จ: คนที่แก้ SURE ได้ และผู้รับผิดชอบของเครื่องนั้น
 // - 2.14: ผู้รับผิดชอบร่วม (หลายคน เช่น Sales Co ที่ประสานลูกค้ากับช่าง) — แจ้งเตือน / สิทธิ์ / นัดของฉัน เหมือนผู้รับผิดชอบหลัก
+// - 2.15: เห็นนัด MA เฉพาะ GM + "ผู้ดูแลนัด MA" ที่ GM เลือกใน ตั้งค่า SURE (คนอื่นซ่อน) · ผู้รับผิดชอบ / ผู้รับผิดชอบร่วม GM เป็นคนเลือกคนเดียว
 // - เห็นแผน: คนที่ดูข้อมูล SURE ได้ (หน้าเครื่อง + หน้า "แผน MA") · ผู้รับผิดชอบเห็นในปฏิทินของตัวเองด้วย
 
 const MA_REMIND_DAYS = 7;
@@ -87,16 +88,33 @@ function ma_visit_state(array $v): array
     return [$v['confirmed'] ? 'ยืนยันวันแล้ว' : 'ประมาณการ', $v['confirmed'] ? 'blue' : 'gray'];
 }
 
-function ma_can_plan(): bool
+/** เห็นนัด MA (เมนู หน้า นัด MA · แผน MA ในหน้าเครื่อง · หน้าแรก): GM + ผู้ดูแลนัด MA ที่ GM เลือก */
+function can_ma(): bool
 {
-    return can_edit_sure();
+    return is_gm() || sure_has_role('ma');
 }
 
-/** ยืนยัน / เลื่อน / เสร็จ: คนที่แก้ SURE ได้ หรือผู้รับผิดชอบ (หลัก / ร่วม) ของเครื่องนั้น */
+/** คนที่ GM เลือกเป็นผู้รับผิดชอบได้: ผู้ดูแลนัด MA + GM [user_id => ชื่อ] */
+function ma_staff_options(): array
+{
+    $out = sure_role_members('ma');
+    foreach (all('SELECT id, name FROM users WHERE role = ? AND is_gm = 1 AND active = 1', [ROLE_MANAGER]) as $g) $out[$g['id']] = $g['name'];
+    asort($out);
+    return $out;
+}
+
+/** วางแผน / แก้แผน (วันที่ · จำนวนครั้ง): GM หรือผู้ดูแลนัด MA ที่แก้ข้อมูล SURE ได้ */
+function ma_can_plan(): bool
+{
+    return is_gm() || (can_ma() && can_edit_sure());
+}
+
+/** ยืนยัน / เลื่อน / เสร็จ: GM · ผู้ดูแลนัด MA ที่แก้ SURE ได้ · ผู้รับผิดชอบ (หลัก / ร่วม) ของเครื่องนั้น */
 function ma_can_visit(?array $plan): bool
 {
+    if (!can_ma()) return false;
     $me = current_user_id();
-    return can_edit_sure() || ($me !== null && in_array((string) $me, ma_people($plan), true));
+    return is_gm() || can_edit_sure() || ($me !== null && in_array((string) $me, ma_people($plan), true));
 }
 
 /** ชื่อเครื่องสำหรับข้อความแจ้งเตือน "SURE26001 Candela GentleMax · คลินิก…" */
@@ -110,25 +128,32 @@ function ma_dev_label(string $dev): string
 /** วางแผน / แก้แผน MA — ครั้งที่เข้าแล้ว / ยืนยันวันแล้ว คงวันเดิม · ครั้งอื่นประมาณวันใหม่ */
 function ma_plan_save(string $dev, array $in): void
 {
-    if (!ma_can_plan()) throw new ForbiddenError('วางแผน MA ได้เฉพาะคนที่แก้ข้อมูล SURE ได้');
+    if (!ma_can_plan()) throw new ForbiddenError('วางแผน MA ได้เฉพาะ GM และผู้ดูแลนัด MA ที่แก้ข้อมูล SURE ได้');
     if (!val('SELECT id FROM sure_devices WHERE id = ?', [$dev])) throw new NotFoundError('ไม่พบเครื่อง ' . $dev);
     $from = v_date($in['ma_from'] ?? null, 'เริ่มสัญญา MA', true);
     $to = v_date($in['ma_to'] ?? null, 'MA ถึงวันที่', true);
     if ($to <= $from) throw new AppError('MA ถึงวันที่ ต้องหลังวันเริ่มสัญญา');
     $n = v_int($in['visits'] ?? null, 'MA ทั้งหมด (ครั้ง)', true, 1, MA_MAX_VISITS);
-    $owner = s($in['owner_id'] ?? null);
-    $people = hr_member_options();
-    if ($owner !== null && !isset($people[$owner])) throw new AppError('เลือกผู้รับผิดชอบจากรายชื่อพนักงานเท่านั้น');
-    $members = [];
-    foreach ((array) ($in['members'] ?? []) as $mid) {
-        $mid = (string) $mid;
-        if ($mid === '' || $mid === $owner) continue;
-        if (!isset($people[$mid])) throw new AppError('เลือกผู้รับผิดชอบร่วมจากรายชื่อพนักงานเท่านั้น');
-        $members[$mid] = true;
-    }
-    $members = array_keys($members);
     $note = v_maxlen(s($in['note'] ?? null), 255, 'หมายเหตุ');
     $before = ma_plan($dev);
+    if (is_gm()) {
+        // 2.15: ผู้รับผิดชอบ / ผู้รับผิดชอบร่วม GM เลือกคนเดียว จากผู้ดูแลนัด MA (ตั้งค่า SURE)
+        $owner = s($in['owner_id'] ?? null);
+        $people = ma_staff_options();
+        if ($owner !== null && !isset($people[$owner])) throw new AppError('เลือกผู้รับผิดชอบจากผู้ดูแลนัด MA (ตั้งค่า SURE) เท่านั้น');
+        $members = [];
+        foreach ((array) ($in['members'] ?? []) as $mid) {
+            $mid = (string) $mid;
+            if ($mid === '' || $mid === $owner) continue;
+            if (!isset($people[$mid])) throw new AppError('เลือกผู้รับผิดชอบร่วมจากผู้ดูแลนัด MA (ตั้งค่า SURE) เท่านั้น');
+            $members[$mid] = true;
+        }
+        $members = array_keys($members);
+    } else {
+        // คนอื่นแก้แค่วันที่ / จำนวนครั้ง — ผู้รับผิดชอบคงเดิม (ส่งค่ามาก็ไม่มีผล)
+        $owner = $before['owner_id'] ?? null;
+        $members = array_keys($before['members'] ?? []);
+    }
     tx(function () use ($dev, $from, $to, $n, $owner, $members, $note, $before) {
         $have = [];
         foreach (all('SELECT * FROM sure_ma_visits WHERE dev = ? FOR UPDATE', [$dev]) as $v) $have[(int) $v['seq']] = $v;
@@ -163,11 +188,34 @@ function ma_plan_save(string $dev, array $in): void
     foreach ($members as $mid) {
         if ($mid !== $me && !in_array($mid, $had, true)) notify($mid, 'ma', 'คุณเป็นผู้รับผิดชอบร่วม MA: ' . ma_dev_label($dev), $body . ($owner !== null ? ' · ผู้รับผิดชอบหลัก ' . user_name($owner) : ''), ['ma', ['dev' => $dev]]);
     }
+    // แผนใหม่ที่ยังไม่มีผู้รับผิดชอบ → แจ้ง GM ให้เลือก
+    if (!$before && $owner === null && !$members) {
+        foreach (ma_gm_ids() as $gid) {
+            if ($gid !== $me) notify($gid, 'ma', 'แผน MA ใหม่ รอเลือกผู้รับผิดชอบ: ' . ma_dev_label($dev), $body . ' · วางแผนโดย ' . user_name($me), ['ma', ['dev' => $dev]]);
+        }
+    }
+}
+
+/** GM ทุกคนที่ใช้งานอยู่ */
+function ma_gm_ids(): array
+{
+    return array_map('strval', array_column(all('SELECT id FROM users WHERE role = ? AND is_gm = 1 AND active = 1', [ROLE_MANAGER]), 'id'));
+}
+
+/** เอาออกจากผู้ดูแลนัด MA → ถอดจากผู้รับผิดชอบ / ผู้รับผิดชอบร่วมทุกแผน · คืนจำนวนแผนที่ถูกถอด */
+function ma_unassign(array $uids): int
+{
+    $n = 0;
+    foreach ($uids as $uid) {
+        $n += q('UPDATE sure_ma_plans SET owner_id = NULL, updated_at = ?, updated_by = ? WHERE owner_id = ?', [now6(), current_user_id(), $uid])->rowCount();
+        $n += q('DELETE FROM sure_ma_members WHERE user_id = ?', [$uid])->rowCount();
+    }
+    return $n;
 }
 
 function ma_plan_delete(string $dev): void
 {
-    if (!ma_can_plan()) throw new ForbiddenError('ลบแผน MA ได้เฉพาะคนที่แก้ข้อมูล SURE ได้');
+    if (!ma_can_plan()) throw new ForbiddenError('ลบแผน MA ได้เฉพาะ GM และผู้ดูแลนัด MA ที่แก้ข้อมูล SURE ได้');
     if (!ma_plan($dev)) throw new NotFoundError('เครื่องนี้ยังไม่มีแผน MA');
     q('DELETE FROM sure_ma_plans WHERE dev = ?', [$dev]);
 }
@@ -248,7 +296,7 @@ function ma_between(?string $ownerId, string $from, string $to): array
     }
 }
 
-/** งานประจำวัน: แจ้งผู้รับผิดชอบ (หลัก + ร่วม) เมื่อนัด MA เหลือ ≤ 7 วัน (ครั้งเดียวต่อวันนัด · เลื่อนวันแล้วแจ้งใหม่) — ไม่มีผู้รับผิดชอบเลย → แจ้ง Manager */
+/** งานประจำวัน: แจ้งผู้รับผิดชอบ (หลัก + ร่วม) เมื่อนัด MA เหลือ ≤ 7 วัน (ครั้งเดียวต่อวันนัด · เลื่อนวันแล้วแจ้งใหม่) — ไม่มีผู้รับผิดชอบเลย → แจ้ง GM */
 function ma_cron(string $today): int
 {
     $n = 0;
@@ -263,7 +311,7 @@ function ma_cron(string $today): int
         $title = 'นัด MA ' . ($left === 0 ? 'วันนี้' : 'อีก ' . $left . ' วัน') . ': ' . ma_dev_label($v['dev']);
         $body = 'ครั้งที่ ' . $v['seq'] . '/' . $v['visits'] . ' · ' . d($v['plan_date']) . ((int) $v['confirmed'] === 1 ? ' (ยืนยันกับลูกค้าแล้ว)' : ' — ยังไม่ยืนยันวันกับลูกค้า: โทรยืนยันหรือเลื่อนวันในหน้าเครื่อง');
         $to = ma_people(['owner_id' => $v['owner_id'], 'members' => ma_members($v['dev'])]);
-        if (!$to) $to = array_column(all('SELECT id FROM users WHERE role = ? AND active = 1', [ROLE_MANAGER]), 'id');
+        if (!$to) $to = ma_gm_ids(); // 2.15: ยังไม่มีผู้รับผิดชอบ → แจ้ง GM (คนที่เลือกผู้รับผิดชอบได้)
         foreach ($to as $uid) {
             if (notify((string) $uid, 'ma', $title, $body, ['ma', ['dev' => $v['dev']]], 'ma:' . $v['id'] . ':' . $v['plan_date'] . ':' . $uid)) $n++;
         }

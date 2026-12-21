@@ -151,7 +151,7 @@ function t_edit(string $t): void
     }
     $vars = ['title' => $def['title'] . ' ' . $pk, 't' => $t, 'def' => $def, 'row' => $row, 'canEdit' => $canEdit,
         'related' => rec_related($t, $row), 'ctx' => form_ctx($t, false)];
-    if ($t === 'D') $vars['ma'] = ['plan' => ma_plan((string) $pk), 'visits' => ma_visits((string) $pk), 'defaults' => ma_defaults((string) $pk), 'people' => hr_member_options()];
+    if ($t === 'D' && can_ma()) $vars['ma'] = ['plan' => ma_plan((string) $pk), 'visits' => ma_visits((string) $pk), 'defaults' => ma_defaults((string) $pk), 'people' => ma_staff_options()];
     render('table/view', $vars);
 }
 

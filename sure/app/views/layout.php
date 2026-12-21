@@ -19,7 +19,7 @@ $nav = [
         ['sales', 'การขาย', $view, 'tag'],
         ['payments', 'รับชำระเงิน', $view, 'card'],
         ['services', 'บริการ', $view, 'wrench'],
-        ['ma', 'นัด MA', $view || ma_is_owner(), 'calendar'],
+        ['ma', 'นัด MA', can_ma(), 'calendar'],
     ],
     'เครื่องมือสอง' => [
         ['catalog', 'แคตตาล็อกเครื่อง', can_view_inspect(), 'device'],
@@ -46,6 +46,7 @@ $nav = [
         ['users', 'บัญชีผู้ใช้', $mgr, 'usercog'],
         ['gm', 'ผู้ใช้ออนไลน์ (GM)', $gm, 'pulse'],
         ['line', 'ตั้งค่า LINE (GM)', $gm && line_feature(), 'message'],
+        ['settings.sure', 'ตั้งค่า SURE (GM)', $gm, 'usercog'],
         ['cost.settings', 'ตั้งค่าเครื่องมือสอง (GM)', $gm, 'gear'],
     ],
 ];
@@ -176,7 +177,7 @@ if (can_view_inspect()) {
     $sheetChips[] = ['catalog', 'แคตตาล็อก', 'device'];
     $sheetChips[] = ['demand', 'ความต้องการลูกค้า', 'chat'];
 }
-if ($view || ma_is_owner()) $sheetChips[] = ['ma', 'นัด MA', 'calendar'];
+if (can_ma()) $sheetChips[] = ['ma', 'นัด MA', 'calendar'];
 if (can_edit_inspect()) $sheetChips[] = ['inspect', 'งาน Inspect', 'clipboard'];
 ?>
 <div class="search-sheet" id="search-sheet" hidden>
