@@ -15,6 +15,7 @@ function install_schema(PDO $pdo): void
     schema_v12_apply($pdo);
     run_sql_file($pdo, APP_DIR . '/sql/schema_v13.sql');
     run_sql_file($pdo, APP_DIR . '/sql/schema_v14.sql');
+    run_sql_file($pdo, APP_DIR . '/sql/schema_v15.sql');
 }
 
 /**
@@ -225,7 +226,7 @@ function db_assert_ours(): void
 }
 
 /** เวอร์ชันโครงสร้างฐานข้อมูลของโค้ดนี้ (2 = ยืนยันตัวตนทางอีเมล, 3 = GM + ผู้ใช้ออนไลน์, 4 = เครื่องมือสอง + HR + แจ้งเตือน) */
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 
 /**
  * อัปเกรดฐานข้อมูลของระบบที่ติดตั้งไว้แล้วให้ตรงกับโค้ดเวอร์ชันนี้ (รันอัตโนมัติ ครั้งเดียว)
@@ -330,6 +331,9 @@ function schema_upgrade(): void
     }
     if ($v < 14) {
         run_sql_file(db(), APP_DIR . '/sql/schema_v14.sql'); // 2.12: แผน MA ของเครื่อง
+    }
+    if ($v < 15) {
+        run_sql_file(db(), APP_DIR . '/sql/schema_v15.sql'); // 2.14: ผู้รับผิดชอบร่วมของแผน MA
     }
     setting_set('schema_version', (string) SCHEMA_VERSION);
 }

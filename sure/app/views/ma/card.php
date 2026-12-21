@@ -21,7 +21,8 @@ $openForm = !$plan && $canPlan && ($defaults['to'] ?? null);
   <?php if ($plan): ?>
     <div class="ma-sum">
       <div><span>สัญญา MA</span><b><?= e(d($plan['ma_from'])) ?> – <?= e(d($plan['ma_to'])) ?></b></div>
-      <div><span>ผู้รับผิดชอบ</span><b><?= $plan['owner_name'] ? e($plan['owner_name']) : '<span class="muted">ยังไม่กำหนด (แจ้ง Manager)</span>' ?></b></div>
+      <div><span>ผู้รับผิดชอบ</span><b><?= $plan['owner_name'] ? e($plan['owner_name']) : ($plan['members'] ? '<span class="muted">—</span>' : '<span class="muted">ยังไม่กำหนด (แจ้ง Manager)</span>') ?></b>
+        <?php if ($plan['members']): ?><small class="ma-co">ร่วม: <?= e(implode(', ', $plan['members'])) ?></small><?php endif; ?></div>
       <div><span>นัดถัดไป</span><b><?php if ($next): $left = days_between(today(), $next['plan_date']); ?><?= e(d($next['plan_date'])) ?> <small class="<?= $left < 0 ? 'text-red' : ($left <= MA_REMIND_DAYS ? 'text-amber' : 'muted') ?>">(<?= $left < 0 ? 'เลย ' . -$left . ' วัน' : ($left === 0 ? 'วันนี้' : 'อีก ' . $left . ' วัน') ?>)</small><?php else: ?><span class="muted">ครบแล้ว</span><?php endif; ?></b></div>
     </div>
     <div class="ma-progress" role="progressbar" aria-valuemin="0" aria-valuemax="<?= $total ?>" aria-valuenow="<?= $done ?>"><span style="width: <?= $pct ?>%"></span></div>
@@ -75,7 +76,14 @@ $openForm = !$plan && $canPlan && ($defaults['to'] ?? null);
           <div class="field"><label for="ma_from">เริ่มสัญญา MA <span class="req">*</span></label><input type="date" id="ma_from" name="ma_from" value="<?= e(old('ma_from', $plan['ma_from'] ?? $defaults['from'] ?? '')) ?>" required><div class="hint">ค่าเริ่มต้น: วันต่อสัญญา MA ล่าสุด / วันส่งมอบ</div></div>
           <div class="field"><label for="ma_to">MA ถึงวันที่ <span class="req">*</span></label><input type="date" id="ma_to" name="ma_to" value="<?= e(old('ma_to', $plan['ma_to'] ?? $defaults['to'] ?? '')) ?>" required></div>
           <div class="field"><label for="ma_visits">MA ทั้งหมด (ครั้ง) <span class="req">*</span></label><input type="number" id="ma_visits" name="visits" min="1" max="<?= MA_MAX_VISITS ?>" inputmode="numeric" value="<?= e(old('visits', $plan['visits'] ?? '')) ?>" placeholder="เช่น 4" required><div class="hint">ระบบประมาณวันให้ เว้นระยะเท่า ๆ กัน</div></div>
-          <?= f_select('owner_id', 'ผู้รับผิดชอบ (ได้แจ้งเตือน)', $people, $plan['owner_id'] ?? current_user_id(), ['blank' => '— ไม่ระบุ (แจ้ง Manager) —', 'search' => true]) ?>
+          <?= f_select('owner_id', 'ผู้รับผิดชอบหลัก (ได้แจ้งเตือน)', $people, $plan['owner_id'] ?? current_user_id(), ['blank' => '— ไม่ระบุ —', 'search' => true]) ?>
+          <?php $chosen = $plan['members'] ?? []; $ordered = array_intersect_key($people, $chosen) + $people; /* คนที่เลือกไว้ขึ้นก่อน */ ?>
+          <div class="field full">
+            <fieldset class="check-list ma-members"><legend>ผู้รับผิดชอบร่วม <span class="muted small">(เลือกได้หลายคน เช่น Sales Co)</span></legend>
+              <?php foreach ($ordered as $pid => $pname): ?><label><input type="checkbox" name="members[]" value="<?= e($pid) ?>"<?= isset($chosen[$pid]) ? ' checked' : '' ?>> <?= e($pname) ?></label><?php endforeach; ?>
+            </fieldset>
+            <div class="hint">ได้แจ้งเตือนเหมือนผู้รับผิดชอบหลัก · ยืนยัน / เลื่อนวัน / บันทึกเข้า MA ได้ · เห็นในนัด MA ของฉันและปฏิทิน</div>
+          </div>
           <?= f_input('note', 'หมายเหตุ', $plan['note'] ?? null, ['class' => 'full', 'attrs' => ['maxlength' => '255']]) ?>
         </div>
         <?php if ($plan): ?><p class="hint">แก้แผนแล้ว ครั้งที่เข้าแล้ว / ยืนยันวันกับลูกค้าแล้ว คงวันเดิม · ครั้งอื่นประมาณวันใหม่</p><?php endif; ?>

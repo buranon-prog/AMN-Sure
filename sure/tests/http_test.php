@@ -1387,6 +1387,16 @@ ok(strpos($e->last['body'], 'เข้าแล้ว 1/4 ครั้ง') !== 
 $m->post('ma.plan', ['dev' => $dev, 'ma_from' => $maFrom, 'ma_to' => $maTo, 'visits' => '3', 'owner_id' => $staffId]);
 $m->follow();
 ok(substr_count($m->last['body'], 'class="ma-v ') === 3 && strpos($m->last['body'], 'เข้าแล้ว 1/3 ครั้ง') !== false, 'แก้แผนเหลือ 3 ครั้ง: ครั้งที่เข้าแล้วยังอยู่');
+// 2.14: ผู้รับผิดชอบร่วม (เช่น Sales Co) — เลือกได้หลายคน · เห็นนัดในหน้า "นัด MA ของฉัน" พร้อมป้าย "ร่วม"
+ok(strpos($m->last['body'], 'name="members[]" value="' . $staffId . '"') !== false, '2.14: ฟอร์มแผน MA เลือกผู้รับผิดชอบร่วมได้หลายคน');
+$m->post('ma.plan', ['dev' => $dev, 'ma_from' => $maFrom, 'ma_to' => $maTo, 'visits' => '3', 'owner_id' => '', 'members' => [$staffId]]);
+$m->follow();
+ok($m->flashHas('บันทึกแผน MA ของ ' . $dev) && strpos($m->last['body'], 'ร่วม: ทดสอบ staff') !== false, '2.14: การ์ดแผน MA แสดงผู้รับผิดชอบร่วม');
+$e->get('ma', ['days' => 365]);
+ok(strpos($e->last['body'], 'r=ma&amp;dev=' . $dev) !== false && strpos($e->last['body'], '<span class="badge purple">ร่วม</span>') !== false, '2.14: ผู้รับผิดชอบร่วมเห็นนัดในหน้า "นัด MA ของฉัน" (ป้าย ร่วม)');
+$m->post('ma.plan', ['dev' => $dev, 'ma_from' => $maFrom, 'ma_to' => $maTo, 'visits' => '3', 'owner_id' => '', 'members' => ['00000000-0000-0000-0000-000000000000']]);
+$m->follow();
+ok($m->flashError() === 'เลือกผู้รับผิดชอบร่วมจากรายชื่อพนักงานเท่านั้น', '2.14: ผู้รับผิดชอบร่วมนอกรายชื่อ → ถูกปฏิเสธ');
 $m->post('ma.delete', ['dev' => $dev]);
 $m->follow();
 ok($m->flashHas('ลบแผน MA ของ ' . $dev), 'ลบแผน MA');

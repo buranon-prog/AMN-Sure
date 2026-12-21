@@ -1844,6 +1844,58 @@ ok(ma_plan('SURE26002') === null && (int) val("SELECT COUNT(*) FROM sure_ma_visi
 as_user($viewer);
 throws(function () { ma_plan_delete('SURE26001'); }, ForbiddenError::class, 'ผู้รับผิดชอบ (ดูอย่างเดียว) ลบแผนไม่ได้');
 
+section('2.14: ผู้รับผิดชอบร่วมของแผน MA (เช่น Sales Co)');
+ok((bool) val("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'sure_ma_members'"), 'มีตาราง sure_ma_members');
+as_user($staff);
+throws(function () use ($viewer) { ma_plan_save('SURE26001', ['ma_from' => '2026-01-01', 'ma_to' => '2027-07-01', 'visits' => '3', 'owner_id' => $viewer, 'members' => ['not-a-user']]); }, AppError::class, 'ผู้รับผิดชอบร่วมต้องเลือกจากรายชื่อ', 'ผู้รับผิดชอบร่วม');
+$ownerMsgs = (int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'คุณรับผิดชอบ MA: SURE26001%'", [$viewer]);
+ma_plan_save('SURE26001', ['ma_from' => '2026-01-01', 'ma_to' => '2027-07-01', 'visits' => '3', 'owner_id' => $viewer, 'members' => [$noperm, $viewer, $staff, $noperm]]);
+$mp = ma_plan('SURE26001');
+$mk = array_keys($mp['members']); sort($mk); $want = [$noperm, $staff]; sort($want);
+ok($mk === $want && $mp['owner_id'] === $viewer, 'บันทึกผู้รับผิดชอบร่วมหลายคน (ไม่ซ้ำ ไม่รวมผู้รับผิดชอบหลัก)');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'คุณเป็นผู้รับผิดชอบร่วม MA: SURE26001%'", [$noperm]) === 1, 'ผู้รับผิดชอบร่วมได้รับแจ้งเตือนทันที');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'คุณเป็นผู้รับผิดชอบร่วม MA: SURE26001%'", [$staff]) === 0, 'คนที่บันทึกเองไม่ได้รับแจ้งเตือนตัวเอง');
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'คุณรับผิดชอบ MA: SURE26001%'", [$viewer]) === $ownerMsgs, 'ผู้รับผิดชอบหลักเดิม: ไม่แจ้งซ้ำ');
+ok(ma_is_owner($noperm, true), 'เมนู "นัด MA" ขึ้นให้ผู้รับผิดชอบร่วม (แม้ไม่มีสิทธิ์ SURE)');
+ma_plan_save('SURE26001', ['ma_from' => '2026-01-01', 'ma_to' => '2027-07-01', 'visits' => '3', 'owner_id' => $viewer, 'members' => [$noperm, $staff]]);
+eq((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'คุณเป็นผู้รับผิดชอบร่วม MA: SURE26001%'", [$noperm]), 1, 'บันทึกแผนซ้ำ: ผู้รับผิดชอบร่วมเดิมไม่ได้รับแจ้งซ้ำ');
+as_user($noperm);
+ok(ma_can_visit(ma_plan('SURE26001')), 'ผู้รับผิดชอบร่วม (ไม่มีสิทธิ์ SURE) ยืนยัน / เลื่อน / บันทึกเข้า MA ได้');
+throws(function () { ma_plan_save('SURE26001', ['ma_from' => '2026-01-01', 'ma_to' => '2027-07-01', 'visits' => '2']); }, ForbiddenError::class, 'ผู้รับผิดชอบร่วมแก้แผนไม่ได้ (เฉพาะคนที่แก้ SURE ได้)');
+$vv = ma_visits('SURE26001');
+$v3 = (int) $vv[2]['id'];
+$movedBefore = [(int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'เลื่อนนัด MA: SURE26001%'", [$viewer]), (int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'เลื่อนนัด MA: SURE26001%'", [$staff])];
+ma_visit_move($v3, ['plan_date' => add_days(today(), 3), 'confirmed' => '1', 'note' => 'Sales Co ยืนยันกับลูกค้าแล้ว']);
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'เลื่อนนัด MA: SURE26001%'", [$viewer]) === $movedBefore[0] + 1
+    && (int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'เลื่อนนัด MA: SURE26001%'", [$staff]) === $movedBefore[1] + 1
+    && (int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'เลื่อนนัด MA: SURE26001%'", [$noperm]) === 0, 'ผู้รับผิดชอบร่วมเลื่อนวัน → แจ้งผู้รับผิดชอบหลัก + ร่วมคนอื่น (ไม่แจ้งตัวเอง)');
+ok(in_array((string) $v3, array_map('strval', array_column(ma_upcoming($noperm, 7), 'id')), true), 'นัด MA ของฉัน: รวมเครื่องที่เป็นผู้รับผิดชอบร่วม');
+$calCo = array_values(array_filter(hr_calendar($noperm, substr(add_days(today(), 3), 0, 7))[add_days(today(), 3)] ?? [], function ($e) { return $e[0] === 'ma'; }));
+ok($calCo && strpos($calCo[0][1], '(ร่วม) MA SURE26001 ครั้งที่ 3/3') === 0, 'ปฏิทินของผู้รับผิดชอบร่วม: นัด MA ขึ้นป้าย (ร่วม)');
+$calAll = array_values(array_filter(hr_calendar(null, substr(add_days(today(), 3), 0, 7))[add_days(today(), 3)] ?? [], function ($e) { return $e[0] === 'ma'; }));
+ok($calAll && strpos($calAll[0][1], 'พนักงาน ดูอย่างเดียว +2: MA SURE26001') === 0, 'ปฏิทินทุกคน (GM): ชื่อผู้รับผิดชอบหลัก + จำนวนผู้รับผิดชอบร่วม');
+ma_cron(today());
+foreach ([[$viewer, 'หลัก'], [$staff, 'ร่วม'], [$noperm, 'ร่วม']] as [$uid, $kind]) {
+    ok((int) val('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = ?', [$uid, 'นัด MA อีก 3 วัน: ' . ma_dev_label('SURE26001')]) === 1, "แจ้งล่วงหน้า (cron): ผู้รับผิดชอบ$kind ได้รับ");
+}
+as_user($staff);
+ma_plan_save('SURE26001', ['ma_from' => '2026-01-01', 'ma_to' => '2027-07-01', 'visits' => '3', 'owner_id' => $viewer, 'members' => []]);
+ok(ma_plan('SURE26001')['members'] === [], 'เอาผู้รับผิดชอบร่วมออกได้');
+as_user($noperm);
+ok(!ma_can_visit(ma_plan('SURE26001')) && !ma_is_owner($noperm, true), 'เอาออกแล้ว → เลื่อนนัดไม่ได้ ไม่มีเมนูนัด MA');
+throws(function () use ($v3) { ma_visit_move($v3, ['plan_date' => add_days(today(), 4), 'confirmed' => '1']); }, ForbiddenError::class, 'เอาออกแล้วเลื่อนนัดไม่ได้');
+// ไม่มีผู้รับผิดชอบหลัก แต่มีผู้รับผิดชอบร่วม → แจ้งผู้รับผิดชอบร่วม ไม่ใช่ Manager
+as_user($staff);
+ma_plan_save('SURE26002', ['ma_from' => today(), 'ma_to' => add_days(today(), 8), 'visits' => '2', 'owner_id' => '', 'members' => [$viewer]]);
+eq(ma_unowned_count(), 0, 'แผนที่มีแค่ผู้รับผิดชอบร่วม ไม่นับว่า "ยังไม่มีผู้รับผิดชอบ"');
+$mgrBefore = (int) val("SELECT COUNT(*) FROM notifications WHERE kind = 'ma' AND user_id = ?", [$manager]);
+ma_cron(today());
+ok((int) val("SELECT COUNT(*) FROM notifications WHERE kind = 'ma' AND user_id = ?", [$manager]) === $mgrBefore
+    && (int) val("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title LIKE 'นัด MA%SURE26002%'", [$viewer]) === 1, 'ไม่มีผู้รับผิดชอบหลัก → แจ้งผู้รับผิดชอบร่วม (ไม่แจ้ง Manager)');
+ma_plan_delete('SURE26002');
+eq((int) val("SELECT COUNT(*) FROM sure_ma_members WHERE dev = 'SURE26002'"), 0, 'ลบแผน → ผู้รับผิดชอบร่วมหายด้วย');
+as_user($manager);
+
 section('2.12: หน้าดูข้อมูล + ค้นหาทุกอย่าง');
 as_user($staff);
 $C1 = ds()['C']['SURE001'];

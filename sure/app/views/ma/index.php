@@ -36,7 +36,7 @@ $link = function (array $p) use ($all, $days) { return url('ma', $p + ($all ? ['
       <span class="ma-when"><b><?= e(date('j', strtotime($r['plan_date']))) ?></b><small><?= e(th_month_short((int) date('n', strtotime($r['plan_date'])))) ?></small></span>
       <span class="ma-what">
         <b><?= e($r['dev']) ?> <?= e(trim(($d['brand'] ?? '') . ' ' . ($d['model'] ?? ''))) ?></b>
-        <span class="small"><?= e($d['buyername'] ?? '') ?><?= $all ? ' · ' . e($r['owner_name'] ?: 'ยังไม่มีผู้รับผิดชอบ') : '' ?></span>
+        <span class="small"><?= e($d['buyername'] ?? '') ?><?= $all ? ' · ' . e(($r['owner_name'] ?: ((int) $r['member_n'] ? 'ผู้รับผิดชอบร่วม' : 'ยังไม่มีผู้รับผิดชอบ')) . ((int) $r['member_n'] ? ' +' . (int) $r['member_n'] . ' คน' : '')) : ((string) $r['owner_id'] !== (string) current_user_id() ? ' · <span class="badge purple">ร่วม</span>' : '') ?></span>
         <span class="small muted">ครั้งที่ <?= (int) $r['seq'] ?>/<?= (int) $r['visits'] ?> · <?= e(d($r['plan_date'])) ?></span>
       </span>
       <span class="ma-right"><span class="badge <?= e($col) ?>"><?= e($st) ?></span><small class="<?= $left < 0 ? 'text-red' : 'muted' ?>"><?= $left < 0 ? 'เลย ' . -$left . ' วัน' : ($left === 0 ? 'วันนี้' : 'อีก ' . $left . ' วัน') ?></small></span>

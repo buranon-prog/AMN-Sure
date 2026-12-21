@@ -10,7 +10,7 @@ function c_ma_index(): void
         $row = ds()['D'][$dev] ?? null;
         if (!$row) throw new NotFoundError('ไม่พบเครื่อง ' . $dev);
         // ผู้รับผิดชอบที่ไม่มีสิทธิ์ดู SURE เห็นได้เฉพาะแผน MA ของเครื่องที่ตัวเองรับผิดชอบ
-        if (!can_view_sure() && !($plan && $plan['owner_id'] === current_user_id())) throw new ForbiddenError('ดูได้เฉพาะผู้รับผิดชอบ MA ของเครื่องนี้');
+        if (!can_view_sure() && !in_array((string) current_user_id(), ma_people($plan), true)) throw new ForbiddenError('ดูได้เฉพาะผู้รับผิดชอบ MA ของเครื่องนี้');
         if (can_view_sure()) redirect('devices.edit', ['id' => $dev], 'ma');
         render('ma/device', ['title' => 'แผน MA ' . $dev, 'dev' => $dev, 'devRow' => $row, 'plan' => $plan, 'visits' => ma_visits($dev),
             'defaults' => ma_defaults($dev), 'people' => hr_member_options()]);

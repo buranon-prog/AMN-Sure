@@ -3,6 +3,7 @@
 // สัญญา MA (เริ่ม → MA ถึงวันที่) + MA ทั้งหมดกี่ครั้ง → ระบบประมาณวันเข้า MA แต่ละครั้งให้ (เว้นระยะเท่า ๆ กัน)
 // ผู้รับผิดชอบได้แจ้งเตือนล่วงหน้า 7 วัน · คุยกับลูกค้าแล้ว: ยืนยันวัน / เลื่อนวันของครั้งนั้นได้ · เข้า MA แล้วกด "เสร็จแล้ว"
 // - วางแผน / แก้แผน: คนที่แก้ข้อมูล SURE ได้ · ยืนยัน / เลื่อน / เสร็จ: คนที่แก้ SURE ได้ และผู้รับผิดชอบของเครื่องนั้น
+// - 2.14: ผู้รับผิดชอบร่วม (หลายคน เช่น Sales Co ที่ประสานลูกค้ากับช่าง) — แจ้งเตือน / สิทธิ์ / นัดของฉัน เหมือนผู้รับผิดชอบหลัก
 // - เห็นแผน: คนที่ดูข้อมูล SURE ได้ (หน้าเครื่อง + หน้า "แผน MA") · ผู้รับผิดชอบเห็นในปฏิทินของตัวเองด้วย
 
 const MA_REMIND_DAYS = 7;
@@ -15,7 +16,36 @@ function ma_plan(string $dev): ?array
     } catch (PDOException $e) {
         return null; // ก่อนอัปเกรดฐานข้อมูลรุ่น 14
     }
-    return $p ?: null;
+    if (!$p) return null;
+    $p['members'] = ma_members($dev);
+    return $p;
+}
+
+/** ผู้รับผิดชอบร่วม [user_id => ชื่อ] (2.14) */
+function ma_members(string $dev): array
+{
+    $out = [];
+    try {
+        foreach (all('SELECT m.user_id, u.name FROM sure_ma_members m JOIN users u ON u.id = m.user_id WHERE m.dev = ? ORDER BY u.name', [$dev]) as $r) $out[$r['user_id']] = $r['name'];
+    } catch (PDOException $e) {
+        // ก่อนอัปเกรดฐานข้อมูลรุ่น 15
+    }
+    return $out;
+}
+
+/** ทุกคนที่รับผิดชอบแผนนี้ (หลัก + ร่วม) — user id ไม่ซ้ำ */
+function ma_people(?array $plan): array
+{
+    if (!$plan) return [];
+    $ids = array_keys($plan['members'] ?? []);
+    if ($plan['owner_id']) array_unshift($ids, $plan['owner_id']);
+    return array_values(array_unique(array_map('strval', $ids)));
+}
+
+/** SQL: แผนที่ผู้ใช้เป็นผู้รับผิดชอบหลักหรือร่วม (ต้องส่ง user id 2 ครั้ง) */
+function ma_person_sql(string $alias = 'p'): string
+{
+    return "($alias.owner_id = ? OR EXISTS (SELECT 1 FROM sure_ma_members mm WHERE mm.dev = $alias.dev AND mm.user_id = ?))";
 }
 
 function ma_visits(string $dev): array
@@ -62,10 +92,11 @@ function ma_can_plan(): bool
     return can_edit_sure();
 }
 
-/** ยืนยัน / เลื่อน / เสร็จ: คนที่แก้ SURE ได้ หรือผู้รับผิดชอบของเครื่องนั้น */
+/** ยืนยัน / เลื่อน / เสร็จ: คนที่แก้ SURE ได้ หรือผู้รับผิดชอบ (หลัก / ร่วม) ของเครื่องนั้น */
 function ma_can_visit(?array $plan): bool
 {
-    return can_edit_sure() || ($plan !== null && $plan['owner_id'] !== null && $plan['owner_id'] === current_user_id());
+    $me = current_user_id();
+    return can_edit_sure() || ($me !== null && in_array((string) $me, ma_people($plan), true));
 }
 
 /** ชื่อเครื่องสำหรับข้อความแจ้งเตือน "SURE26001 Candela GentleMax · คลินิก…" */
@@ -86,10 +117,19 @@ function ma_plan_save(string $dev, array $in): void
     if ($to <= $from) throw new AppError('MA ถึงวันที่ ต้องหลังวันเริ่มสัญญา');
     $n = v_int($in['visits'] ?? null, 'MA ทั้งหมด (ครั้ง)', true, 1, MA_MAX_VISITS);
     $owner = s($in['owner_id'] ?? null);
-    if ($owner !== null && !isset(hr_member_options()[$owner])) throw new AppError('เลือกผู้รับผิดชอบจากรายชื่อพนักงานเท่านั้น');
+    $people = hr_member_options();
+    if ($owner !== null && !isset($people[$owner])) throw new AppError('เลือกผู้รับผิดชอบจากรายชื่อพนักงานเท่านั้น');
+    $members = [];
+    foreach ((array) ($in['members'] ?? []) as $mid) {
+        $mid = (string) $mid;
+        if ($mid === '' || $mid === $owner) continue;
+        if (!isset($people[$mid])) throw new AppError('เลือกผู้รับผิดชอบร่วมจากรายชื่อพนักงานเท่านั้น');
+        $members[$mid] = true;
+    }
+    $members = array_keys($members);
     $note = v_maxlen(s($in['note'] ?? null), 255, 'หมายเหตุ');
     $before = ma_plan($dev);
-    tx(function () use ($dev, $from, $to, $n, $owner, $note, $before) {
+    tx(function () use ($dev, $from, $to, $n, $owner, $members, $note, $before) {
         $have = [];
         foreach (all('SELECT * FROM sure_ma_visits WHERE dev = ? FOR UPDATE', [$dev]) as $v) $have[(int) $v['seq']] = $v;
         foreach ($have as $seq => $v) {
@@ -110,9 +150,18 @@ function ma_plan_save(string $dev, array $in): void
             }
         }
         q('DELETE FROM sure_ma_visits WHERE dev = ? AND seq > ?', [$dev, $n]);
+        q('DELETE FROM sure_ma_members WHERE dev = ?', [$dev]);
+        foreach ($members as $mid) q('INSERT INTO sure_ma_members (dev, user_id, created_at, created_by) VALUES (?, ?, ?, ?)', [$dev, $mid, now6(), current_user_id()]);
     });
-    if ($owner !== null && $owner !== current_user_id() && (!$before || $before['owner_id'] !== $owner)) {
-        notify($owner, 'ma', 'คุณรับผิดชอบ MA: ' . ma_dev_label($dev), 'MA ' . $n . ' ครั้ง ' . d($from) . ' – ' . d($to) . ' · แจ้งเตือนก่อนถึงวันนัด ' . MA_REMIND_DAYS . ' วัน', ['ma', ['dev' => $dev]]);
+    // แจ้งเฉพาะคนที่เพิ่งถูกเลือก (เดิมไม่ได้รับผิดชอบแผนนี้) — ไม่แจ้งตัวเอง
+    $had = ma_people($before);
+    $body = 'MA ' . $n . ' ครั้ง ' . d($from) . ' – ' . d($to) . ' · แจ้งเตือนก่อนถึงวันนัด ' . MA_REMIND_DAYS . ' วัน';
+    $me = (string) current_user_id();
+    if ($owner !== null && $owner !== $me && !in_array($owner, $had, true)) {
+        notify($owner, 'ma', 'คุณรับผิดชอบ MA: ' . ma_dev_label($dev), $body, ['ma', ['dev' => $dev]]);
+    }
+    foreach ($members as $mid) {
+        if ($mid !== $me && !in_array($mid, $had, true)) notify($mid, 'ma', 'คุณเป็นผู้รับผิดชอบร่วม MA: ' . ma_dev_label($dev), $body . ($owner !== null ? ' · ผู้รับผิดชอบหลัก ' . user_name($owner) : ''), ['ma', ['dev' => $dev]]);
     }
 }
 
@@ -143,9 +192,9 @@ function ma_visit_move(int $id, array $in): array
     $note = v_maxlen(s($in['note'] ?? null), 255, 'หมายเหตุ');
     $moved = $date !== $v['plan_date'];
     db_update('sure_ma_visits', 'id', $id, ['plan_date' => $date, 'confirmed' => $confirmed ? 1 : 0, 'moved' => (int) $v['moved'] + ($moved ? 1 : 0), 'note' => $note ?? $v['note']]);
-    $owner = $v['plan']['owner_id'] ?? null;
-    if ($owner && $owner !== current_user_id()) {
-        notify($owner, 'ma', ($moved ? 'เลื่อนนัด MA: ' : 'ยืนยันนัด MA: ') . ma_dev_label($v['dev']), 'ครั้งที่ ' . $v['seq'] . ' · ' . ($moved ? d($v['plan_date']) . ' → ' : '') . d($date) . ' โดย ' . user_name(current_user_id()), ['ma', ['dev' => $v['dev']]]);
+    foreach (ma_people($v['plan']) as $uid) {
+        if ($uid === (string) current_user_id()) continue;
+        notify($uid, 'ma', ($moved ? 'เลื่อนนัด MA: ' : 'ยืนยันนัด MA: ') . ma_dev_label($v['dev']), 'ครั้งที่ ' . $v['seq'] . ' · ' . ($moved ? d($v['plan_date']) . ' → ' : '') . d($date) . ' โดย ' . user_name(current_user_id()), ['ma', ['dev' => $v['dev']]]);
     }
     return ['moved' => $moved, 'date' => $date, 'seq' => (int) $v['seq']];
 }
@@ -176,9 +225,9 @@ function ma_upcoming(?string $ownerId, int $days = MA_REMIND_DAYS, bool $withOve
     $where = ['v.done_date IS NULL', 'v.plan_date <= ?'];
     $p = [add_days(today(), $days)];
     if (!$withOverdue) { $where[] = 'v.plan_date >= ?'; $p[] = today(); }
-    if ($ownerId !== null) { $where[] = 'p.owner_id = ?'; $p[] = $ownerId; }
+    if ($ownerId !== null) { $where[] = ma_person_sql('p'); $p[] = $ownerId; $p[] = $ownerId; }
     try {
-        return all('SELECT v.*, p.owner_id, p.visits, u.name AS owner_name FROM sure_ma_visits v JOIN sure_ma_plans p ON p.dev = v.dev LEFT JOIN users u ON u.id = p.owner_id
+        return all('SELECT v.*, p.owner_id, p.visits, u.name AS owner_name, (SELECT COUNT(*) FROM sure_ma_members c WHERE c.dev = p.dev) AS member_n FROM sure_ma_visits v JOIN sure_ma_plans p ON p.dev = v.dev LEFT JOIN users u ON u.id = p.owner_id
                     WHERE ' . implode(' AND ', $where) . ' ORDER BY v.plan_date, v.dev', $p);
     } catch (PDOException $e) {
         return [];
@@ -190,16 +239,16 @@ function ma_between(?string $ownerId, string $from, string $to): array
 {
     $where = ['v.plan_date BETWEEN ? AND ?'];
     $p = [$from, $to];
-    if ($ownerId !== null) { $where[] = 'p.owner_id = ?'; $p[] = $ownerId; }
+    if ($ownerId !== null) { $where[] = ma_person_sql('p'); $p[] = $ownerId; $p[] = $ownerId; }
     try {
-        return all('SELECT v.*, p.owner_id, p.visits, u.name AS owner_name FROM sure_ma_visits v JOIN sure_ma_plans p ON p.dev = v.dev LEFT JOIN users u ON u.id = p.owner_id
+        return all('SELECT v.*, p.owner_id, p.visits, u.name AS owner_name, (SELECT COUNT(*) FROM sure_ma_members c WHERE c.dev = p.dev) AS member_n FROM sure_ma_visits v JOIN sure_ma_plans p ON p.dev = v.dev LEFT JOIN users u ON u.id = p.owner_id
                     WHERE ' . implode(' AND ', $where) . ' ORDER BY v.plan_date, v.dev', $p);
     } catch (PDOException $e) {
         return [];
     }
 }
 
-/** งานประจำวัน: แจ้งผู้รับผิดชอบเมื่อนัด MA เหลือ ≤ 7 วัน (ครั้งเดียวต่อวันนัด · เลื่อนวันแล้วแจ้งใหม่) — ไม่มีผู้รับผิดชอบ → แจ้ง Manager */
+/** งานประจำวัน: แจ้งผู้รับผิดชอบ (หลัก + ร่วม) เมื่อนัด MA เหลือ ≤ 7 วัน (ครั้งเดียวต่อวันนัด · เลื่อนวันแล้วแจ้งใหม่) — ไม่มีผู้รับผิดชอบเลย → แจ้ง Manager */
 function ma_cron(string $today): int
 {
     $n = 0;
@@ -213,7 +262,8 @@ function ma_cron(string $today): int
         $left = days_between($today, $v['plan_date']);
         $title = 'นัด MA ' . ($left === 0 ? 'วันนี้' : 'อีก ' . $left . ' วัน') . ': ' . ma_dev_label($v['dev']);
         $body = 'ครั้งที่ ' . $v['seq'] . '/' . $v['visits'] . ' · ' . d($v['plan_date']) . ((int) $v['confirmed'] === 1 ? ' (ยืนยันกับลูกค้าแล้ว)' : ' — ยังไม่ยืนยันวันกับลูกค้า: โทรยืนยันหรือเลื่อนวันในหน้าเครื่อง');
-        $to = $v['owner_id'] ? [$v['owner_id']] : array_column(all('SELECT id FROM users WHERE role = ? AND active = 1', [ROLE_MANAGER]), 'id');
+        $to = ma_people(['owner_id' => $v['owner_id'], 'members' => ma_members($v['dev'])]);
+        if (!$to) $to = array_column(all('SELECT id FROM users WHERE role = ? AND active = 1', [ROLE_MANAGER]), 'id');
         foreach ($to as $uid) {
             if (notify((string) $uid, 'ma', $title, $body, ['ma', ['dev' => $v['dev']]], 'ma:' . $v['id'] . ':' . $v['plan_date'] . ':' . $uid)) $n++;
         }
@@ -225,21 +275,21 @@ function ma_cron(string $today): int
 function ma_unowned_count(): int
 {
     try {
-        return (int) val('SELECT COUNT(*) FROM sure_ma_plans WHERE owner_id IS NULL');
+        return (int) val('SELECT COUNT(*) FROM sure_ma_plans p WHERE p.owner_id IS NULL AND NOT EXISTS (SELECT 1 FROM sure_ma_members m WHERE m.dev = p.dev)');
     } catch (PDOException $e) {
         return 0;
     }
 }
 
-/** ผู้ใช้เป็นผู้รับผิดชอบ MA ของเครื่องใดอยู่ไหม (แสดงเมนู "นัด MA" ให้คนที่ไม่มีสิทธิ์ดู SURE) */
-function ma_is_owner(?string $uid = null): bool
+/** ผู้ใช้เป็นผู้รับผิดชอบ MA (หลัก / ร่วม) ของเครื่องใดอยู่ไหม (แสดงเมนู "นัด MA" ให้คนที่ไม่มีสิทธิ์ดู SURE) */
+function ma_is_owner(?string $uid = null, bool $fresh = false): bool
 {
     static $cache = [];
     $uid = $uid ?? current_user_id();
     if ($uid === null) return false;
-    if (!array_key_exists($uid, $cache)) {
+    if ($fresh || !array_key_exists($uid, $cache)) {
         try {
-            $cache[$uid] = (bool) val('SELECT 1 FROM sure_ma_plans WHERE owner_id = ? LIMIT 1', [$uid]);
+            $cache[$uid] = (bool) val('SELECT 1 FROM sure_ma_plans p WHERE ' . ma_person_sql('p') . ' LIMIT 1', [$uid, $uid]);
         } catch (PDOException $e) {
             $cache[$uid] = false;
         }
