@@ -138,6 +138,7 @@ require __DIR__ . '/includes/site-header.php';
     grid-template-areas:"intro window" "cta window" "rail window";grid-template-rows:auto auto 1fr;
     padding-top:clamp(40px,4.6vw,68px);padding-bottom:clamp(48px,5vw,76px);
   }
+  .ue-intro,.ue-cta,.ue-rail{position:relative;z-index:1;} /* อยู่เหนือเงาของตู้โชว์ */
   .ue-intro{grid-area:intro;}
   .ue-intro h1{
     margin:0 0 20px;color:var(--white);font-weight:600;font-size:clamp(32px,3.5vw,52px);line-height:1.42;
