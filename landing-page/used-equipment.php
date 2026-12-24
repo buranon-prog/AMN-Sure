@@ -59,7 +59,7 @@ function ueSoldItem(array $p): string {
     return '<li><a class="ue-sold-item" href="product.php?id=' . (int) $p['id'] . '">' . uePhoto($p)
          . '<span class="ue-sold-text"><strong>' . h($p['name']) . '</strong>'
          . ($p['maker'] !== '' ? '<span>' . h($p['maker']) . '</span>' : '')
-         . '<em>' . h(statusLabel('sold')) . '</em></span></a></li>';
+         . '<em>' . h(ueText('ue_sold_badge')) . '</em></span></a></li>';
 }
 
 /** แอดมินมักพิมพ์ "สภาพดี 90%" อยู่แล้ว จึงเติมคำว่า "สภาพ:" เฉพาะเมื่อยังไม่มี */
@@ -68,9 +68,9 @@ function ueCondition(array $p): string {
     return ($text === '' || mb_strpos($text, 'สภาพ') === 0) ? $text : 'สภาพ: ' . $text;
 }
 
-$phone = ueText('contact_phone', '081-235-4316');
-$phoneHref = 'tel:' . preg_replace('/\D/', '', $phone);
-$email = ueText('contact_email', 'sure@amnsure.co.th');
+$phone = ueText('ue_phone');
+$phoneHref = uePhoneHref();
+$email = ueText('ue_email');
 $hasLineQr = is_file(__DIR__ . '/line-qr.png');
 
 $pageTitle = 'เครื่องมือแพทย์มือสอง | AMN SURE';
@@ -389,7 +389,7 @@ require __DIR__ . '/includes/site-header.php';
       <?php else: ?>
         <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="" data-mode="request"><?= h(ueText('ue_request_button')) ?></a>
       <?php endif; ?>
-      <a class="ue-btn ue-btn-ghost" href="<?= h($phoneHref) ?>">โทร <?= h($phone) ?></a>
+      <a class="ue-btn ue-btn-ghost" href="<?= h($phoneHref) ?>"><?= h(ueCallLabel()) ?></a>
     </div>
 
     <?php if ($showcase): ?>
@@ -442,14 +442,14 @@ require __DIR__ . '/includes/site-header.php';
     <?php if ($showToolbar): ?>
       <div class="ue-tools" id="ueTools" hidden>
         <div class="ue-search">
-          <label for="ueSearch">ค้นหาชื่อเครื่อง ยี่ห้อ หรือรุ่น</label>
+          <label for="ueSearch"><?= h(ueText('ue_search_label')) ?></label>
           <input type="search" id="ueSearch" autocomplete="off">
         </div>
         <?php if (count($brands) > 1): ?>
           <div class="ue-brands" role="group" aria-labelledby="ueBrandsLabel">
-            <span class="ue-brands-label" id="ueBrandsLabel">ยี่ห้อ</span>
+            <span class="ue-brands-label" id="ueBrandsLabel"><?= h(ueText('ue_brand_label')) ?></span>
             <ul>
-              <li><button type="button" class="ue-brand" data-brand="" aria-pressed="true">ทั้งหมด</button></li>
+              <li><button type="button" class="ue-brand" data-brand="" aria-pressed="true"><?= h(ueText('ue_brand_all')) ?></button></li>
               <?php foreach ($brands as $key => $label): ?>
                 <li><button type="button" class="ue-brand" data-brand="<?= h((string) $key) ?>" aria-pressed="false"><?= h($label) ?></button></li>
               <?php endforeach; ?>
@@ -484,7 +484,7 @@ require __DIR__ . '/includes/site-header.php';
 
     <div class="ue-none" id="ueNone" role="status" hidden>
       <h3 id="ueNoneTitle"></h3>
-      <p>ลองใช้คำที่สั้นลง หรือแจ้งรุ่นที่ต้องการไว้ให้ทีมงานติดต่อกลับ</p>
+      <p><?= ueHtml('ue_none_body') ?></p>
       <div>
         <a class="ue-btn ue-btn-dark" id="ueNoneAsk" href="index.php#inquiry" data-ask="" data-mode="request"><?= h(ueText('ue_request_button')) ?></a>
         <button type="button" class="ue-btn ue-btn-line" id="ueReset"><?= h(ueText('ue_all_button')) ?></button>
@@ -504,7 +504,7 @@ require __DIR__ . '/includes/site-header.php';
     </ul>
     <?php if (count($sold) > 6): ?>
       <details>
-        <summary>ดูเครื่องที่ขายไปแล้วอีก <?= count($sold) - 6 ?> เครื่อง</summary>
+        <summary><?= h(str_replace('{จำนวน}', (string) (count($sold) - 6), ueText('ue_sold_more'))) ?></summary>
         <ul class="ue-sold-list">
           <?php foreach (array_slice($sold, 6) as $p) { echo ueSoldItem($p); } ?>
         </ul>
@@ -517,18 +517,18 @@ require __DIR__ . '/includes/site-header.php';
 <section class="ue-why">
   <div class="ue-wrap ue-why-grid">
     <div class="ue-why-contact">
-      <h2 class="ue-h2"><?= h(ueText('why_heading', 'ทำไมต้อง SURE')) ?></h2>
+      <h2 class="ue-h2"><?= h(ueText('ue_why_heading')) ?></h2>
       <p><?= ueHtml('ue_contact_body') ?></p>
       <div>
-        <a class="ue-btn ue-btn-dark" href="<?= h($phoneHref) ?>">โทร <?= h($phone) ?></a>
+        <a class="ue-btn ue-btn-dark" href="<?= h($phoneHref) ?>"><?= h(ueCallLabel()) ?></a>
         <a class="ue-btn ue-btn-line" href="mailto:<?= h($email) ?>"><?= h($email) ?></a>
       </div>
     </div>
     <ul>
-      <li><strong><?= h(ueText('why_1_title', 'มาตรฐาน')) ?></strong><span><?= h(ueText('why_1_body', 'ตรวจสอบคุณภาพทุกชิ้นตามมาตรฐานสากล')) ?></span></li>
-      <li><strong><?= h(ueText('why_2_title', 'ราคายุติธรรม')) ?></strong><span><?= h(ueText('why_2_body', 'ประเมินราคาโปร่งใส คุ้มค่าทุกการลงทุน')) ?></span></li>
-      <li><strong><?= h(ueText('why_3_title', 'บริการรวดเร็ว')) ?></strong><span><?= h(ueText('why_3_body', 'ทีมงานดูแลและตอบกลับอย่างรวดเร็วทันใจ')) ?></span></li>
-      <li><strong><?= h(ueText('why_4_title', 'ซื่อสัตย์โปร่งใส')) ?></strong><span><?= h(ueText('why_4_body', 'ดำเนินธุรกิจด้วยความจริงใจตรวจสอบได้')) ?></span></li>
+      <li><strong><?= h(ueText('ue_why_1_title')) ?></strong><span><?= ueHtml('ue_why_1_body') ?></span></li>
+      <li><strong><?= h(ueText('ue_why_2_title')) ?></strong><span><?= ueHtml('ue_why_2_body') ?></span></li>
+      <li><strong><?= h(ueText('ue_why_3_title')) ?></strong><span><?= ueHtml('ue_why_3_body') ?></span></li>
+      <li><strong><?= h(ueText('ue_why_4_title')) ?></strong><span><?= ueHtml('ue_why_4_body') ?></span></li>
     </ul>
   </div>
 </section>
@@ -545,21 +545,21 @@ require __DIR__ . '/includes/site-header.php';
 
       <form id="ueForm" novalidate>
         <div class="ue-field">
-          <label for="ueProduct" id="ueProductLabel">เครื่องที่สนใจ</label>
+          <label for="ueProduct" id="ueProductLabel"><?= h(ueText('ue_label_product')) ?></label>
           <input type="text" id="ueProduct" name="product" maxlength="255" autocomplete="off">
         </div>
         <div class="ue-field">
-          <label for="ueName">ชื่อ-นามสกุล</label>
+          <label for="ueName"><?= h(ueText('ue_label_name')) ?></label>
           <input type="text" id="ueName" name="name" maxlength="150" autocomplete="name" required aria-describedby="ueNameError">
-          <span class="ue-field-error" id="ueNameError" hidden>กรอกชื่อ เพื่อให้ทีมงานติดต่อได้ถูกคน</span>
+          <span class="ue-field-error" id="ueNameError" hidden><?= h(ueText('ue_error_name')) ?></span>
         </div>
         <div class="ue-field">
-          <label for="uePhone">เบอร์โทรศัพท์</label>
+          <label for="uePhone"><?= h(ueText('ue_label_phone')) ?></label>
           <input type="tel" id="uePhone" name="phone" maxlength="30" autocomplete="tel" required aria-describedby="uePhoneError">
-          <span class="ue-field-error" id="uePhoneError" hidden>กรอกเบอร์โทรศัพท์ เช่น 081-234-5678</span>
+          <span class="ue-field-error" id="uePhoneError" hidden><?= h(ueText('ue_error_phone')) ?></span>
         </div>
         <div class="ue-field">
-          <label for="ueClinic">ชื่อคลินิกหรือสถานพยาบาล (ไม่บังคับ)</label>
+          <label for="ueClinic"><?= h(ueText('ue_label_clinic')) ?></label>
           <input type="text" id="ueClinic" name="clinic_name" maxlength="150" autocomplete="organization">
         </div>
         <div class="ue-hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -568,10 +568,10 @@ require __DIR__ . '/includes/site-header.php';
       </form>
 
       <div class="ue-direct">
-        ติดต่อทันที โทร <a href="<?= h($phoneHref) ?>"><?= h($phone) ?></a>
+        <?= h(ueText('ue_form_direct')) ?> <a href="<?= h($phoneHref) ?>"><?= h($phone) ?></a>
         <?php if ($hasLineQr): ?>
           <details>
-            <summary>แสดง QR Code เพิ่มเพื่อน LINE</summary>
+            <summary><?= h(ueText('ue_form_line')) ?></summary>
             <img src="line-qr.png" alt="QR Code สำหรับเพิ่มเพื่อน LINE ของ AMN Sure" loading="lazy">
           </details>
         <?php endif; ?>
@@ -584,6 +584,7 @@ require __DIR__ . '/includes/site-header.php';
 (function () {
   function all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
   function byId(id) { return document.getElementById(id); }
+  var texts = <?= ueScriptTexts() ?>;
 
   /* ตู้โชว์ */
   var win = byId('ueWindow');
@@ -628,7 +629,7 @@ require __DIR__ . '/includes/site-header.php';
       request.style.setProperty('--fill2', 2 - shown % 2);
       none.hidden = shown !== 0;
       if (shown === 0) {
-        byId('ueNoneTitle').textContent = 'ไม่พบเครื่องที่ตรงกับ “' + search.value.trim() + '”';
+        byId('ueNoneTitle').textContent = texts.noneHeading.split('{คำค้น}').join(search.value.trim());
         byId('ueNoneAsk').setAttribute('data-ask', search.value.trim());
       }
     };
@@ -650,7 +651,6 @@ require __DIR__ . '/includes/site-header.php';
   var form = byId('ueForm'), submit = byId('ueSubmit'), formError = byId('ueFormError');
   var nameInput = byId('ueName'), phoneInput = byId('uePhone'), productInput = byId('ueProduct');
   var title = byId('ueDialogTitle'), lead = byId('ueDialogLead'), photo = byId('ueDialogPhoto');
-  var texts = <?= ueDialogTexts() ?>;
   var defaultLead = lead.textContent, isRequest = false, mode = texts.ask;
 
   function setPhoto(src) {
@@ -679,7 +679,7 @@ require __DIR__ . '/includes/site-header.php';
     mode = isRequest ? texts.request : texts.ask;
     title.textContent = mode.title;
     lead.textContent = defaultLead;
-    byId('ueProductLabel').textContent = isRequest ? 'เครื่องหรือรุ่นที่มองหา' : 'เครื่องที่สนใจ';
+    byId('ueProductLabel').textContent = mode.product;
     submit.textContent = mode.send;
     productInput.value = link.getAttribute('data-ask') || '';
     setPhoto(link.getAttribute('data-photo') || '');
@@ -719,7 +719,7 @@ require __DIR__ . '/includes/site-header.php';
       })
       .catch(function (err) {
         var known = err && err.message && /[\u0E00-\u0E7F]/.test(err.message);
-        formError.textContent = known ? err.message : 'ส่งข้อมูลไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วกดส่งอีกครั้ง หรือโทรหาทีมงานตามเบอร์ด้านล่าง';
+        formError.textContent = known ? err.message : texts.sendError;
         formError.hidden = false;
       })
       .then(function () { submit.disabled = false; submit.textContent = label; });

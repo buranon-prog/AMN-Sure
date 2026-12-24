@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $value = trim(str_replace("\r\n", "\n", $_POST[$key]));
             $value = mb_substr($value, 0, utMaxLength($field));
             // เหมือนข้อความตั้งต้นหรือเว้นว่าง = เก็บค่าว่าง หน้าเว็บจะใช้ข้อความตั้งต้นเอง
-            saveContent($key, $value === $field['default'] ? '' : $value);
+            saveContent($key, $value === ueTextDefault($key) ? '' : $value);
         }
     }
 
@@ -45,6 +45,10 @@ require __DIR__ . '/_layout_head.php';
   .ut-savebar{position:sticky;bottom:0;padding:14px 0;background:var(--green-mist);border-top:1px solid var(--green-soft);}
   .ut-save{font-family:inherit;}
   .ut-intro a{color:var(--green);text-decoration:underline;text-underline-offset:3px;}
+  .ut-jump{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;list-style:none;}
+  .ut-intro .ut-jump a{display:block;padding:7px 14px;border:1px solid var(--green-soft);border-radius:999px;font-size:13px;text-decoration:none;color:var(--green-dark);}
+  .ut-intro .ut-jump a:hover{background:var(--green-mist);}
+  .card{scroll-margin-top:20px;}
   [hidden]{display:none !important;}
 </style>
 
@@ -62,29 +66,33 @@ require __DIR__ . '/_layout_head.php';
 <?php endif; ?>
 
 <div class="card ut-intro">
-  <p style="font-size:14px;">แก้ข้อความแล้วกดบันทึกด้านล่างสุด ถ้าเว้นช่องว่างไว้ หน้าเว็บจะกลับไปใช้ข้อความเดิม</p>
-  <p style="font-size:14px;margin-top:8px;">ชื่อเครื่อง ยี่ห้อ สภาพ และรายละเอียดของแต่ละเครื่อง แก้ที่ <a href="index.php">จัดการสินค้า</a><br>
-    หัวข้อ "ทำไมต้อง SURE" เบอร์โทร และอีเมล ใช้ร่วมกับหน้าแรก แก้ที่ <a href="homepage-edit.php">แก้ไขหน้าแรก</a></p>
+  <p style="font-size:14px;">แก้ข้อความแล้วกดปุ่มบันทึกด้านล่าง ถ้าเว้นช่องว่างไว้ หน้าเว็บจะกลับไปใช้ข้อความเดิม</p>
+  <p style="font-size:14px;margin-top:8px;">ชื่อเครื่อง ยี่ห้อ สภาพ และรายละเอียดของแต่ละเครื่อง แก้ที่ <a href="index.php">จัดการสินค้า</a></p>
+  <ul class="ut-jump">
+    <?php $n = 0; foreach ($sections as $title => $section): $n++; ?>
+      <li><a href="#part<?= $n ?>"><?= h($title) ?></a></li>
+    <?php endforeach; ?>
+  </ul>
 </div>
 
 <form method="post">
   <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
 
-  <?php foreach ($sections as $title => $section): ?>
-    <div class="card">
+  <?php $n = 0; foreach ($sections as $title => $section): $n++; ?>
+    <div class="card" id="part<?= $n ?>">
       <h3 style="color:var(--green-dark);"><?= h($title) ?></h3>
       <p class="ut-note"><?= h($section['note']) ?></p>
       <?php foreach ($section['fields'] as $key => $field): ?>
-        <?php $value = ueText($key); ?>
+        <?php $value = ueText($key); $default = ueTextDefault($key); ?>
         <div class="form-field">
           <label for="<?= h($key) ?>"><?= h($field['label']) ?></label>
           <?php if (!empty($field['long'])): ?>
-            <textarea class="ut-long" id="<?= h($key) ?>" name="<?= h($key) ?>" maxlength="<?= utMaxLength($field) ?>" data-default="<?= h($field['default']) ?>"><?= h($value) ?></textarea>
+            <textarea class="ut-long" id="<?= h($key) ?>" name="<?= h($key) ?>" maxlength="<?= utMaxLength($field) ?>" data-default="<?= h($default) ?>"><?= h($value) ?></textarea>
           <?php else: ?>
-            <input type="text" id="<?= h($key) ?>" name="<?= h($key) ?>" maxlength="<?= utMaxLength($field) ?>" value="<?= h($value) ?>" data-default="<?= h($field['default']) ?>">
+            <input type="<?= h($field['type'] ?? 'text') ?>" id="<?= h($key) ?>" name="<?= h($key) ?>" maxlength="<?= utMaxLength($field) ?>" value="<?= h($value) ?>" data-default="<?= h($default) ?>">
           <?php endif; ?>
           <?php if (!empty($field['hint'])): ?><p class="ut-hint"><?= h($field['hint']) ?></p><?php endif; ?>
-          <button type="button" class="ut-reset" data-for="<?= h($key) ?>" hidden>ใช้ข้อความเดิม: <?= h($field['default']) ?></button>
+          <button type="button" class="ut-reset" data-for="<?= h($key) ?>" hidden>ใช้ข้อความเดิม: <?= h($default) ?></button>
         </div>
       <?php endforeach; ?>
     </div>

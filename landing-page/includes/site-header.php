@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/used-text.php';
 /** @var string $pageTitle */
 /** @var string $pageDescription */
 ?>
@@ -108,9 +109,9 @@
     </a>
     <nav>
       <ul>
-        <li><a href="index.php">หน้าแรก</a></li>
-        <li><a href="used-equipment.php">เครื่องมือแพทย์มือสอง</a></li>
-        <li><a href="index.php#contact">ติดต่อเรา</a></li>
+        <li><a href="index.php"><?= h(ueText('ue_menu_home')) ?></a></li>
+        <li><a href="used-equipment.php"><?= h(ueText('ue_menu_used')) ?></a></li>
+        <li><a href="index.php#contact"><?= h(ueText('ue_menu_contact')) ?></a></li>
       </ul>
     </nav>
   </div>
