@@ -37,9 +37,12 @@ require __DIR__ . '/_layout_head.php';
 <?php endif; ?>
 
 <div class="card">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
     <strong>รายการสินค้าทั้งหมด (<?= count($products) ?>)</strong>
-    <a href="product-edit.php" class="btn btn-primary btn-sm">+ เพิ่มสินค้าใหม่</a>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <a href="used-page-edit.php" class="btn btn-outline btn-sm">แก้คำในหน้ามือสอง</a>
+      <a href="product-edit.php" class="btn btn-primary btn-sm">+ เพิ่มสินค้าใหม่</a>
+    </div>
   </div>
 
   <?php if (empty($products)): ?>
@@ -58,7 +61,7 @@ require __DIR__ . '/_layout_head.php';
         <?php foreach ($products as $p): ?>
           <tr>
             <td>
-              <img class="thumb" src="<?= h($p['cover_image'] ?: '../logo.png') ?>" alt="">
+              <img class="thumb" src="../<?= h($p['cover_image'] ?: 'logo.png') ?>" alt="">
             </td>
             <td>
               <?= h($p['name']) ?><br>

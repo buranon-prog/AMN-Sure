@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/helpers.php';
-require_once __DIR__ . '/includes/content.php';
+require_once __DIR__ . '/includes/used-text.php';
 
 $stmt = getDb()->query(
     "SELECT p.id, p.name, p.brand, p.model, p.condition_text, p.status,
@@ -41,16 +41,6 @@ if (!$showcase && $available) {
     $showcase = [$available[0]];
 }
 $showToolbar = $availableCount >= 5;
-
-/** ข้อความจากระบบแก้ไขหน้าแรก (หลังบ้าน) ถ้าไม่มีให้ใช้ข้อความสำรอง */
-function ueText(string $key, string $fallback): string {
-    try {
-        $value = trim(cf($key, 'th'));
-    } catch (PDOException $e) {
-        $value = '';
-    }
-    return $value !== '' ? $value : $fallback;
-}
 
 /** รูปเครื่องแบบไม่ตัดขอบ: รูปเต็มอยู่ด้านหน้า พื้นหลังเติมด้วยรูปเดียวกันแบบเบลอ */
 function uePhoto(array $p, string $class = '', bool $lazy = true): string {
@@ -184,10 +174,10 @@ require __DIR__ . '/includes/site-header.php';
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   }
   .ue-specs{display:flex;flex-wrap:wrap;gap:2px 22px;margin-top:4px;font-size:15.5px;color:var(--text);}
-  .ue-placard-actions{display:flex;flex:none;align-items:center;gap:20px;}
+  .ue-placard-actions{display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 20px;max-width:55%;}
   .ue-textlink{
     font-size:15.5px;font-weight:500;color:var(--green-dark);text-decoration:underline;text-underline-offset:5px;
-    text-decoration-color:var(--green-mid);padding:10px 0;white-space:nowrap;
+    text-decoration-color:var(--green-mid);padding:10px 0;
   }
   .ue-textlink:hover{text-decoration-color:var(--green-dark);}
   .ue-arrows{position:absolute;top:16px;right:16px;z-index:2;display:flex;gap:8px;}
@@ -236,7 +226,7 @@ require __DIR__ . '/includes/site-header.php';
   .ue-card h3 a:focus-visible::after{outline:3px solid var(--green-mid);outline-offset:-3px;border-radius:16px;}
   .ue-card-maker{font-size:15.5px;color:var(--text);margin-top:2px;}
   .ue-card-cond{font-size:15px;color:#2F6349;margin-top:2px;}
-  .ue-card-actions{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:auto;padding-top:20px;}
+  .ue-card-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-top:auto;padding-top:20px;}
   .ue-card-actions .ue-btn{position:relative;z-index:1;}
   .ue-card-more{font-size:15px;font-weight:500;color:var(--green-dark);}
   .ue-card:hover .ue-card-more{text-decoration:underline;text-underline-offset:5px;}
@@ -287,7 +277,7 @@ require __DIR__ . '/includes/site-header.php';
   .ue-dialog-photo{position:relative;background:var(--green-mist);min-height:100%;}
   .ue-dialog-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:20px;}
   .ue-dialog-main{position:relative;padding:34px 36px 32px;}
-  .ue-dialog h2{font-size:25px;line-height:1.5;padding-right:52px;}
+  .ue-dialog h2{font-size:25px;line-height:1.5;padding-right:52px;overflow-wrap:anywhere;}
   .ue-dialog-main > p{color:var(--text);font-size:15.5px;margin:2px 0 20px;}
   .ue-close{
     position:absolute;top:26px;right:26px;width:44px;height:44px;border-radius:50%;border:0;background:var(--green-mist);
@@ -328,7 +318,7 @@ require __DIR__ . '/includes/site-header.php';
     .nav-wrap nav ul{gap:4px 16px;justify-content:flex-end;}
     .nav-wrap nav a{font-size:14px;white-space:nowrap;}
     .ue-placard{flex-direction:column;align-items:stretch;gap:16px;padding:18px 20px 20px;}
-    .ue-placard-actions{justify-content:space-between;}
+    .ue-placard-actions{justify-content:space-between;max-width:none;}
     .ue-placard-actions .ue-btn{flex:1;}
     .ue-intro h1{font-size:clamp(26px,8.4vw,34px);}
     .ue-cta .ue-btn{flex:1 1 100%;}
@@ -385,19 +375,19 @@ require __DIR__ . '/includes/site-header.php';
 <section class="ue-stage<?= $showcase ? '' : ' is-plain' ?>">
   <div class="ue-wrap ue-stage-grid">
     <div class="ue-intro">
-      <h1><span>เครื่องมือแพทย์มือสอง</span> <span>ตรวจสอบก่อนส่งมอบ</span></h1>
+      <h1><span><?= h(ueText('ue_hero_line1')) ?></span> <span><?= h(ueText('ue_hero_line2')) ?></span></h1>
       <?php if ($available): ?>
-        <p>เลือกเครื่องที่เหมาะกับสถานพยาบาลของคุณ แล้วขอราคาได้ทันที <span class="ue-nb">ทีมงาน AMN SURE</span> ให้คำปรึกษาตลอดการซื้อขาย</p>
+        <p><?= ueHtml('ue_hero_body') ?></p>
       <?php else: ?>
-        <p>ขณะนี้ยังไม่มีเครื่องพร้อมขาย แจ้งรุ่นที่คุณมองหาไว้ได้ <span class="ue-nb">ทีมงาน AMN SURE</span> จะติดต่อกลับ</p>
+        <p><?= ueHtml('ue_hero_body_empty') ?></p>
       <?php endif; ?>
     </div>
 
     <div class="ue-cta">
       <?php if ($available): ?>
-        <a class="ue-btn ue-btn-light" href="#machines">ดูเครื่องพร้อมขาย <?= $availableCount ?> เครื่อง</a>
+        <a class="ue-btn ue-btn-light" href="#machines"><?= h(str_replace('{จำนวน}', (string) $availableCount, ueText('ue_hero_button'))) ?></a>
       <?php else: ?>
-        <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="" data-mode="request">แจ้งรุ่นที่ต้องการ</a>
+        <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="" data-mode="request"><?= h(ueText('ue_request_button')) ?></a>
       <?php endif; ?>
       <a class="ue-btn ue-btn-ghost" href="<?= h($phoneHref) ?>">โทร <?= h($phone) ?></a>
     </div>
@@ -416,8 +406,8 @@ require __DIR__ . '/includes/site-header.php';
                 </div>
               </div>
               <div class="ue-placard-actions">
-                <a class="ue-textlink" href="product.php?id=<?= (int) $p['id'] ?>">ดูรายละเอียด</a>
-                <a class="ue-btn ue-btn-dark" href="index.php#inquiry" data-ask="<?= h($p['ask']) ?>" data-photo="<?= h($p['cover_image'] ?? '') ?>">ขอราคา</a>
+                <a class="ue-textlink" href="product.php?id=<?= (int) $p['id'] ?>"><?= h(ueText('ue_detail_button')) ?></a>
+                <a class="ue-btn ue-btn-dark" href="index.php#inquiry" data-ask="<?= h($p['ask']) ?>" data-photo="<?= h($p['cover_image'] ?? '') ?>"><?= h(ueText('ue_ask_button')) ?></a>
               </div>
             </div>
           </article>
@@ -433,7 +423,7 @@ require __DIR__ . '/includes/site-header.php';
 
     <?php if (count($showcase) > 1): ?>
       <div class="ue-rail">
-        <p>เครื่องเข้าใหม่ กดเลือกเพื่อดูในตู้โชว์</p>
+        <p><?= ueHtml('ue_rail') ?></p>
         <ul>
           <?php foreach ($showcase as $i => $p): ?>
             <li><button type="button" class="ue-thumb" data-slide="<?= $i ?>" aria-pressed="<?= $i === 0 ? 'true' : 'false' ?>"><?= uePhoto($p, '', false) ?></button></li>
@@ -447,7 +437,7 @@ require __DIR__ . '/includes/site-header.php';
 <?php if ($available): ?>
 <section class="ue-machines" id="machines">
   <div class="ue-wrap">
-    <h2 class="ue-h2">เครื่องพร้อมขาย</h2>
+    <h2 class="ue-h2"><?= ueHtml('ue_list_heading') ?></h2>
 
     <?php if ($showToolbar): ?>
       <div class="ue-tools" id="ueTools" hidden>
@@ -478,17 +468,17 @@ require __DIR__ . '/includes/site-header.php';
             <?php if ($p['maker'] !== ''): ?><p class="ue-card-maker"><?= h($p['maker']) ?></p><?php endif; ?>
             <?php if ($p['condition_text']): ?><p class="ue-card-cond"><?= h(ueCondition($p)) ?></p><?php endif; ?>
             <div class="ue-card-actions">
-              <span class="ue-card-more" aria-hidden="true">ดูรายละเอียด</span>
-              <a class="ue-btn ue-btn-dark" href="index.php#inquiry" data-ask="<?= h($p['ask']) ?>" data-photo="<?= h($p['cover_image'] ?? '') ?>" aria-label="ขอราคา <?= h($p['name']) ?>">ขอราคา</a>
+              <span class="ue-card-more" aria-hidden="true"><?= h(ueText('ue_detail_button')) ?></span>
+              <a class="ue-btn ue-btn-dark" href="index.php#inquiry" data-ask="<?= h($p['ask']) ?>" data-photo="<?= h($p['cover_image'] ?? '') ?>" aria-label="<?= h(ueText('ue_ask_button') . ' ' . $p['name']) ?>"><?= h(ueText('ue_ask_button')) ?></a>
             </div>
           </div>
         </article>
       <?php endforeach; ?>
 
       <div class="ue-request" id="ueRequest" style="--fill3:<?= 3 - $availableCount % 3 ?>;--fill2:<?= 2 - $availableCount % 2 ?>;">
-        <h3>ไม่เจอเครื่องที่ต้องการ?</h3>
-        <p>บอกชื่อเครื่องหรือรุ่นที่มองหา <span class="ue-nb">ทีมงานจะติดต่อกลับ</span></p>
-        <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="" data-mode="request">แจ้งรุ่นที่ต้องการ</a>
+        <h3><?= ueHtml('ue_request_heading') ?></h3>
+        <p><?= ueHtml('ue_request_body') ?></p>
+        <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="" data-mode="request"><?= h(ueText('ue_request_button')) ?></a>
       </div>
     </div>
 
@@ -496,8 +486,8 @@ require __DIR__ . '/includes/site-header.php';
       <h3 id="ueNoneTitle"></h3>
       <p>ลองใช้คำที่สั้นลง หรือแจ้งรุ่นที่ต้องการไว้ให้ทีมงานติดต่อกลับ</p>
       <div>
-        <a class="ue-btn ue-btn-dark" id="ueNoneAsk" href="index.php#inquiry" data-ask="" data-mode="request">แจ้งรุ่นที่ต้องการ</a>
-        <button type="button" class="ue-btn ue-btn-line" id="ueReset">ดูเครื่องทั้งหมด</button>
+        <a class="ue-btn ue-btn-dark" id="ueNoneAsk" href="index.php#inquiry" data-ask="" data-mode="request"><?= h(ueText('ue_request_button')) ?></a>
+        <button type="button" class="ue-btn ue-btn-line" id="ueReset"><?= h(ueText('ue_all_button')) ?></button>
       </div>
     </div>
   </div>
@@ -507,8 +497,8 @@ require __DIR__ . '/includes/site-header.php';
 <?php if ($sold): ?>
 <section class="ue-sold">
   <div class="ue-wrap">
-    <h2 class="ue-h2">เครื่องที่ขายไปแล้ว</h2>
-    <p>สนใจรุ่นเดียวกัน แจ้งทีมงานไว้ได้</p>
+    <h2 class="ue-h2"><?= ueHtml('ue_sold_heading') ?></h2>
+    <p><?= ueHtml('ue_sold_body') ?></p>
     <ul class="ue-sold-list">
       <?php foreach (array_slice($sold, 0, 6) as $p) { echo ueSoldItem($p); } ?>
     </ul>
@@ -528,7 +518,7 @@ require __DIR__ . '/includes/site-header.php';
   <div class="ue-wrap ue-why-grid">
     <div class="ue-why-contact">
       <h2 class="ue-h2"><?= h(ueText('why_heading', 'ทำไมต้อง SURE')) ?></h2>
-      <p>มีคำถามก่อนตัดสินใจ คุยกับทีมงานได้โดยตรง</p>
+      <p><?= ueHtml('ue_contact_body') ?></p>
       <div>
         <a class="ue-btn ue-btn-dark" href="<?= h($phoneHref) ?>">โทร <?= h($phone) ?></a>
         <a class="ue-btn ue-btn-line" href="mailto:<?= h($email) ?>"><?= h($email) ?></a>
@@ -550,8 +540,8 @@ require __DIR__ . '/includes/site-header.php';
     <div class="ue-dialog-photo" id="ueDialogPhoto"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt=""></div>
     <div class="ue-dialog-main">
       <button type="button" class="ue-close" id="ueClose" aria-label="ปิดหน้าต่าง"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
-      <h2 id="ueDialogTitle" tabindex="-1">ขอราคา</h2>
-      <p id="ueDialogLead">ฝากชื่อและเบอร์โทรไว้ ทีมงานจะติดต่อกลับโดยเร็วที่สุด</p>
+      <h2 id="ueDialogTitle" tabindex="-1"><?= h(ueText('ue_ask_button')) ?></h2>
+      <p id="ueDialogLead"><?= h(ueText('ue_form_lead')) ?></p>
 
       <form id="ueForm" novalidate>
         <div class="ue-field">
@@ -573,7 +563,7 @@ require __DIR__ . '/includes/site-header.php';
           <input type="text" id="ueClinic" name="clinic_name" maxlength="150" autocomplete="organization">
         </div>
         <div class="ue-hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-        <button type="submit" class="ue-btn ue-btn-dark" id="ueSubmit">ส่งคำขอราคา</button>
+        <button type="submit" class="ue-btn ue-btn-dark" id="ueSubmit"><?= h(ueText('ue_form_send_ask')) ?></button>
         <p class="ue-form-error" id="ueFormError" role="alert" hidden></p>
       </form>
 
@@ -660,7 +650,8 @@ require __DIR__ . '/includes/site-header.php';
   var form = byId('ueForm'), submit = byId('ueSubmit'), formError = byId('ueFormError');
   var nameInput = byId('ueName'), phoneInput = byId('uePhone'), productInput = byId('ueProduct');
   var title = byId('ueDialogTitle'), lead = byId('ueDialogLead'), photo = byId('ueDialogPhoto');
-  var defaultLead = lead.textContent, isRequest = false;
+  var texts = <?= ueDialogTexts() ?>;
+  var defaultLead = lead.textContent, isRequest = false, mode = texts.ask;
 
   function setPhoto(src) {
     photo.hidden = !src;
@@ -685,10 +676,11 @@ require __DIR__ . '/includes/site-header.php';
 
   function openDialog(link) {
     isRequest = link.getAttribute('data-mode') === 'request';
-    title.textContent = isRequest ? 'แจ้งรุ่นที่ต้องการ' : 'ขอราคา';
+    mode = isRequest ? texts.request : texts.ask;
+    title.textContent = mode.title;
     lead.textContent = defaultLead;
     byId('ueProductLabel').textContent = isRequest ? 'เครื่องหรือรุ่นที่มองหา' : 'เครื่องที่สนใจ';
-    submit.textContent = isRequest ? 'ส่งรุ่นที่ต้องการ' : 'ส่งคำขอราคา';
+    submit.textContent = mode.send;
     productInput.value = link.getAttribute('data-ask') || '';
     setPhoto(link.getAttribute('data-photo') || '');
     form.hidden = false;
@@ -720,8 +712,8 @@ require __DIR__ . '/includes/site-header.php';
       .then(function (res) { return res.json(); })
       .then(function (data) {
         if (!data.success) { throw new Error(data.message || ''); }
-        title.textContent = isRequest ? 'ส่งรุ่นที่ต้องการแล้ว' : 'ส่งคำขอราคาแล้ว';
-        lead.textContent = 'ทีมงานจะติดต่อกลับที่เบอร์ ' + phoneInput.value.trim() + ' โดยเร็วที่สุด';
+        title.textContent = mode.done;
+        lead.textContent = texts.doneBody.split('{เบอร์}').join(phoneInput.value.trim());
         form.hidden = true;
         title.focus();
       })

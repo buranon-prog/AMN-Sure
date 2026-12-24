@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/helpers.php';
-require_once __DIR__ . '/includes/content.php';
+require_once __DIR__ . '/includes/used-text.php';
 
 $id = (int) ($_GET['id'] ?? 0);
 $stmt = getDb()->prepare(
@@ -29,16 +29,6 @@ if ($product) {
     );
     $otherStmt->execute([$id, (string) $product['brand']]);
     $others = $otherStmt->fetchAll();
-}
-
-/** ข้อความจากระบบแก้ไขหน้าแรก (หลังบ้าน) ถ้าไม่มีให้ใช้ข้อความสำรอง */
-function ueText(string $key, string $fallback): string {
-    try {
-        $value = trim(cf($key, 'th'));
-    } catch (PDOException $e) {
-        $value = '';
-    }
-    return $value !== '' ? $value : $fallback;
 }
 
 /** รูปเครื่องแบบไม่ตัดขอบ: รูปเต็มอยู่ด้านหน้า พื้นหลังเติมด้วยรูปเดียวกันแบบเบลอ */
@@ -234,7 +224,7 @@ require __DIR__ . '/includes/site-header.php';
   .ue-card h3 a:focus-visible::after{outline:3px solid var(--green-mid);outline-offset:-3px;border-radius:16px;}
   .ue-card-maker{font-size:15.5px;color:var(--text);margin-top:2px;}
   .ue-card-cond{font-size:15px;color:#2F6349;margin-top:2px;}
-  .ue-card-actions{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:auto;padding-top:20px;}
+  .ue-card-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-top:auto;padding-top:20px;}
   .ue-card-actions .ue-btn{position:relative;z-index:1;}
   .ue-card-more{font-size:15px;font-weight:500;color:var(--green-dark);}
   .ue-card:hover .ue-card-more{text-decoration:underline;text-underline-offset:5px;}
@@ -268,7 +258,7 @@ require __DIR__ . '/includes/site-header.php';
   .ue-dialog-photo{position:relative;background:var(--green-mist);min-height:100%;}
   .ue-dialog-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:20px;}
   .ue-dialog-main{position:relative;padding:34px 36px 32px;}
-  .ue-dialog h2{font-size:25px;line-height:1.5;padding-right:52px;}
+  .ue-dialog h2{font-size:25px;line-height:1.5;padding-right:52px;overflow-wrap:anywhere;}
   .ue-dialog h2:focus{outline:none;}
   .ue-dialog-main > p{color:var(--text);font-size:15.5px;margin:2px 0 20px;}
   .ue-close{
@@ -367,7 +357,7 @@ require __DIR__ . '/includes/site-header.php';
     <h1>ไม่พบรายการสินค้านี้</h1>
     <p>สินค้าอาจถูกลบหรือขายไปแล้ว ดูเครื่องอื่นที่พร้อมขาย หรือโทรถามทีมงานได้</p>
     <div class="ue-cta">
-      <a class="ue-btn ue-btn-light" style="flex:0 1 auto;" href="used-equipment.php">ดูเครื่องทั้งหมด</a>
+      <a class="ue-btn ue-btn-light" style="flex:0 1 auto;" href="used-equipment.php"><?= h(ueText('ue_all_button')) ?></a>
       <a class="ue-btn ue-btn-ghost" style="flex:0 1 auto;" href="<?= h($phoneHref) ?>">โทร <?= h($phone) ?></a>
     </div>
   </div>
@@ -377,7 +367,7 @@ require __DIR__ . '/includes/site-header.php';
 
 <section class="ue-stage">
   <div class="ue-wrap">
-    <a class="ue-back" href="used-equipment.php"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>กลับไปดูเครื่องทั้งหมด</a>
+    <a class="ue-back" href="used-equipment.php"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><?= h(ueText('ue_product_back')) ?></a>
 
     <div class="ue-stage-grid">
       <div class="ue-gallery">
@@ -426,18 +416,18 @@ require __DIR__ . '/includes/site-header.php';
         <?php endif; ?>
 
         <?php if ($isSold): ?>
-          <p class="ue-info-note">เครื่องนี้ขายไปแล้ว สนใจรุ่นเดียวกัน แจ้งทีมงานไว้ได้</p>
+          <p class="ue-info-note"><?= ueHtml('ue_product_sold') ?></p>
         <?php endif; ?>
 
         <div class="ue-cta">
           <?php if ($isSold): ?>
-            <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="<?= h(ueAsk($product)) ?>" data-mode="request">แจ้งรุ่นที่ต้องการ</a>
+            <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="<?= h(ueAsk($product)) ?>" data-mode="request"><?= h(ueText('ue_request_button')) ?></a>
           <?php else: ?>
-            <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="<?= h(ueAsk($product)) ?>" data-photo="<?= h($cover) ?>">ขอราคา</a>
+            <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="<?= h(ueAsk($product)) ?>" data-photo="<?= h($cover) ?>"><?= h(ueText('ue_ask_button')) ?></a>
           <?php endif; ?>
           <a class="ue-btn ue-btn-ghost" href="<?= h($phoneHref) ?>">โทร <?= h($phone) ?></a>
         </div>
-        <a class="ue-mail" href="mailto:<?= h($email) ?>?subject=<?= rawurlencode('สอบถามสินค้า: ' . $product['name']) ?>">ส่งอีเมลสอบถาม</a>
+        <a class="ue-mail" href="mailto:<?= h($email) ?>?subject=<?= rawurlencode('สอบถามสินค้า: ' . $product['name']) ?>"><?= h(ueText('ue_product_email')) ?></a>
       </div>
     </div>
   </div>
@@ -447,7 +437,7 @@ require __DIR__ . '/includes/site-header.php';
   <div class="ue-wrap ue-about-grid<?= $description === '' ? ' no-desc' : '' ?>">
     <?php if ($description !== ''): ?>
       <div>
-        <h2 class="ue-h2">รายละเอียดเครื่อง</h2>
+        <h2 class="ue-h2"><?= ueHtml('ue_product_desc_heading') ?></h2>
         <p class="ue-desc"><?= h($description) ?></p>
       </div>
     <?php endif; ?>
@@ -467,8 +457,8 @@ require __DIR__ . '/includes/site-header.php';
 <section class="ue-others">
   <div class="ue-wrap">
     <div class="ue-others-head">
-      <h2 class="ue-h2">เครื่องอื่นที่พร้อมขาย</h2>
-      <a class="ue-btn ue-btn-line" href="used-equipment.php">ดูเครื่องทั้งหมด</a>
+      <h2 class="ue-h2"><?= ueHtml('ue_product_others_heading') ?></h2>
+      <a class="ue-btn ue-btn-line" href="used-equipment.php"><?= h(ueText('ue_all_button')) ?></a>
     </div>
     <div class="ue-grid">
       <?php foreach ($others as $p): ?>
@@ -479,16 +469,16 @@ require __DIR__ . '/includes/site-header.php';
             <?php if (ueMaker($p) !== ''): ?><p class="ue-card-maker"><?= h(ueMaker($p)) ?></p><?php endif; ?>
             <?php if (ueCondition($p) !== ''): ?><p class="ue-card-cond"><?= h(ueCondition($p)) ?></p><?php endif; ?>
             <div class="ue-card-actions">
-              <span class="ue-card-more" aria-hidden="true">ดูรายละเอียด</span>
-              <a class="ue-btn ue-btn-dark" href="index.php#inquiry" data-ask="<?= h(ueAsk($p)) ?>" data-photo="<?= h($p['cover_image'] ?? '') ?>" aria-label="ขอราคา <?= h($p['name']) ?>">ขอราคา</a>
+              <span class="ue-card-more" aria-hidden="true"><?= h(ueText('ue_detail_button')) ?></span>
+              <a class="ue-btn ue-btn-dark" href="index.php#inquiry" data-ask="<?= h(ueAsk($p)) ?>" data-photo="<?= h($p['cover_image'] ?? '') ?>" aria-label="<?= h(ueText('ue_ask_button') . ' ' . $p['name']) ?>"><?= h(ueText('ue_ask_button')) ?></a>
             </div>
           </div>
         </article>
       <?php endforeach; ?>
       <div class="ue-request<?= $n % 3 === 0 ? ' is-full3' : '' ?>" style="--fill3:<?= 3 - $n % 3 ?>;--fill2:<?= 2 - $n % 2 ?>;">
-        <h3>ไม่เจอเครื่องที่ต้องการ?</h3>
-        <p>บอกชื่อเครื่องหรือรุ่นที่มองหา <span class="ue-nb">ทีมงานจะติดต่อกลับ</span></p>
-        <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="" data-mode="request">แจ้งรุ่นที่ต้องการ</a>
+        <h3><?= ueHtml('ue_request_heading') ?></h3>
+        <p><?= ueHtml('ue_request_body') ?></p>
+        <a class="ue-btn ue-btn-light" href="index.php#inquiry" data-ask="" data-mode="request"><?= h(ueText('ue_request_button')) ?></a>
       </div>
     </div>
   </div>
@@ -518,8 +508,8 @@ require __DIR__ . '/includes/site-header.php';
     <div class="ue-dialog-photo" id="ueDialogPhoto"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt=""></div>
     <div class="ue-dialog-main">
       <button type="button" class="ue-close" id="ueClose" aria-label="ปิดหน้าต่าง"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
-      <h2 id="ueDialogTitle" tabindex="-1">ขอราคา</h2>
-      <p id="ueDialogLead">ฝากชื่อและเบอร์โทรไว้ ทีมงานจะติดต่อกลับโดยเร็วที่สุด</p>
+      <h2 id="ueDialogTitle" tabindex="-1"><?= h(ueText('ue_ask_button')) ?></h2>
+      <p id="ueDialogLead"><?= h(ueText('ue_form_lead')) ?></p>
 
       <form id="ueForm" novalidate>
         <div class="ue-field">
@@ -541,7 +531,7 @@ require __DIR__ . '/includes/site-header.php';
           <input type="text" id="ueClinic" name="clinic_name" maxlength="150" autocomplete="organization">
         </div>
         <div class="ue-hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-        <button type="submit" class="ue-btn ue-btn-dark" id="ueSubmit">ส่งคำขอราคา</button>
+        <button type="submit" class="ue-btn ue-btn-dark" id="ueSubmit"><?= h(ueText('ue_form_send_ask')) ?></button>
         <p class="ue-form-error" id="ueFormError" role="alert" hidden></p>
       </form>
 
@@ -621,7 +611,8 @@ require __DIR__ . '/includes/site-header.php';
   var form = byId('ueForm'), submit = byId('ueSubmit'), formError = byId('ueFormError');
   var nameInput = byId('ueName'), phoneInput = byId('uePhone'), productInput = byId('ueProduct');
   var title = byId('ueDialogTitle'), lead = byId('ueDialogLead'), photo = byId('ueDialogPhoto');
-  var defaultLead = lead.textContent, isRequest = false;
+  var texts = <?= ueDialogTexts() ?>;
+  var defaultLead = lead.textContent, isRequest = false, mode = texts.ask;
 
   function setPhoto(src) {
     photo.hidden = !src;
@@ -646,10 +637,11 @@ require __DIR__ . '/includes/site-header.php';
 
   function openDialog(link) {
     isRequest = link.getAttribute('data-mode') === 'request';
-    title.textContent = isRequest ? 'แจ้งรุ่นที่ต้องการ' : 'ขอราคา';
+    mode = isRequest ? texts.request : texts.ask;
+    title.textContent = mode.title;
     lead.textContent = defaultLead;
     byId('ueProductLabel').textContent = isRequest ? 'เครื่องหรือรุ่นที่มองหา' : 'เครื่องที่สนใจ';
-    submit.textContent = isRequest ? 'ส่งรุ่นที่ต้องการ' : 'ส่งคำขอราคา';
+    submit.textContent = mode.send;
     productInput.value = link.getAttribute('data-ask') || '';
     setPhoto(link.getAttribute('data-photo') || '');
     form.hidden = false;
@@ -681,8 +673,8 @@ require __DIR__ . '/includes/site-header.php';
       .then(function (res) { return res.json(); })
       .then(function (data) {
         if (!data.success) { throw new Error(data.message || ''); }
-        title.textContent = isRequest ? 'ส่งรุ่นที่ต้องการแล้ว' : 'ส่งคำขอราคาแล้ว';
-        lead.textContent = 'ทีมงานจะติดต่อกลับที่เบอร์ ' + phoneInput.value.trim() + ' โดยเร็วที่สุด';
+        title.textContent = mode.done;
+        lead.textContent = texts.doneBody.split('{เบอร์}').join(phoneInput.value.trim());
         form.hidden = true;
         title.focus();
       })
